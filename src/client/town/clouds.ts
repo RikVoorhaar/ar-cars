@@ -1,16 +1,26 @@
 import * as THREE from 'three';
 import { createRandom } from './random.ts';
+import { project, unproject, type Bounds } from './view.ts';
 
-const COUNT = 5;
+const COUNT = 7;
+const HEIGHT = 9;
 
-/** Puffy clouds drifting across the top of the screen, wherever that is for the current camera. */
+/** Puffy clouds drifting along the far edge of the city, where they never hide a street. */
 export class Clouds {
   readonly object: THREE.InstancedMesh;
   private readonly blobs: { cloud: number; x: number; y: number; z: number; r: number }[] = [];
   private readonly clouds: { at: number; lane: number; speed: number; size: number }[] = [];
   private readonly dummy = new THREE.Object3D();
 
-  constructor() {
+  private readonly left: number;
+  private readonly span: number;
+  private readonly back: number;
+
+  constructor(bounds: Bounds) {
+    this.left = project(bounds.minX, 0, bounds.maxZ).x - 6;
+    this.span = project(bounds.maxX, 0, bounds.minZ).x + 6 - this.left;
+    this.back = project(bounds.minX, 0, bounds.minZ).y;
+
     const random = createRandom(4);
     for (let c = 0; c < COUNT; c++) {
       this.clouds.push({
@@ -41,34 +51,21 @@ export class Clouds {
     this.object.frustumCulled = false;
   }
 
-  /**
-   * `width` is the visible width and `top` the distance from the world origin to the top of the
-   * screen, in world units; `band` is how much room there is above the town.
-   */
-  update(
-    dt: number,
-    camera: THREE.Camera,
-    middle: number,
-    width: number,
-    top: number,
-    band: number,
-  ): void {
-    this.object.visible = band > 1.6;
-    if (!this.object.visible) return;
-    const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
-    const up = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
-    const towards = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 2);
-    const span = width + 7;
-    for (const cloud of this.clouds) cloud.at = (cloud.at + (cloud.speed * dt) / span) % 1;
-    const room = Math.min(band, 9);
+  update(dt: number, camera: THREE.Camera): void {
+    for (const cloud of this.clouds) cloud.at = (cloud.at + (cloud.speed * dt) / this.span) % 1;
     this.blobs.forEach((blob, i) => {
       const cloud = this.clouds[blob.cloud]!;
-      const size = cloud.size * Math.min(1, room / 4);
+      const { size } = cloud;
+      const spot = unproject({
+        x: this.left + cloud.at * this.span,
+        y: this.back - cloud.lane * 3,
+      });
       this.dummy.position
-        .set(0, 0, 0)
-        .addScaledVector(right, middle + (cloud.at - 0.5) * span + blob.x * size)
-        .addScaledVector(up, top - 0.6 - cloud.lane * room * 0.8 + blob.y * size)
-        .addScaledVector(towards, 30 + blob.z * size);
+        .set(blob.x * size, blob.y * size, blob.z * size)
+        .applyQuaternion(camera.quaternion);
+      this.dummy.position.x += spot.x;
+      this.dummy.position.y += HEIGHT;
+      this.dummy.position.z += spot.z;
       this.dummy.quaternion.copy(camera.quaternion);
       this.dummy.scale.setScalar(blob.r * size);
       this.dummy.updateMatrix();

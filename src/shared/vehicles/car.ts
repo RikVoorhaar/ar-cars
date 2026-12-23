@@ -3,6 +3,8 @@ import type { VehicleDef } from './types.ts';
 /** A round, bubbly family car. pageIndex must stay 0. */
 export const car: VehicleDef = {
   id: 'car',
+  name: 'Car',
+  color: '#ff6b5e',
   pageIndex: 0,
   body:
     'M18 98 Q8 98 8 88 L8 62 Q8 47 23 45.5 L42 43 C52 19 66 6 90 6 L126 6 C150 6 163 23 173 43 ' +

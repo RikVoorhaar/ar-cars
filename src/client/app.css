@@ -322,3 +322,10 @@ a {
   background: #ffdad6;
   color: #8c1d18;
 }
+
+.pages span {
+  display: block;
+  padding: 4px 12px 12px;
+  text-align: center;
+  font-size: 18px;
+}

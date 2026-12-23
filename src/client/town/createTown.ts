@@ -3,15 +3,21 @@ import { playFanfare, playPop } from '../audio.ts';
 import type { Vehicle } from '../vehicle/types.ts';
 import { Clouds } from './clouds.ts';
 import { Effects } from './effects.ts';
-import { frameTown, type Framing } from './framing.ts';
+import { Gestures } from './gestures.ts';
+import { LAYOUT } from './layout.ts';
+import type { TapTarget } from './layoutTypes.ts';
+import { createLife } from './life/createLife.ts';
 import { createNetwork } from './network.ts';
 import { createScenery, GROUND_COLOR, isPaved } from './scenery.ts';
 import { Traffic } from './traffic.ts';
 import type { Town, TownCallbacks } from './types.ts';
+import { AZIMUTH, ELEVATION, View } from './view.ts';
 
 const MAX_PIXEL_RATIO = 2;
-/** A touch this close to a car, in CSS pixels, still counts as touching it. */
-const TOUCH_RADIUS = 44;
+/** A touch this close to a car or something else that reacts, in CSS pixels, still hits it. */
+const TOUCH_RADIUS = 36;
+/** How long the camera stays with a new car once it has left the tunnel, in seconds. */
+const FOLLOW_SECONDS = 6;
 const CAMERA_DISTANCE = 70;
 const MAX_SHADOWS = 64;
 
@@ -43,76 +49,87 @@ export function createTown(canvas: HTMLCanvasElement, callbacks: TownCallbacks):
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 200);
   const scenery = createScenery(network);
   const effects = new Effects();
-  const clouds = new Clouds();
+  const clouds = new Clouds(LAYOUT.bounds);
+  const life = createLife(LAYOUT, effects);
   const shadows = createCarShadows();
-  scene.add(scenery.object, effects.object, clouds.object, shadows);
+  scene.add(scenery.object, effects.object, clouds.object, life.object, shadows);
 
   scene.add(new THREE.HemisphereLight(0xffffff, 0xd8ecc8, 1.9));
   const sun = new THREE.DirectionalLight(0xfff4de, 2.1);
-  sun.position.set(9, 26, 14);
+  const sunDirection = new THREE.Vector3(9, 26, 14);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
   sun.shadow.radius = 2.5;
   sun.shadow.normalBias = 0.03;
   sun.shadow.intensity = 0.55;
-  Object.assign(sun.shadow.camera, {
-    left: -25,
-    right: 25,
-    top: 19,
-    bottom: -19,
-    near: 5,
-    far: 60,
-  });
-  scene.add(sun);
+  scene.add(sun, sun.target);
 
-  const inset = createInsetProbe();
-  let framing: Framing;
-  let view = { middle: 0, width: 1, top: 1, band: 0 };
-  let size = { width: 0, height: 0, ratio: 0 };
+  const view = new View(LAYOUT.bounds);
+  const facing = new THREE.Vector3(
+    Math.cos(AZIMUTH) * Math.cos(ELEVATION),
+    Math.sin(ELEVATION),
+    Math.sin(AZIMUTH) * Math.cos(ELEVATION),
+  );
+  let pixelRatio = 0;
 
   function resize(): void {
     const width = canvas.clientWidth || window.innerWidth;
     const height = canvas.clientHeight || window.innerHeight;
     const ratio = Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO);
-    if (width === size.width && height === size.height && ratio === size.ratio) return;
-    size = { width, height, ratio };
+    if (width === view.width && height === view.height && ratio === pixelRatio) return;
+    pixelRatio = ratio;
     renderer.setPixelRatio(ratio);
     renderer.setSize(width, height, false);
-    framing = frameTown({ width, height, inset: inset.read() });
-    const { azimuth, elevation, scale, originX, originY } = framing;
-    camera.position
-      .set(
-        Math.cos(azimuth) * Math.cos(elevation),
-        Math.sin(elevation),
-        Math.sin(azimuth) * Math.cos(elevation),
-      )
-      .multiplyScalar(CAMERA_DISTANCE);
-    camera.lookAt(0, 0, 0);
-    camera.left = -originX / scale;
-    camera.right = (width - originX) / scale;
-    camera.top = originY / scale;
-    camera.bottom = (originY - height) / scale;
+    view.resize(width, height);
+  }
+
+  function placeCamera(): void {
+    const { x, z } = view.target;
+    const halfWidth = view.width / 2 / view.scale;
+    const halfHeight = view.height / 2 / view.scale;
+    camera.position.set(x, 0, z).addScaledVector(facing, CAMERA_DISTANCE);
+    camera.lookAt(x, 0, z);
+    camera.left = -halfWidth;
+    camera.right = halfWidth;
+    camera.top = halfHeight;
+    camera.bottom = -halfHeight;
     // The countryside in front of and behind the camera's target plane must not be clipped.
     camera.near = -60;
     camera.far = 220;
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
-    view = {
-      middle: (camera.left + camera.right) / 2,
-      width: width / scale,
-      top: camera.top,
-      band: camera.top - 11,
-    };
+    placeSun(x, z, Math.hypot(halfWidth, halfHeight / Math.sin(ELEVATION)));
   }
 
-  /** Position on the canvas in CSS pixels. */
-  function toScreen(point: THREE.Vector3): { x: number; y: number } {
-    const p = point.clone().project(camera);
-    return { x: ((p.x + 1) / 2) * size.width, y: ((1 - p.y) / 2) * size.height };
+  /** Shadows only cover what is visible. Moving in whole texels keeps their edges from crawling. */
+  const sunRight = new THREE.Vector3(0, 1, 0).cross(sunDirection).normalize();
+  const sunUp = sunDirection.clone().cross(sunRight).normalize();
+  const sunTarget = new THREE.Vector3();
+  let shadowReach = 0;
+  function placeSun(x: number, z: number, radius: number): void {
+    // Sizes come in steps, so that zooming does not make the shadows shimmer all the time.
+    const reach = Math.min(48, 1.25 ** Math.ceil(Math.log(radius + 3) / Math.log(1.25)));
+    const { camera: eye, mapSize } = sun.shadow;
+    if (reach !== shadowReach) {
+      shadowReach = reach;
+      Object.assign(eye, { left: -reach, right: reach, top: reach, bottom: -reach });
+      Object.assign(eye, { near: 1, far: 160 });
+      eye.updateProjectionMatrix();
+    }
+    const texel = (2 * reach) / mapSize.x;
+    sunTarget.set(x, 0, z);
+    const alongRight = sunTarget.dot(sunRight);
+    const alongUp = sunTarget.dot(sunUp);
+    sunTarget
+      .addScaledVector(sunRight, Math.round(alongRight / texel) * texel - alongRight)
+      .addScaledVector(sunUp, Math.round(alongUp / texel) * texel - alongUp);
+    sun.target.position.copy(sunTarget);
+    sun.position.copy(sunTarget).addScaledVector(sunDirection, 80 / sunDirection.length());
   }
 
-  function carAt(x: number, y: number): string | null {
-    let nearest: string | null = null;
+  /** The nearest car and how far away it is, in CSS pixels. */
+  function carAt(x: number, y: number): { id: string; distance: number } | null {
+    let nearest: { id: string; distance: number } | null = null;
     let best = TOUCH_RADIUS;
     for (const [id, { vehicle, height }] of residents) {
       const { object, length } = vehicle;
@@ -125,8 +142,8 @@ export function createTown(canvas: HTMLCanvasElement, callbacks: TownCallbacks):
       const reach = Math.max(0, length / 2 - 0.4);
       const nose = new THREE.Vector3(reach, 0, 0).applyQuaternion(object.quaternion);
       const centre = object.position.clone().setY(height / 2);
-      const a = toScreen(centre.clone().add(nose));
-      const b = toScreen(centre.sub(nose));
+      const a = view.toScreen(...centre.clone().add(nose).toArray());
+      const b = view.toScreen(...centre.sub(nose).toArray());
       const dx = b.x - a.x;
       const dy = b.y - a.y;
       const t = Math.min(
@@ -136,37 +153,65 @@ export function createTown(canvas: HTMLCanvasElement, callbacks: TownCallbacks):
       const distance = Math.hypot(a.x + dx * t - x, a.y + dy * t - y);
       if (distance < best) {
         best = distance;
-        nearest = id;
+        nearest = { id, distance };
       }
     }
     return nearest;
   }
 
-  const raycaster = new THREE.Raycaster();
-  const ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
-  function onPointerDown(event: PointerEvent): void {
-    event.preventDefault();
+  /** Whatever reacts to touch nearest to this point; inside its own outline counts as distance 0. */
+  function targetAt(x: number, y: number): { target: TapTarget; distance: number } | null {
+    let nearest: { target: TapTarget; distance: number } | null = null;
+    let best = TOUCH_RADIUS;
+    let bestMiddle = Infinity;
+    for (const target of life.targets) {
+      const { position, radius } = target;
+      const p = view.toScreen(position.x, position.y, position.z);
+      const middle = Math.hypot(p.x - x, p.y - y);
+      const distance = Math.max(0, middle - radius * view.scale);
+      if (distance > best || (distance === best && middle >= bestMiddle)) continue;
+      best = distance;
+      bestMiddle = middle;
+      nearest = { target, distance };
+    }
+    return nearest;
+  }
+
+  function onTap(x: number, y: number): void {
     if (paused) return;
-    const box = canvas.getBoundingClientRect();
-    const x = event.clientX - box.left;
-    const y = event.clientY - box.top;
-    const id = carAt(x, y);
-    if (id !== null) {
-      const { vehicle, height } = residents.get(id)!;
+    const car = carAt(x, y);
+    const other = targetAt(x, y);
+    // Cars are why we are here, so they win unless the finger is clearly on something else.
+    if (car && (!other || car.distance <= Math.max(16, other.distance))) {
+      const { vehicle, height } = residents.get(car.id)!;
       vehicle.hop();
       effects.sparkle(vehicle.object.position.clone().setY(height + 0.2));
-      callbacks.onCarTap(id);
+      callbacks.onCarTap(car.id);
       return;
     }
-    raycaster.setFromCamera(
-      new THREE.Vector2((x / size.width) * 2 - 1, 1 - (y / size.height) * 2),
-      camera,
-    );
-    const spot = raycaster.ray.intersectPlane(ground, new THREE.Vector3());
-    if (!spot) return;
-    if (isPaved(spot.x, spot.z)) effects.puff(spot.setY(0.2));
+    if (other) {
+      other.target.tap();
+      return;
+    }
+    const ground = view.groundAt(x, y);
+    const spot = new THREE.Vector3(ground.x, 0.2, ground.z);
+    if (isPaved(ground.x, ground.z)) effects.puff(spot);
     else effects.flower(spot.setY(0.12));
     playPop();
+  }
+
+  /** Let the camera wait at the tunnel for a new car and then drive along for a bit. */
+  function watchArrival(id: string): void {
+    const mouth = network.lanes[network.entrance]!.path.pointAt(network.tunnelMouth);
+    let since = Infinity;
+    gestures.watch(() => {
+      const resident = residents.get(id);
+      if (!resident) return null;
+      if (resident.arriving) return mouth;
+      if (since === Infinity) since = performance.now();
+      if (performance.now() - since > FOLLOW_SECONDS * 1000) return null;
+      return resident.vehicle.object.position;
+    }, 30);
   }
 
   let paused = false;
@@ -183,10 +228,15 @@ export function createTown(canvas: HTMLCanvasElement, callbacks: TownCallbacks):
     moveCars(dt);
     scenery.update(dt);
     effects.update(dt);
-    clouds.update(dt, camera, view.middle, view.width, view.top, view.band);
+    life.update(dt);
+    gestures.update(dt);
+    placeCamera();
+    clouds.update(dt, camera);
     if (!renderer.getContext().isContextLost()) renderer.render(scene, camera);
   }
 
+  /** The first view is of a car, not of an empty street. */
+  let greeted = false;
   const matrix = new THREE.Matrix4();
   function moveCars(dt: number): void {
     let shadow = 0;
@@ -200,6 +250,10 @@ export function createTown(canvas: HTMLCanvasElement, callbacks: TownCallbacks):
       vehicle.object.rotation.y = Math.atan2(-pose.hz, pose.hx);
       vehicle.update(dt, car.travelled - resident.travelled);
       resident.travelled = car.travelled;
+      if (!greeted) {
+        greeted = true;
+        if (!gestures.used) view.lookAt(pose);
+      }
       if (shadow < MAX_SHADOWS) {
         vehicle.object.updateMatrix();
         matrix.makeScale(vehicle.length, resident.height, 1).premultiply(vehicle.object.matrix);
@@ -244,7 +298,7 @@ export function createTown(canvas: HTMLCanvasElement, callbacks: TownCallbacks):
   canvas.style.setProperty('-webkit-touch-callout', 'none');
   canvas.style.setProperty('-webkit-tap-highlight-color', 'transparent');
   const options = { signal: listeners.signal, passive: false };
-  canvas.addEventListener('pointerdown', onPointerDown, options);
+  const gestures = new Gestures(canvas, view, onTap, listeners.signal);
   for (const type of [
     'touchstart',
     'touchmove',
@@ -252,7 +306,6 @@ export function createTown(canvas: HTMLCanvasElement, callbacks: TownCallbacks):
     'gesturechange',
     'contextmenu',
     'dblclick',
-    'wheel',
   ]) {
     canvas.addEventListener(type, block, options);
   }
@@ -278,11 +331,13 @@ export function createTown(canvas: HTMLCanvasElement, callbacks: TownCallbacks):
         arriving: entrance,
       });
       traffic.add(id, vehicle.length, { entrance });
+      if (entrance) watchArrival(id);
     },
     removeCar,
     setPaused(value) {
       if (disposed || value === paused) return;
       paused = value;
+      gestures.reset();
       if (paused) cancelAnimationFrame(frame);
       else start();
     },
@@ -296,11 +351,11 @@ export function createTown(canvas: HTMLCanvasElement, callbacks: TownCallbacks):
       scenery.dispose();
       effects.dispose();
       clouds.dispose();
+      life.dispose();
       shadows.geometry.dispose();
       (shadows.material as THREE.Material).dispose();
       shadows.dispose();
       sun.dispose();
-      inset.remove();
       renderer.dispose();
     },
   };
@@ -327,26 +382,4 @@ function createCarShadows(): THREE.InstancedMesh {
   mesh.frustumCulled = false;
   mesh.count = 0;
   return mesh;
-}
-
-/** Reads the safe area insets, which only CSS knows. */
-function createInsetProbe() {
-  const probe = document.createElement('div');
-  probe.style.cssText =
-    'position:fixed;visibility:hidden;pointer-events:none;width:0;height:0;' +
-    'padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)';
-  document.body.append(probe);
-  return {
-    read() {
-      const s = getComputedStyle(probe);
-      const px = (v: string) => Number.parseFloat(v) || 0;
-      return {
-        top: px(s.paddingTop),
-        right: px(s.paddingRight),
-        bottom: px(s.paddingBottom),
-        left: px(s.paddingLeft),
-      };
-    },
-    remove: () => probe.remove(),
-  };
 }

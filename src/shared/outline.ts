@@ -254,9 +254,11 @@ export function simplifyIndices(
   outline: readonly Point[],
   tolerance: number,
   maxEdge: number,
+  /** Indices to keep in any case. */
+  pinned: readonly number[] = [],
 ): number[] {
   const n = outline.length;
-  const keep = new Set<number>([0]);
+  const keep = new Set<number>([0, ...pinned]);
   const visit = (a: number, b: number) => {
     let worst = -1;
     let far = tolerance;
@@ -274,10 +276,9 @@ export function simplifyIndices(
     visit(a, worst);
     visit(worst, b);
   };
-  const half = n >> 1;
-  keep.add(half);
-  visit(0, half);
-  visit(half, n);
+  keep.add(n >> 1);
+  const fixed = [...keep].sort((a, b) => a - b);
+  fixed.forEach((from, i) => visit(from, fixed[i + 1] ?? n));
   return [...keep].sort((a, b) => a - b);
 }
 
@@ -289,40 +290,52 @@ export interface Inset {
 }
 
 /**
- * Steps that move the outline inwards by `amount`. Points in tight corners and thin parts stop
- * where they would come too close to another part of the outline, so the result never folds
- * over itself.
+ * Steps that move outline points inwards until they are `amount` away from the whole outline.
+ * Points on a corner tighter than that meet on its bisector, as in a true parallel curve. In thin
+ * parts they stop halfway.
  */
 export function insetSteps(
   outline: readonly Point[],
   normals: readonly Point[],
   amount: number,
+  indices: readonly number[] = outline.map((_, i) => i),
 ): Inset[] {
-  return outline.map((p, i) => {
-    const normal = normals[i]!;
-    const next = outline[(i + 1) % outline.length]!;
-    const l = distance(p, next) || 1;
-    // Mitre: go further at corners so that the edges keep their distance.
-    const cos = Math.abs((normal.x * (next.y - p.y) - normal.y * (next.x - p.x)) / l);
-    const reach = amount / Math.max(0.5, cos);
-    const at = (t: number): Inset => ({
-      x: -normal.x * reach * t,
-      y: -normal.y * reach * t,
-      room: t,
+  const stride = amount / 14;
+  return indices.map((i) => {
+    const p = outline[i]!;
+    const inwards = (d: number): Point => ({
+      x: p.x - normals[i]!.x * d,
+      y: p.y - normals[i]!.y * d,
     });
-    const fits = (t: number) => {
-      const step = at(t);
-      return outlineDistance({ x: p.x + step.x, y: p.y + step.y }, outline) >= amount * t * 0.96;
-    };
-    if (fits(1)) return at(1);
-    let lo = 0;
-    let hi = 1;
-    for (let k = 0; k < 9; k++) {
-      const t = (lo + hi) / 2;
-      if (fits(t)) lo = t;
-      else hi = t;
+    let q = inwards(stride);
+    // Sharp tips are thinner than a stride.
+    for (let d = stride; d > 0.01 && !pointInPolygon(q, outline); d /= 2) q = inwards(d / 2);
+    let reached = outlineDistance(q, outline);
+    for (let k = 0; k < 40 && reached < amount * 0.995; k++) {
+      // Away from the nearest edge, and from the one across when halfway between two.
+      const near = outline.map((a, j) => {
+        const n = nearestOnSegment(q, a, outline[(j + 1) % outline.length]!);
+        const d = distance(q, n) || 1e-9;
+        return { d, x: (q.x - n.x) / d, y: (q.y - n.y) / d };
+      });
+      const first = near.reduce((a, b) => (b.d < a.d ? b : a));
+      let other = first;
+      for (const n of near) {
+        if (n.d > first.d + stride * 0.6) continue;
+        if (n.x * first.x + n.y * first.y < other.x * first.x + other.y * first.y) other = n;
+      }
+      const x = first.x + other.x;
+      const y = first.y + other.y;
+      const l = Math.hypot(x, y);
+      if (l < 0.3) break;
+      const move = Math.min(stride, ((amount - first.d) * 2) / l);
+      const next = { x: q.x + (x / l) * move, y: q.y + (y / l) * move };
+      const d = outlineDistance(next, outline);
+      if (d <= reached + 1e-4) break;
+      q = next;
+      reached = d;
     }
-    return at(lo);
+    return { x: q.x - p.x, y: q.y - p.y, room: Math.min(1, reached / amount) };
   });
 }
 
@@ -340,10 +353,12 @@ export function endWindow(
   normals: readonly Point[],
   windows: readonly (readonly Point[])[],
   direction: 1 | -1,
+  /** Parts that can't have a window, such as wheel arches. */
+  skip: (p: Point) => boolean = () => false,
 ): OutlineSpan | null {
   const boxes = windows.map(bounds);
   return longestSpan(outline, (p, i) => {
-    if (normals[i]!.x * direction < 0.4) return false;
+    if (normals[i]!.x * direction < 0.4 || skip(p)) return false;
     return windows.some((w, k) => {
       const box = boxes[k]!;
       return p.y > box.y - 2 && p.y < box.y + box.height - 2 && outlineDistance(p, w) < 20;
@@ -407,11 +422,15 @@ export function outlineDistance(p: Point, outline: readonly Point[]): number {
 }
 
 function segmentDistance(p: Point, a: Point, b: Point): number {
+  return distance(p, nearestOnSegment(p, a, b));
+}
+
+function nearestOnSegment(p: Point, a: Point, b: Point): Point {
   const dx = b.x - a.x;
   const dy = b.y - a.y;
   const l = dx * dx + dy * dy;
   const t = l ? Math.min(1, Math.max(0, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l)) : 0;
-  return Math.hypot(p.x - a.x - dx * t, p.y - a.y - dy * t);
+  return { x: a.x + dx * t, y: a.y + dy * t };
 }
 
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);

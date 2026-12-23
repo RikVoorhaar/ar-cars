@@ -21,7 +21,7 @@ scan it, and it drives into town. Made for a 3-year-old on an iPad or iPhone.
 - Every scan adds a new car. About 25 drive at once; the oldest park in the garage.
 
 ## Town
-- Fixed orthographic isometric camera; the whole town is always visible.
+- Isometric camera with a fixed angle; drag to pan, pinch to zoom. It follows new cars for a moment.
 - Vehicles are 3D. The drawing is on both sides (mirrored on the far side); roof, hood, front
   and back take colors sampled from the drawing. Wheels spin.
 - Tap a car: it honks and hops. People wave; buildings, trees and animals react.

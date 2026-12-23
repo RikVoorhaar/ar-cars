@@ -9,9 +9,8 @@ import {
 import { Traffic } from '../src/client/town/traffic.ts';
 
 const network = createNetwork();
-const lengths = (n: number) =>
-  Array.from({ length: n }, (_, i) => (i % 5 === 0 ? 3.5 : i % 5 === 1 ? 2.6 : 2));
-const widthOf = (length: number) => (length > 3 ? 1.05 : 0.95);
+const MIXED = [3.6, 2.6, 2, 2.2, 3, 2, 2.4, 3.4, 2, 2.8];
+const lengths = (n: number) => Array.from({ length: n }, (_, i) => MIXED[i % MIXED.length]!);
 
 describe('network', () => {
   it('joins lanes without gaps or kinks', () => {
@@ -76,11 +75,18 @@ describe('network', () => {
 });
 
 describe('traffic', () => {
-  it.each([1, 2, 3])(
-    'runs 25 mixed cars for 30 minutes (seed %i)',
-    (seed) => {
+  it.each([
+    [25, 1],
+    [25, 2],
+    [25, 3],
+    [40, 1],
+    [40, 2],
+    [40, 3],
+  ])(
+    'runs %i mixed cars for 30 minutes (seed %i)',
+    (count, seed) => {
       const traffic = new Traffic(network, seed);
-      const cars = lengths(25).map((length, i) => ({ id: `car${i}`, length }));
+      const cars = lengths(count).map((length, i) => ({ id: `car${i}`, length }));
       for (const c of cars) traffic.add(c.id, c.length);
 
       let worst = 0;
@@ -120,47 +126,48 @@ describe('traffic', () => {
             atWindow.set(c.id, state.travelled);
           }
         }
-        if (i % 3 === 0) {
+        if (i % 6 === 0) {
           for (let a = 0; a < poses.length; a++)
             for (let b = a + 1; b < poses.length; b++) {
               const p = poses[a]!;
               const q = poses[b]!;
               worst = Math.max(
                 worst,
-                overlapDepth(
-                  p.pose,
-                  p.length,
-                  widthOf(p.length),
-                  q.pose,
-                  q.length,
-                  widthOf(q.length),
-                ),
+                overlapDepth(p.pose, p.length, MAX_CAR_WIDTH, q.pose, q.length, MAX_CAR_WIDTH),
               );
             }
         }
       }
+      // Which of the city's blocks, 3 by 2, everybody has seen.
+      const area = (id: number) => {
+        const { x, z } = network.lanes[id]!.path.pointAt(network.lanes[id]!.path.length / 2);
+        return `${x < -12.5 ? 'west' : x < 0 ? 'middle' : 'east'} ${z < 5 ? 'back' : 'front'}`;
+      };
       const total = cars.reduce((sum, c) => sum + (traffic.get(c.id)?.travelled ?? 0), 0);
       console.log(
-        `seed ${seed}: overlap ${worst.toFixed(4)}, longest stop ${longestStop.toFixed(1)} s, ` +
-          `slowest car ${leastPerMinute.toFixed(1)} units/min in any 3 min, average speed ${(total / 25 / 1800).toFixed(2)}, ` +
+        `${count} cars, seed ${seed}: overlap ${worst.toFixed(4)}, longest stop ${longestStop.toFixed(1)} s, ` +
+          `slowest car ${leastPerMinute.toFixed(1)} units/min in any 3 min, average speed ${(total / count / 1800).toFixed(2)}, ` +
           `sharpest turn ${((sharpestTurn * 180) / Math.PI).toFixed(1)} deg/frame`,
       );
-      expect([...traffic.driving]).toHaveLength(25);
+      expect([...traffic.driving]).toHaveLength(count);
       expect(worst).toBeLessThan(0.02);
-      expect(longestStop).toBeLessThan(90);
-      expect(leastPerMinute).toBeGreaterThan(10);
+      expect(longestStop).toBeLessThan(45);
+      expect(leastPerMinute).toBeGreaterThan(40);
+      expect(total / count / 1800).toBeGreaterThan(count > 25 ? 1.6 : 2);
       expect(sharpestTurn).toBeLessThan(0.12);
-      for (const lanes of visited.values())
+      for (const lanes of visited.values()) {
         expect(lanes.size).toBeGreaterThan(network.lanes.length / 2);
+        expect(new Set([...lanes].map(area)).size).toBe(6);
+      }
     },
     120_000,
   );
 
   it('lets a car in from the tunnel when the town is busy', () => {
     const traffic = new Traffic(network, 7);
-    lengths(24).forEach((length, i) => traffic.add(`car${i}`, length));
+    lengths(40).forEach((length, i) => traffic.add(`car${i}`, length));
     for (let i = 0; i < 600; i++) traffic.step(1 / 30);
-    traffic.add('new', 3.5, { entrance: true });
+    traffic.add('new', 3.6, { entrance: true });
     traffic.add('new2', 2, { entrance: true });
     expect(traffic.get('new')?.lane.kind).toBe('entrance');
     expect(traffic.get('new2')).toBeUndefined();
@@ -190,10 +197,10 @@ describe('traffic', () => {
 
   it('forgets removed cars and gives their place away', () => {
     const traffic = new Traffic(network, 1);
-    lengths(90).forEach((length, i) => traffic.add(`car${i}`, length));
+    lengths(200).forEach((length, i) => traffic.add(`car${i}`, length));
     const driving = [...traffic.driving].length;
-    expect(driving).toBeLessThan(90);
-    for (let i = 0; i < 90; i += 2) traffic.remove(`car${i}`);
+    expect(driving).toBeLessThan(200);
+    for (let i = 0; i < 200; i += 2) traffic.remove(`car${i}`);
     for (let i = 0; i < 3000; i++) traffic.step(1 / 30);
     expect(traffic.get('car0')).toBeUndefined();
     expect(traffic.get('car1')).toBeDefined();

@@ -1,11 +1,32 @@
-import { CanvasTexture, Group, Mesh, MeshStandardMaterial, SRGBColorSpace } from 'three';
+import {
+  CanvasTexture,
+  DataTexture,
+  Group,
+  LinearFilter,
+  Mesh,
+  MeshStandardMaterial,
+  RepeatWrapping,
+  SRGBColorSpace,
+  type BufferGeometry,
+} from 'three';
 import type { VehicleDef } from '../../shared/vehicles/index.ts';
 import { paintAtlas, type Silhouette } from './atlas.ts';
-import { axleGeometry, bodyGeometry, shellWidth, vehicleFrame } from './geometry.ts';
+import {
+  axleGeometry,
+  bodyGeometry,
+  eyeGeometry,
+  eyePoint,
+  lampGeometry,
+  shellWidth,
+  vehicleFrame,
+} from './geometry.ts';
 import { arcLengths, bodyOutline, outlineNormals } from '../../shared/outline.ts';
 import type { Vehicle } from './types.ts';
 
 const HOP_SECONDS = 0.75;
+/** How long it takes for all lamps to have had their turn. */
+const LAMP_SECONDS = 1.1;
+const BLINK_SECONDS = 0.16;
 
 /** Builds a drivable toy from a vehicle definition and its flattened drawing. See ./types.ts. */
 export function createVehicle(def: VehicleDef, drawing: TexImageSource | null): Vehicle {
@@ -37,16 +58,26 @@ export function createVehicle(def: VehicleDef, drawing: TexImageSource | null): 
     );
     return { mesh, radius: wheel.radius * frame.scale };
   });
-  const meshes = [body, ...axles.map((a) => a.mesh)];
+  const lampShape = lampGeometry(def, frame);
+  const lamps = lampShape && createLamps(lampShape, texture);
+  if (lamps) body.add(lamps.mesh);
+  const eyes = def.face && new Mesh(eyeGeometry(def.face, frame.scale), material);
+  if (def.face && eyes) {
+    const { x, y } = eyePoint(def.face, outline);
+    eyes.position.set((x - frame.originX) * frame.scale, (frame.groundY - y) * frame.scale, 0);
+    body.add(eyes);
+  }
+  const meshes = [body, ...axles.map((a) => a.mesh), ...(eyes ? [eyes] : [])];
   for (const mesh of meshes) {
     mesh.castShadow = true;
     mesh.receiveShadow = true;
   }
-  rig.add(...meshes);
+  rig.add(body, ...axles.map((a) => a.mesh));
 
   let hopTime = -1;
   let phase = Math.random() * Math.PI * 2;
   let liveliness = 0;
+  let nextBlink = 1 + Math.random() * 4;
 
   return {
     object,
@@ -63,6 +94,14 @@ export function createVehicle(def: VehicleDef, drawing: TexImageSource | null): 
       body.position.y = (Math.sin(phase) * 0.5 + 0.5) * 0.012 * def.worldLength * liveliness;
       body.rotation.z = Math.sin(phase / 2) * 0.012 * liveliness;
 
+      if (lamps) lamps.glow.offset.x = (lamps.glow.offset.x - dt / LAMP_SECONDS) % 1;
+      if (eyes) {
+        nextBlink -= dt;
+        const closed = nextBlink < 0 ? Math.sin((-nextBlink / BLINK_SECONDS) * Math.PI) : 0;
+        eyes.scale.y = Math.max(0.06, 1 - Math.max(0, closed));
+        if (nextBlink < -BLINK_SECONDS) nextBlink = 2 + Math.random() * 5;
+      }
+
       if (hopTime < 0) return;
       hopTime += dt;
       const pose = hopPose(hopTime / HOP_SECONDS);
@@ -78,8 +117,36 @@ export function createVehicle(def: VehicleDef, drawing: TexImageSource | null): 
       for (const mesh of meshes) mesh.geometry.dispose();
       material.dispose();
       texture.dispose();
+      if (!lamps) return;
+      lamps.mesh.geometry.dispose();
+      lamps.mesh.material.dispose();
+      lamps.glow.dispose();
     },
   };
+}
+
+/** One mesh for all lamps. A soft pulse of light slides over them, so that they take turns. */
+function createLamps(geometry: BufferGeometry, map: CanvasTexture) {
+  const size = 32;
+  const pulse = new Uint8Array(size * 4);
+  for (let i = 0; i < size; i++) {
+    const level = Math.max(0, Math.cos(((i + 0.5) / size) * Math.PI * 2)) ** 1.5;
+    pulse.fill(Math.round(level * 255), i * 4, i * 4 + 4);
+  }
+  const glow = new DataTexture(pulse, size, 1);
+  glow.magFilter = glow.minFilter = LinearFilter;
+  glow.wrapS = RepeatWrapping;
+  glow.channel = 1;
+  glow.offset.x = Math.random();
+  glow.needsUpdate = true;
+  const material = new MeshStandardMaterial({
+    map,
+    roughness: 0.3,
+    emissive: '#ffffff',
+    emissiveIntensity: 0.6,
+    emissiveMap: glow,
+  });
+  return { mesh: new Mesh(geometry, material), glow };
 }
 
 /** Crouch, jump, land with a squash and settle. `t` runs from 0 to 1; height peaks at 1. */

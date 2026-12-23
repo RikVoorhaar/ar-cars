@@ -15,7 +15,7 @@ async function pagePdf(def: VehicleDef): Promise<Uint8Array> {
   const date = new Date('2026-01-01T00:00:00Z');
   pdf.setCreationDate(date);
   pdf.setModificationDate(date);
-  pdf.setTitle(`AR Cars: ${def.id}`);
+  pdf.setTitle(`AR Cars: ${def.name}`);
   const page = pdf.addPage([PAGE.width * MM, PAGE.height * MM]);
   page.pushOperators(setLineJoin(LineJoinStyle.Round));
   for (const { d, fill, stroke } of pageShapes(def)) {
@@ -33,8 +33,8 @@ async function pagePdf(def: VehicleDef): Promise<Uint8Array> {
   }
   const font = await pdf.embedFont(StandardFonts.Helvetica);
   const size = PAGE_TITLE.size * MM;
-  page.drawText(def.id, {
-    x: PAGE_TITLE.x * MM - font.widthOfTextAtSize(def.id, size) / 2,
+  page.drawText(def.name, {
+    x: PAGE_TITLE.x * MM - font.widthOfTextAtSize(def.name, size) / 2,
     y: (PAGE.height - PAGE_TITLE.y) * MM,
     size,
     font,

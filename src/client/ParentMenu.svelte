@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { CarRecord } from '../shared/api.ts';
+  import { vehicleById } from '../shared/vehicles/index.ts';
   import { deleteCar, setParked } from './api.ts';
   import { isMuted, setMuted } from './audio.ts';
 
@@ -67,7 +68,7 @@
     <ul class="cars">
       {#each [...cars].reverse() as car (car.id)}
         <li class={{ parked: car.parked }}>
-          <img src={car.drawingUrl} alt={car.vehicleType} loading="lazy" />
+          <img src={car.drawingUrl} alt={vehicleById(car.vehicleType)?.name} loading="lazy" />
           <div>
             <button onclick={() => attempt(setParked(car.id, !car.parked))}>
               {car.parked ? 'Drive' : 'Park'}

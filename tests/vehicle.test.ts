@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { Vector3Tuple } from 'three';
 import { hopPose } from '../src/client/vehicle/createVehicle.ts';
-import { axleGeometry, bodyGeometry, vehicleFrame } from '../src/client/vehicle/geometry.ts';
+import {
+  axleGeometry,
+  bodyGeometry,
+  eyeGeometry,
+  lampGeometry,
+  vehicleFrame,
+} from '../src/client/vehicle/geometry.ts';
 import {
   ARCH_GAP,
   arcLengths,
@@ -15,9 +21,9 @@ import {
   pointInPolygon,
   signedArea,
 } from '../src/shared/outline.ts';
-import { shellColors } from '../src/client/vehicle/shellColors.ts';
+import { crayonColor, shellColors, tintPaper } from '../src/client/vehicle/shellColors.ts';
 import { DRAWING } from '../src/shared/page.ts';
-import { VEHICLES } from '../src/shared/vehicles/index.ts';
+import { VEHICLES, VEHICLE_TYPES } from '../src/shared/vehicles/index.ts';
 
 describe('flattenPath', () => {
   it('handles relative, shorthand and implicit commands', () => {
@@ -92,9 +98,16 @@ describe.each(VEHICLES.map((def) => [def.id, def] as const))('%s', (_, def) => {
   it('is a cheap mesh of the right size, on the ground', () => {
     const body = bodyGeometry(def, silhouette, frame);
     const axles = def.wheels.map((w) => axleGeometry(def, w, frame.scale));
-    const triangles = [body, ...axles].reduce((n, g) => n + g.index!.count / 3, 0);
-    expect(triangles).toBeLessThan(3000);
-    for (const g of [body, ...axles]) {
+    const lamps = lampGeometry(def, frame);
+    const parts = [
+      body,
+      ...axles,
+      ...(lamps ? [lamps] : []),
+      ...(def.face ? [eyeGeometry(def.face, frame.scale)] : []),
+    ];
+    expect(parts.length).toBeLessThanOrEqual(5);
+    expect(parts.reduce((n, g) => n + g.index!.count / 3, 0)).toBeLessThan(4000);
+    for (const g of parts) {
       for (const name of ['position', 'normal', 'uv']) {
         expect([...g.getAttribute(name).array].every(Number.isFinite)).toBe(true);
       }
@@ -104,6 +117,18 @@ describe.each(VEHICLES.map((def) => [def.id, def] as const))('%s', (_, def) => {
     expect(max.x - min.x).toBeLessThanOrEqual(def.worldLength + 1e-6);
     expect(min.y).toBeGreaterThanOrEqual(0);
     expect(min.z).toBeCloseTo(-max.z);
+    for (const g of parts) {
+      g.computeBoundingBox();
+      expect(g.boundingBox!.max.z - g.boundingBox!.min.z).toBeLessThanOrEqual(1.1);
+    }
+  });
+
+  it('has props that fit on the page', () => {
+    for (const prop of def.props ?? []) {
+      const box = bounds(flattenPath(prop.path).flat());
+      expect(Math.min(box.x, box.y)).toBeGreaterThanOrEqual(0.6);
+      expect(box.x + box.width).toBeLessThanOrEqual(DRAWING.width - 0.6);
+    }
   });
 
   it('is a closed body with its faces pointing outwards', () => {
@@ -130,6 +155,56 @@ describe.each(VEHICLES.map((def) => [def.id, def] as const))('%s', (_, def) => {
     expect(volume).toBeGreaterThan(0);
     // Hairline slivers in tight corners are fine.
     expect(wrong).toBeLessThan(0.005);
+  });
+});
+
+it('has one definition per type, with the page index that is printed', () => {
+  expect(VEHICLES.map((v) => v.id)).toEqual([...VEHICLE_TYPES]);
+  VEHICLES.forEach((v, i) => expect(v.pageIndex).toBe(i));
+});
+
+it('keeps the full bevel on corners that are tighter than it', () => {
+  const [square] = flattenPath('M0 0 H40 Q43 0 43 3 V40 H0 Z', 1);
+  const steps = insetSteps(square!, outlineNormals(square!), 9);
+  square!.forEach((p, i) => {
+    expect(steps[i]!.room).toBeGreaterThan(0.97);
+    expect(outlineDistance({ x: p.x + steps[i]!.x, y: p.y + steps[i]!.y }, square!)).toBeCloseTo(
+      9,
+      0,
+    );
+  });
+});
+
+describe('sparse coloring', () => {
+  const page = (color: (x: number, y: number) => number[]) => {
+    const data = new Uint8ClampedArray(230 * 115 * 4);
+    for (let i = 0; i < 230 * 115; i++)
+      data.set([...color(i % 230, Math.floor(i / 230)), 255], i * 4);
+    return { width: 230, height: 115, data };
+  };
+  it('finds the main crayon color, or none', () => {
+    const patch = page((x, y) =>
+      x < 40 && y < 20 ? [250, 160, 60] : x > 220 && y < 9 ? [40, 80, 220] : [250, 250, 250],
+    );
+    expect(crayonColor(patch, null, 0.004)!.map(Math.round)).toEqual([250, 160, 60]);
+    expect(
+      crayonColor(
+        page(() => [246, 248, 250]),
+        null,
+        0.004,
+      ),
+    ).toBeNull();
+  });
+  it('tints paper but leaves crayon alone', () => {
+    const [paper, crayon] = tintPaper(
+      [
+        [255, 255, 255],
+        [220, 40, 40],
+      ],
+      [250, 160, 60],
+    );
+    expect(paper![2]).toBeLessThan(180);
+    expect(crayon).toEqual([220, 40, 40]);
   });
 });
 

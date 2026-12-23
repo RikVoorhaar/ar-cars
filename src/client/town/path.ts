@@ -13,11 +13,6 @@ export type Piece = { line: number } | { radius: number; turn: number };
 
 const STEP = 0.1;
 
-/** Right-hand side of a direction, seen from above with +x right and +z down. */
-export function rightOf(d: Vec): Vec {
-  return { x: -d.z, z: d.x };
-}
-
 /** Points along a centreline, shifted `offset` to the right of the direction of travel. */
 export function trace(start: Vec, heading: Vec, pieces: readonly Piece[], offset = 0): PathPoint[] {
   const out: PathPoint[] = [];

@@ -45,10 +45,11 @@
         href="/print/{v.id}.pdf"
         target="_blank"
         rel="noopener"
-        aria-label="Print the {v.id}"
+        aria-label="Print: {v.name}"
         onclick={(e) => print(e, v.id)}
       >
-        <img src="/print/{v.id}.svg" alt="" />
+        <img src="/print/{v.id}.svg" alt="" loading="lazy" />
+        <span>{v.name}</span>
       </a>
     {/each}
   </div>

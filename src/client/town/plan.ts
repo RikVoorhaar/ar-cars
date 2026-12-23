@@ -1,0 +1,311 @@
+import { trace, type PathPoint, type Piece, type Vec } from './path.ts';
+
+/**
+ * The street plan: where the junctions, the streets between them and the river are. Lanes,
+ * sidewalks, blocks and scenery are all derived from it.
+ */
+export const PLAN = {
+  /** Distance from the centreline to the middle of a lane. */
+  laneOffset: 0.75,
+  roadHalfWidth: 1.5,
+  sidewalk: 0.55,
+  /** Distance from the middle of a junction to its stop lines. */
+  junction: 2.5,
+  /** Where cars come out of the tunnel, and how much road is hidden inside it. */
+  tunnelX: -29.3,
+  tunnelZ: 5.3,
+  tunnelDepth: 5,
+} as const;
+
+/** Measures of the roundabout. */
+export const ROUNDABOUT = {
+  /** Distance from the middle to the stop lines. */
+  reach: 4.2,
+  lane: 2.6,
+  laneFillet: 3,
+  kerb: 3.75,
+  kerbFillet: 0.9,
+  island: 1.65,
+} as const;
+
+/** Heights of the ground: outside the streets, on sidewalks, inside the blocks. */
+export const HEIGHT = { country: -0.05, sidewalk: 0.07, block: 0.11 } as const;
+
+export interface PlanNode extends Vec {
+  kind: 'cross' | 'roundabout' | 'tunnel';
+}
+export const NODES: readonly PlanNode[] = [
+  { x: -25, z: 5.3, kind: 'cross' }, // 0, where the tunnel road arrives
+  { x: -12.5, z: -5, kind: 'cross' }, // 1
+  { x: -12.5, z: 5.3, kind: 'cross' }, // 2
+  { x: -12.5, z: 16.8, kind: 'cross' }, // 3
+  { x: 0, z: -16, kind: 'cross' }, // 4
+  { x: 0, z: -5, kind: 'cross' }, // 5
+  { x: 0, z: 5.3, kind: 'cross' }, // 6
+  { x: 0, z: 16.8, kind: 'cross' }, // 7
+  { x: 14, z: -6.5, kind: 'cross' }, // 8
+  { x: 14, z: 5.3, kind: 'roundabout' }, // 9
+  { x: 14, z: 16.8, kind: 'cross' }, // 10
+  { x: 26, z: 5.3, kind: 'cross' }, // 11
+  { x: PLAN.tunnelX - PLAN.tunnelDepth, z: PLAN.tunnelZ, kind: 'tunnel' }, // 12
+];
+const TUNNEL_NODE = 12;
+
+/** Streets as [from, to, rounded corners on the way]. */
+const STREETS: readonly (readonly [
+  number,
+  number,
+  readonly { x: number; z: number; r: number }[],
+])[] = [
+  [0, 1, [{ x: -25, z: -5, r: 4 }]],
+  [0, 2, []],
+  [0, 3, [{ x: -25, z: 16.8, r: 5 }]],
+  [1, 2, []],
+  [2, 3, []],
+  [1, 4, [{ x: -12.5, z: -16, r: 3.8 }]],
+  [1, 5, []],
+  [2, 6, []],
+  [3, 7, []],
+  [4, 5, []],
+  [5, 6, []],
+  [6, 7, []],
+  [4, 8, [{ x: 14, z: -16, r: 5 }]],
+  [6, 9, []],
+  [7, 10, []],
+  [8, 9, []],
+  [9, 10, []],
+  [8, 11, [{ x: 26, z: -6.5, r: 4 }]],
+  [9, 11, []],
+  [10, 11, [{ x: 26, z: 16.8, r: 6 }]],
+  [TUNNEL_NODE, 0, []],
+];
+
+/** A centreline between two stop lines, ready for `trace`. */
+export interface Street {
+  from: number;
+  to: number;
+  start: Vec;
+  heading: Vec;
+  pieces: Piece[];
+}
+
+const reachOf = (node: PlanNode) =>
+  node.kind === 'roundabout' ? ROUNDABOUT.reach : node.kind === 'cross' ? PLAN.junction : 0;
+
+export function roundedRoute(
+  points: readonly { x: number; z: number; r?: number }[],
+  startCut: number,
+  endCut: number,
+): { start: Vec; heading: Vec; pieces: Piece[] } {
+  const pieces: Piece[] = [];
+  const first = points[0]!;
+  let start: Vec = first;
+  let heading: Vec = { x: 1, z: 0 };
+  let used = startCut;
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1]!;
+    const b = points[i]!;
+    const length = Math.hypot(b.x - a.x, b.z - a.z);
+    const d = { x: (b.x - a.x) / length, z: (b.z - a.z) / length };
+    if (i === 1) {
+      heading = d;
+      start = { x: a.x + d.x * startCut, z: a.z + d.z * startCut };
+    }
+    const c = points[i + 1];
+    if (!c) {
+      pieces.push({ line: length - used - endCut });
+      break;
+    }
+    const next = Math.hypot(c.x - b.x, c.z - b.z);
+    const e = { x: (c.x - b.x) / next, z: (c.z - b.z) / next };
+    const turn = Math.atan2(d.x * e.z - d.z * e.x, d.x * e.x + d.z * e.z);
+    const radius = b.r ?? 1;
+    const cut = radius * Math.tan(Math.abs(turn) / 2);
+    pieces.push({ line: length - used - cut }, { radius, turn });
+    used = cut;
+  }
+  return { start, heading, pieces };
+}
+
+export const streets: readonly Street[] = STREETS.map(([from, to, corners]) => ({
+  from,
+  to,
+  ...roundedRoute(
+    [NODES[from]!, ...corners, NODES[to]!],
+    reachOf(NODES[from]!),
+    reachOf(NODES[to]!),
+  ),
+}));
+
+/** The way around a roundabout: in at `offset` right of the arm's middle, out after `turn`. */
+export function roundaboutPieces(
+  offset: number,
+  radius: number,
+  fillet: number,
+  turn: number,
+): Piece[] {
+  const across = offset + fillet;
+  const reach = Math.sqrt((radius + fillet) ** 2 - across ** 2);
+  const bend = Math.acos(across / (radius + fillet));
+  const line = { line: ROUNDABOUT.reach - reach };
+  return [
+    line,
+    { radius: fillet, turn: bend },
+    { radius, turn: turn - 2 * bend },
+    { radius: fillet, turn: bend },
+    line,
+  ];
+}
+
+/** A street in one of its two directions. */
+interface Way {
+  from: number;
+  to: number;
+  start: Vec;
+  heading: Vec;
+  pieces: Piece[];
+  /** Direction on arrival. */
+  arrival: Vec;
+}
+const round = (d: Vec): Vec => ({ x: Math.round(d.x), z: Math.round(d.z) });
+const ways: Way[] = streets.flatMap((s) => {
+  const line = trace(s.start, s.heading, s.pieces);
+  const end = line[line.length - 1]!;
+  const arrival = round({ x: end.tx, z: end.tz });
+  return [
+    { ...s, heading: round(s.heading), arrival },
+    {
+      from: s.to,
+      to: s.from,
+      start: { x: end.x, z: end.z },
+      heading: { x: -arrival.x, z: -arrival.z },
+      pieces: s.pieces.map((p) => ('line' in p ? p : { ...p, turn: -p.turn })).reverse(),
+      arrival: round({ x: -s.heading.x, z: -s.heading.z }),
+    },
+  ];
+});
+/** The way that keeps the same block on the right-hand side after `way`. */
+function following(way: Way): Way | null {
+  const { x, z } = way.arrival;
+  for (const d of [
+    { x: -z, z: x },
+    { x, z },
+    { x: z, z: -x },
+  ]) {
+    const next = ways.find((w) => w.from === way.to && w.heading.x === d.x && w.heading.z === d.z);
+    if (next) return next;
+  }
+  return null;
+}
+
+/** From one arm of a junction to the next, `offset` right of the middle of the streets. */
+function corner(from: Way, to: Way, offset: number): PathPoint[] {
+  const node = NODES[from.to]!;
+  const reach = reachOf(node);
+  const a = from.arrival;
+  const start = {
+    x: node.x - a.x * reach - a.z * offset,
+    z: node.z - a.z * reach + a.x * offset,
+  };
+  const straight = a.x === to.heading.x && a.z === to.heading.z;
+  const extra = offset - PLAN.roadHalfWidth;
+  const pieces: Piece[] = straight
+    ? [{ line: 2 * reach }]
+    : node.kind === 'roundabout'
+      ? roundaboutPieces(
+          offset,
+          ROUNDABOUT.kerb + extra,
+          ROUNDABOUT.kerbFillet - extra,
+          Math.PI / 2,
+        )
+      : [{ radius: reach - offset, turn: Math.PI / 2 }];
+  return trace(start, a, pieces);
+}
+
+/** The outline of a junction's asphalt. */
+export function junctionOutline(node: number): PathPoint[] {
+  const first = ways.find((w) => w.to === node)!;
+  const out: PathPoint[] = [];
+  let way = first;
+  do {
+    const next = following(way)!;
+    out.push(...corner(way, next, PLAN.roadHalfWidth));
+    way = ways.find((w) => w.to === node && isReverse(w, next))!;
+  } while (way !== first);
+  return out;
+}
+const isReverse = (a: Way, b: Way) =>
+  a.arrival.x === -b.heading.x && a.arrival.z === -b.heading.z && a.to === b.from;
+
+const SIDEWALK_MIDDLE = PLAN.roadHalfWidth + PLAN.sidewalk / 2;
+
+/**
+ * The middle of every sidewalk: one closed line around each block, with the block on the right,
+ * and one along the outside of the town, open where it ends at both sides of the tunnel.
+ */
+export const { blocks, outside } = ((): { blocks: PathPoint[][]; outside: PathPoint[] } => {
+  const closed: PathPoint[][] = [];
+  let open: PathPoint[] = [];
+  const done = new Set<Way>();
+  const walk = (first: Way): PathPoint[] => {
+    const points: PathPoint[] = [];
+    let way: Way | null = first;
+    while (way && !done.has(way)) {
+      done.add(way);
+      points.push(...trace(way.start, way.heading, way.pieces, SIDEWALK_MIDDLE));
+      const next = following(way);
+      if (next) points.push(...corner(way, next, SIDEWALK_MIDDLE));
+      way = next;
+    }
+    return simplify(points);
+  };
+  open = walk(ways.find((w) => w.from === TUNNEL_NODE)!);
+  for (const way of ways) if (!done.has(way)) closed.push(walk(way).slice(0, -1));
+  return { blocks: closed, outside: open };
+})();
+
+/** Drops points on straights and most of those in bends. */
+export function simplify(points: readonly PathPoint[], bend = 0.16): PathPoint[] {
+  const out = [points[0]!];
+  const same = (a: PathPoint, b: PathPoint) => a.tx * b.tx + a.tz * b.tz > 1 - 1e-9;
+  for (let i = 1; i < points.length; i++) {
+    const p = points[i]!;
+    const last = out[out.length - 1]!;
+    if (Math.hypot(p.x - last.x, p.z - last.z) < 1e-4) continue;
+    const next = points[i + 1];
+    const turned = (q: PathPoint) => p.tx * q.tx + p.tz * q.tz < Math.cos(bend);
+    // Always keep the points where a straight begins or ends.
+    if (!next || turned(last) || turned(next) || same(last, p) !== same(p, next)) out.push(p);
+  }
+  return out;
+}
+
+/** Moves a line sideways; positive is to the right. */
+export function shifted(points: readonly PathPoint[], offset: number): PathPoint[] {
+  return points.map((p) => ({ ...p, x: p.x - p.tz * offset, z: p.z + p.tx * offset }));
+}
+
+/** The river runs from the back to the front, sunk into the ground. */
+export const RIVER = {
+  /** Half widths at the top of the banks and at the water line. */
+  bank: 2.3,
+  water: 1.9,
+  level: -1.15,
+} as const;
+export function riverX(z: number): number {
+  // Beyond the town it wanders off a little more.
+  const away = Math.max(0, Math.abs(z) - 26);
+  return 7 + (1.2 + away * 0.06) * Math.cos((2 * Math.PI * (z + 5.1)) / 21) + away * 0.12;
+}
+export const isRiver = (x: number, z: number, margin = 0) =>
+  Math.abs(x - riverX(z)) < RIVER.bank + margin;
+
+export function insidePolygon(points: readonly Vec[], x: number, z: number): boolean {
+  let inside = false;
+  for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+    const a = points[i]!;
+    const b = points[j]!;
+    if (a.z > z !== b.z > z && x < ((b.x - a.x) * (z - a.z)) / (b.z - a.z) + a.x) inside = !inside;
+  }
+  return inside;
+}

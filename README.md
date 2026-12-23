@@ -12,7 +12,8 @@ of a 3D vehicle with spinning wheels, and it shows up live on every device that 
    choose Print. Photocopies work too.
 2. **Color** the vehicle. Keep the four corner markers clean and visible.
 3. **Scan** it: tap the big camera button and hold the page in view. The picture is taken by itself.
-4. **Tap** the car. Honk!
+4. **Tap** the car. Honk! People, animals, buildings, the train and more react too.
+5. **Explore** the city: drag to move around, pinch to zoom.
 
 Every scan adds a new car. When the town gets busy, the oldest cars park in the garage.
 

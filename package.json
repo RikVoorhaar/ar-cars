@@ -13,7 +13,8 @@
     "format": "prettier --write src scripts tests vite.config.ts",
     "test": "vitest run",
     "test:server": "bun test src/server",
-    "pages": "bun scripts/generate-pages.ts"
+    "pages": "bun scripts/generate-pages.ts",
+    "starters": "bun scripts/generate-starters.ts"
   },
   "dependencies": {
     "js-aruco2": "^2.0.0",

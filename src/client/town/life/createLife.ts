@@ -1,0 +1,82 @@
+import * as THREE from 'three';
+import { playLifeSound } from '../../audio.ts';
+import type { Effects } from '../effects.ts';
+import type { CityLayout, Life, TapTarget } from '../layoutTypes.ts';
+import { createRandom } from '../random.ts';
+import { Bits } from './bits.ts';
+import { createBuildings } from './buildings.ts';
+import type { Actor, World } from './common.ts';
+import { createConstruction } from './construction.ts';
+import { createDino } from './dino.ts';
+import { createFair } from './fair.ts';
+import { createFarm } from './farm.ts';
+import { createFootball } from './football.ts';
+import { createHelipad } from './helipad.ts';
+import { createPlayground } from './playground.ts';
+import { createPond } from './pond.ts';
+import { createRiver } from './river.ts';
+import { createSky } from './sky.ts';
+import { createSquare } from './square.ts';
+import { Stage, type Part } from './stage.ts';
+import { createTrain } from './train.ts';
+import { createWalkers } from './walkers.ts';
+
+/** Longer frames are played in slow motion instead of making everything jump. */
+const LONGEST_STEP = 0.1;
+
+/** Everything that moves by itself, except for the cars. */
+export function createLife(layout: CityLayout, effects: Effects): Life {
+  const stage = new Stage();
+  const random = createRandom(7);
+  const bits = new Bits(stage, random);
+  const targets: TapTarget[] = [];
+  const followed: { target: TapTarget; part: Part; height: number }[] = [];
+  const world: World = {
+    stage,
+    bits,
+    effects,
+    layout,
+    random,
+    tappable(part, height, radius, tap) {
+      const target: TapTarget = { position: new THREE.Vector3(), radius, tap };
+      targets.push(target);
+      followed.push({ target, part, height });
+      return target;
+    },
+    play: playLifeSound,
+  };
+
+  const actors: Actor[] = [
+    createWalkers,
+    createPlayground,
+    createFarm,
+    createFair,
+    createConstruction,
+    createSquare,
+    createFootball,
+    createHelipad,
+    createPond,
+    createTrain,
+    createRiver,
+    createSky,
+    createDino,
+    createBuildings,
+  ].map((create) => create(world));
+  stage.build();
+
+  let time = 0;
+  function update(dt: number): void {
+    const step = Number.isFinite(dt) ? Math.min(LONGEST_STEP, Math.max(0, dt)) : 0;
+    time += step;
+    for (let i = 0; i < actors.length; i++) actors[i]!.update(step, time);
+    bits.update(step);
+    stage.update();
+    for (let i = 0; i < followed.length; i++) {
+      const { target, part, height } = followed[i]!;
+      part.locate(target.position, 0, height, 0);
+    }
+  }
+  update(0);
+
+  return { object: stage.object, update, targets, dispose: () => stage.dispose() };
+}

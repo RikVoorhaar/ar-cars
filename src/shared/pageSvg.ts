@@ -38,7 +38,7 @@ export function pageSvg(def: VehicleDef): string {
     `<path d="M0 0H${PAGE.width}V${PAGE.height}H0Z" fill="white"/>`,
     ...shapes,
     `<text x="${PAGE_TITLE.x}" y="${PAGE_TITLE.y}" font-family="Helvetica, Arial, sans-serif" ` +
-      `font-size="${PAGE_TITLE.size}" text-anchor="middle" fill="black">${def.id}</text>`,
+      `font-size="${PAGE_TITLE.size}" text-anchor="middle" fill="black">${def.name}</text>`,
     '</svg>',
   ].join('\n');
 }
@@ -71,14 +71,25 @@ function markerShapes(id: number, corner: number): PageShape[] {
 
 function drawingShapes(def: VehicleDef): PageShape[] {
   const outline = bodyOutline(def, 0.5);
+  const props = (page: 'behind' | 'front') =>
+    (def.props ?? [])
+      .filter((prop) => (prop.page ?? 'behind') === page)
+      .map((prop): PageShape => ({ d: prop.path, fill: 'white', stroke: OUTLINE }));
   const shapes: PageShape[] = [
+    ...props('behind'),
     {
       d: `M${outline.map((p) => `${num(p.x)} ${num(p.y)}`).join('L')}Z`,
       fill: 'white',
       stroke: OUTLINE,
     },
     ...def.windows.map((d): PageShape => ({ d, stroke: OUTLINE })),
+    ...props('front'),
     ...def.details.map((d): PageShape => ({ d, stroke: OUTLINE })),
+    ...(def.accents ?? []).map(({ path }): PageShape => ({
+      d: path,
+      fill: 'white',
+      stroke: OUTLINE,
+    })),
   ];
   for (const { x, y, radius } of def.wheels) {
     const hub = radius * HUB_RATIO;

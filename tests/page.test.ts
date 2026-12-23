@@ -50,7 +50,7 @@ describe.each(VEHICLES.map((def) => [def.id, def] as const))('page for %s', (_, 
     for (let y = 0; y < height; y++) {
       for (let x = 0; x < width; x++) {
         const mm = { x: x / scale, y: y / scale };
-        const near = mm.x > 40 && mm.x < PAGE.width - 40 && mm.y < PAGE.height - 25;
+        const near = mm.x > 40 && mm.x < PAGE.width - 40 && mm.y < PAGE.height - 20;
         const inside =
           mm.x >= DRAWING.x &&
           mm.x <= DRAWING.x + DRAWING.width &&
@@ -66,6 +66,11 @@ describe.each(VEHICLES.map((def) => [def.id, def] as const))('page for %s', (_, 
     const colors = new Set([...svg.matchAll(/(?:fill|stroke)="([^"]+)"/g)].map((m) => m[1]));
     expect([...colors].sort()).toEqual(['black', 'none', 'white']);
   });
+});
+
+it('gives every marker on every page its own ID', () => {
+  const ids = VEHICLES.flatMap((def) => [0, 1, 2, 3].map((c) => markerId(def.pageIndex, c)));
+  expect(new Set(ids).size).toBe(VEHICLES.length * 4);
 });
 
 it('translates every kind of path command', () => {

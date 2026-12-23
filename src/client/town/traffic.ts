@@ -3,13 +3,16 @@ import { createRandom, type Random } from './random.ts';
 
 /**
  * Traffic without any rendering. Cars keep their distance along their own path, and may only
- * enter a junction after reserving their turn. A turn is granted when nothing that crosses it is
- * in use and the whole car fits on the road behind the junction, so junctions always clear.
+ * enter a junction after reserving their turn. A turn is granted when the whole car fits on the
+ * road behind the junction. Inside, a car waits just before the path of every car whose turn was
+ * granted earlier; as nobody waits for a later one, junctions always clear.
  */
 const CRUISE = 3;
 const ACCELERATION = 3;
 const BRAKING = 4;
 const GAP = 0.5;
+/** Behind a car that is still turning, whose tail swings out. */
+const BEND_GAP = 1;
 const STOP_LINE_MARGIN = 0.45;
 /** Sideways acceleration that sets the speed in bends. */
 const CORNERING = 2.6;
@@ -17,6 +20,10 @@ const MAX_FRAME = 0.1;
 const MAX_STEP = 1 / 30;
 /** After this long, cars that need little room may not keep snatching it from a waiting bus. */
 const PATIENCE = 8;
+/** Until a car has waited this long, others may still slip through before it. */
+const COURTESY = 5;
+/** A car may start a crossed turn early if it can get at least this far. */
+const HEAD_START = 0.5;
 
 export interface TrafficCar {
   readonly id: string;
@@ -34,6 +41,8 @@ interface Car extends TrafficCar {
   trail: Lane[];
   /** The granted turn, from the stop line until the tail has left it. */
   turn: Lane | null;
+  /** Counts up with every granted turn; lower goes first. */
+  order: number;
   requestedAt: number | null;
 }
 interface Waiting {
@@ -46,6 +55,7 @@ export class Traffic {
   private readonly cars = new Map<string, Car>();
   private waiting: Waiting[] = [];
   private time = 0;
+  private granted = 0;
   private readonly random: Random;
   readonly network: Network;
 
@@ -178,6 +188,7 @@ export class Traffic {
       travelled: 0,
       trail: [],
       turn: null,
+      order: 0,
       requestedAt: null,
       cruise: CRUISE * (0.88 + 0.24 * this.random()),
     });
@@ -197,19 +208,37 @@ export class Traffic {
     return room - promised;
   }
 
+  /** How far a car's front is along its granted turn; negative on the way to it. */
+  private frontOnTurn(car: Car): number {
+    if (car.lane === car.turn) return car.s;
+    return car.lane.id === car.turn!.next[0]
+      ? car.turn!.path.length + car.s
+      : car.s - car.lane.path.length;
+  }
+
+  /** Free distance to the path of cars that go first on this junction. */
+  private yielding(car: Car): number {
+    if (!car.turn) return Infinity;
+    const front = this.frontOnTurn(car);
+    let free = Infinity;
+    for (const other of this.cars.values()) {
+      if (!other.turn || other.order >= car.order) continue;
+      const mine = car.turn.conflicts.get(other.turn.id);
+      if (!mine || front > mine.enter + 0.01) continue;
+      const { clear } = other.turn.conflicts.get(car.turn.id)!;
+      if (this.frontOnTurn(other) - other.length < clear) free = Math.min(free, mine.enter - front);
+    }
+    return free;
+  }
+
   private grantTurns(): void {
     const requests: Car[] = [];
     const closed = new Set<number>();
     for (const car of this.cars.values()) {
       if (car.turn) {
-        const front =
-          car.lane === car.turn
-            ? car.s
-            : car.lane.id === car.turn.next[0]
-              ? car.turn.path.length + car.s
-              : -Infinity;
-        for (const [other, clearAt] of car.turn.conflicts) {
-          if (front - car.length < clearAt) closed.add(other);
+        for (const [id, { clear }] of car.turn.conflicts) {
+          const enter = this.network.lanes[id]!.conflicts.get(car.turn.id)?.enter ?? 0;
+          if (enter < HEAD_START && this.frontOnTurn(car) - car.length < clear) closed.add(id);
         }
       }
       if (car.turn || car.lane.kind === 'turn') continue;
@@ -236,13 +265,16 @@ export class Traffic {
       const turn = this.choose(free);
       if (turn) {
         car.turn = turn;
+        car.order = ++this.granted;
         car.requestedAt = null;
-        for (const id of turn.conflicts.keys()) closed.add(id);
+        for (const id of turn.conflicts.keys()) {
+          if (this.network.lanes[id]!.conflicts.get(turn.id)!.enter < HEAD_START) closed.add(id);
+        }
         continue;
       }
-      // First come, first served: later cars may not take what this one is waiting for.
-      for (const t of open) held.add(t.id);
       const waited = this.time - car.requestedAt!;
+      // Later cars may no longer take what this one is waiting for.
+      if (waited > COURTESY) for (const t of open) held.add(t.id);
       // Only every other period, so that holding a road can never cause a standstill itself.
       if (open.length === 0 && waited % (2 * PATIENCE) > PATIENCE) {
         for (const t of options) heldRoads.add(t.next[0]!);
@@ -277,7 +309,8 @@ export class Traffic {
       blocked = ahead.blocked;
       lane = next;
     }
-    const free = Math.max(0, distance - (blocked ? GAP : STOP_LINE_MARGIN));
+    const margin = !blocked ? STOP_LINE_MARGIN : lane.kind === 'turn' ? BEND_GAP : GAP;
+    const free = Math.max(0, Math.min(distance - margin, this.yielding(car)));
 
     const target = Math.min(car.cruise, this.bendSpeed(car), Math.sqrt(2 * BRAKING * free));
     car.speed =

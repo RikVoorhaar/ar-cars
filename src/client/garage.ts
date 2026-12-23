@@ -1,9 +1,15 @@
 import type { CarRecord, LiveMessage } from '../shared/api.ts';
+import { STARTERS } from '../shared/starters.ts';
 import { vehicleById } from '../shared/vehicles/index.ts';
 import type { Town } from './town/types.ts';
 import { createVehicle } from './vehicle/createVehicle.ts';
 
-/** Mirrors the server's car list into the town. */
+/** Starter cars leave one by one when more than this many cars would be driving. */
+const LIVELY = 6;
+
+type Drivable = Pick<CarRecord, 'id' | 'vehicleType' | 'drawingUrl'>;
+
+/** Mirrors the server's car list into the town, with starter cars while it is still quiet. */
 export class Garage {
   /** Every car the server knows, oldest first. */
   cars: CarRecord[] = [];
@@ -22,7 +28,8 @@ export class Garage {
         const known = new Set(this.cars.map((c) => c.id));
         const current = new Set(m.cars.map((c) => c.id));
         this.cars = m.cars;
-        for (const id of [...this.inTown]) if (!current.has(id)) this.leave(id);
+        for (const id of [...this.inTown])
+          if (!current.has(id) && !STARTERS.some((s) => s.id === id)) this.leave(id);
         for (const car of m.cars) this.apply(car, this.greeted && !known.has(car.id));
         this.greeted = true;
         break;
@@ -39,6 +46,7 @@ export class Garage {
         this.leave(m.id);
         break;
     }
+    this.fillUp();
     this.onChange(this.cars);
   }
 
@@ -47,7 +55,21 @@ export class Garage {
     if (this.cars.some((c) => c.id === car.id)) return;
     this.cars = [...this.cars, car];
     this.apply(car, true);
+    this.fillUp();
     this.onChange(this.cars);
+  }
+
+  /** What drives here under this id, starters included. */
+  vehicleType(id: string): string | undefined {
+    return [...this.cars, ...STARTERS].find((c) => c.id === id)?.vehicleType;
+  }
+
+  private fillUp(): void {
+    const driving = this.cars.filter((c) => !c.parked).length;
+    STARTERS.forEach((starter, i) => {
+      if (i >= LIVELY - driving) this.leave(starter.id);
+      else if (!this.inTown.has(starter.id)) void this.enter(starter, false);
+    });
   }
 
   private apply(car: CarRecord, entrance: boolean): void {
@@ -65,7 +87,7 @@ export class Garage {
     return this.queue;
   }
 
-  private async enter(car: CarRecord, entrance: boolean): Promise<void> {
+  private async enter(car: Drivable, entrance: boolean): Promise<void> {
     const def = vehicleById(car.vehicleType);
     if (!def) return;
     this.inTown.add(car.id);

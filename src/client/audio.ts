@@ -356,3 +356,926 @@ export function playPop(): void {
     pluck: true,
   });
 }
+
+/** What people, animals and rides say when tapped. Nothing here plays by itself. */
+export type LifeSound =
+  | 'whee'
+  | 'giggle'
+  | 'hello'
+  | 'moo'
+  | 'oink'
+  | 'baa'
+  | 'cluck'
+  | 'woof'
+  | 'meow'
+  | 'quack'
+  | 'ribbit'
+  | 'tweet'
+  | 'flutter'
+  | 'splash'
+  | 'dingdong'
+  | 'goal'
+  | 'boing'
+  | 'carousel'
+  | 'ferris'
+  | 'helicopter'
+  | 'crane'
+  | 'dig'
+  | 'choo'
+  | 'toot'
+  | 'whale'
+  | 'dino'
+  | 'balloon'
+  | 'plane'
+  | 'twinkle'
+  | 'tower'
+  | 'shop'
+  | 'station';
+
+interface Say {
+  at?: number;
+  length: number;
+  /** Pitch over time: [seconds after `at`, frequency]. */
+  tune: readonly (readonly [number, number])[];
+  /** The two resonances of a mouth, gliding from the first pair to the second. */
+  mouth: readonly [number, number];
+  mouthTo?: readonly [number, number];
+  gain?: number;
+  type?: OscillatorType;
+  attack?: number;
+  /** Bleating and purring: how fast and how deep the loudness wobbles. */
+  wobble?: readonly [number, number];
+}
+
+/** A voice without words: a buzz through two resonances. */
+function say(ctx: BaseAudioContext, out: AudioNode, t: number, s: Say): void {
+  const start = t + (s.at ?? 0);
+  const end = start + s.length;
+  const buzz = ctx.createOscillator();
+  buzz.type = s.type ?? 'sawtooth';
+  s.tune.forEach(([at, f], i) => {
+    if (i === 0) buzz.frequency.setValueAtTime(f, start);
+    else buzz.frequency.exponentialRampToValueAtTime(f, start + at);
+  });
+  const envelope = ctx.createGain();
+  const gain = s.gain ?? 0.5;
+  const attack = s.attack ?? 0.03;
+  envelope.gain.setValueAtTime(0, start);
+  envelope.gain.linearRampToValueAtTime(gain, start + attack);
+  envelope.gain.setValueAtTime(gain, Math.max(start + attack, end - 0.12));
+  envelope.gain.linearRampToValueAtTime(0, end);
+  let last: AudioNode = envelope;
+  if (s.wobble) {
+    const [rate, depth] = s.wobble;
+    const tremolo = ctx.createGain();
+    tremolo.gain.value = 1 - depth / 2;
+    const lfo = ctx.createOscillator();
+    lfo.frequency.value = rate;
+    const amount = ctx.createGain();
+    amount.gain.value = depth / 2;
+    lfo.connect(amount).connect(tremolo.gain);
+    lfo.start(start);
+    lfo.stop(end);
+    last = envelope.connect(tremolo);
+  }
+  last.connect(out);
+  s.mouth.forEach((f, i) => {
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.Q.value = i ? 5 : 3;
+    filter.frequency.setValueAtTime(f, start);
+    if (s.mouthTo) filter.frequency.linearRampToValueAtTime(s.mouthTo[i]!, end);
+    const level = ctx.createGain();
+    level.gain.value = i ? 0.9 : 1.5;
+    buzz.connect(filter).connect(level).connect(envelope);
+  });
+  buzz.start(start);
+  buzz.stop(end + 0.02);
+}
+
+let hiss: AudioBuffer | null = null;
+
+interface Rush {
+  at?: number;
+  length: number;
+  frequency: number;
+  to?: number;
+  q?: number;
+  gain?: number;
+  attack?: number;
+  type?: BiquadFilterType;
+}
+
+/** Steam, splashes and cheering crowds: filtered noise that fades out. */
+function rush(ctx: BaseAudioContext, out: AudioNode, t: number, r: Rush): void {
+  if (!hiss || hiss.sampleRate !== ctx.sampleRate) {
+    hiss = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+    const samples = hiss.getChannelData(0);
+    for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
+  }
+  const start = t + (r.at ?? 0);
+  const source = ctx.createBufferSource();
+  source.buffer = hiss;
+  source.loop = true;
+  const filter = ctx.createBiquadFilter();
+  filter.type = r.type ?? 'bandpass';
+  filter.Q.value = r.q ?? 1;
+  filter.frequency.setValueAtTime(r.frequency, start);
+  if (r.to) filter.frequency.exponentialRampToValueAtTime(r.to, start + r.length);
+  const envelope = ctx.createGain();
+  envelope.gain.setValueAtTime(0, start);
+  envelope.gain.linearRampToValueAtTime(r.gain ?? 0.4, start + (r.attack ?? 0.01));
+  envelope.gain.exponentialRampToValueAtTime(0.0005, start + r.length);
+  source.connect(filter).connect(envelope).connect(out);
+  source.start(start, Math.random());
+  source.stop(start + r.length + 0.02);
+}
+
+/** Notes one after another: [step, semitones above middle C]. */
+function melody(
+  ctx: BaseAudioContext,
+  out: AudioNode,
+  t: number,
+  beat: number,
+  notes: readonly (readonly [number, number])[],
+  note: Omit<Note, 'at' | 'frequency'>,
+): void {
+  for (const [step, n] of notes)
+    play(ctx, out, t, { ...note, at: step * beat, frequency: pitch(n) });
+}
+
+type Performance = (
+  ctx: BaseAudioContext,
+  out: AudioNode,
+  t: number,
+  /** This one's own pitch: up to four semitones higher or lower. */
+  tune: number,
+  /** Counts up, for a different version every time. */
+  turn: number,
+) => void;
+
+/** Volume, length in seconds, and the sound itself. */
+const LIFE: Record<LifeSound, readonly [number, number, Performance]> = {
+  whee: [
+    0.5,
+    0.75,
+    (ctx, out, t, tune, turn) => {
+      const f = 420 * tune * (1 + (turn % 3) * 0.09);
+      say(ctx, out, t, {
+        length: 0.7,
+        tune: [
+          [0, f],
+          [0.22, f * 1.75],
+          [0.7, f * 1.15],
+        ],
+        mouth: [420, 2500],
+        type: 'triangle',
+        gain: 0.75,
+      });
+    },
+  ],
+  giggle: [
+    1.3,
+    0.75,
+    (ctx, out, t, tune, turn) => {
+      for (let i = 0; i < 5; i++) {
+        const f = (620 - i * 38 + (turn % 2) * 60) * tune;
+        say(ctx, out, t, {
+          at: i * 0.125,
+          length: 0.1,
+          tune: [
+            [0, f * 1.12],
+            [0.09, f * 0.86],
+          ],
+          mouth: [850, 1900],
+          gain: 0.55 - i * 0.05,
+          attack: 0.015,
+        });
+      }
+    },
+  ],
+  hello: [
+    0.7,
+    0.6,
+    (ctx, out, t, tune) => {
+      say(ctx, out, t, {
+        length: 0.2,
+        tune: [
+          [0, 380 * tune],
+          [0.18, 470 * tune],
+        ],
+        mouth: [650, 1900],
+        gain: 0.55,
+      });
+      say(ctx, out, t, {
+        at: 0.2,
+        length: 0.36,
+        tune: [
+          [0, 600 * tune],
+          [0.36, 390 * tune],
+        ],
+        mouth: [650, 1300],
+        mouthTo: [430, 850],
+        gain: 0.55,
+      });
+    },
+  ],
+  moo: [
+    0.95,
+    1.25,
+    (ctx, out, t, tune) =>
+      say(ctx, out, t, {
+        length: 1.2,
+        tune: [
+          [0, 150 * tune],
+          [0.3, 205 * tune],
+          [0.8, 195 * tune],
+          [1.2, 140 * tune],
+        ],
+        mouth: [260, 700],
+        mouthTo: [620, 1100],
+        gain: 0.6,
+        attack: 0.12,
+      }),
+  ],
+  oink: [
+    1.25,
+    0.55,
+    (ctx, out, t, tune) => {
+      for (const at of [0, 0.24]) {
+        say(ctx, out, t, {
+          at,
+          length: 0.2,
+          tune: [
+            [0, 210 * tune],
+            [0.08, 330 * tune],
+            [0.2, 190 * tune],
+          ],
+          mouth: [500, 1500],
+          mouthTo: [900, 2100],
+          gain: 0.6,
+          wobble: [48, 0.8],
+        });
+      }
+    },
+  ],
+  baa: [
+    1.1,
+    0.85,
+    (ctx, out, t, tune) =>
+      say(ctx, out, t, {
+        length: 0.8,
+        tune: [
+          [0, 330 * tune],
+          [0.15, 400 * tune],
+          [0.8, 340 * tune],
+        ],
+        mouth: [750, 1750],
+        gain: 0.6,
+        wobble: [11, 0.85],
+      }),
+  ],
+  cluck: [
+    0.85,
+    0.75,
+    (ctx, out, t, tune) => {
+      for (const [at, f, length] of [
+        [0, 560, 0.07],
+        [0.13, 540, 0.07],
+        [0.26, 580, 0.07],
+        [0.4, 640, 0.3],
+      ] as const) {
+        say(ctx, out, t, {
+          at,
+          length,
+          tune: [
+            [0, f * tune],
+            [length * 0.5, f * 1.6 * tune],
+            [length, f * 1.05 * tune],
+          ],
+          mouth: [950, 2300],
+          gain: 0.5,
+          attack: 0.008,
+        });
+      }
+    },
+  ],
+  woof: [
+    0.95,
+    0.45,
+    (ctx, out, t, tune) => {
+      for (const at of [0, 0.21])
+        say(ctx, out, t, {
+          at,
+          length: 0.16,
+          tune: [
+            [0, 300 * tune],
+            [0.05, 460 * tune],
+            [0.16, 210 * tune],
+          ],
+          mouth: [550, 1100],
+          gain: 0.75,
+          attack: 0.008,
+        });
+    },
+  ],
+  meow: [
+    0.55,
+    0.75,
+    (ctx, out, t, tune) =>
+      say(ctx, out, t, {
+        length: 0.7,
+        tune: [
+          [0, 480 * tune],
+          [0.22, 760 * tune],
+          [0.7, 430 * tune],
+        ],
+        mouth: [500, 2200],
+        mouthTo: [800, 1100],
+        gain: 0.6,
+        attack: 0.06,
+      }),
+  ],
+  quack: [
+    0.75,
+    0.5,
+    (ctx, out, t, tune) => {
+      for (const at of [0, 0.2])
+        say(ctx, out, t, {
+          at,
+          length: 0.17,
+          tune: [
+            [0, 340 * tune],
+            [0.17, 255 * tune],
+          ],
+          mouth: [1050, 2150],
+          gain: 0.75,
+          type: 'square',
+          attack: 0.01,
+        });
+    },
+  ],
+  ribbit: [
+    1.3,
+    0.5,
+    (ctx, out, t, tune) => {
+      say(ctx, out, t, {
+        length: 0.16,
+        tune: [
+          [0, 190 * tune],
+          [0.16, 230 * tune],
+        ],
+        mouth: [650, 1500],
+        gain: 0.7,
+        wobble: [38, 1],
+      });
+      say(ctx, out, t, {
+        at: 0.2,
+        length: 0.24,
+        tune: [
+          [0, 240 * tune],
+          [0.24, 360 * tune],
+        ],
+        mouth: [800, 1900],
+        gain: 0.7,
+        wobble: [42, 1],
+      });
+    },
+  ],
+  tweet: [
+    0.55,
+    0.6,
+    (ctx, out, t, tune, turn) => {
+      const steps = turn % 2 ? [0, 0.1, 0.2, 0.36] : [0, 0.15, 0.25, 0.35];
+      steps.forEach((at, i) =>
+        play(ctx, out, t, {
+          at,
+          length: 0.11,
+          frequency: (i % 2 ? 2100 : 2500) * tune,
+          to: (i % 2 ? 2900 : 2000) * tune,
+          gain: 0.3,
+          attack: 0.01,
+        }),
+      );
+    },
+  ],
+  flutter: [
+    1.3,
+    0.75,
+    (ctx, out, t, tune) => {
+      for (let i = 0; i < 9; i++)
+        rush(ctx, out, t, {
+          at: i * 0.065 + i * i * 0.001,
+          length: 0.07,
+          frequency: 900 + i * 90,
+          gain: 0.5 - i * 0.04,
+        });
+      for (const at of [0.02, 0.24])
+        say(ctx, out, t, {
+          at,
+          length: 0.2,
+          tune: [
+            [0, 380 * tune],
+            [0.1, 460 * tune],
+            [0.2, 370 * tune],
+          ],
+          mouth: [480, 900],
+          gain: 0.4,
+          type: 'triangle',
+          wobble: [26, 0.7],
+        });
+    },
+  ],
+  splash: [
+    1.6,
+    1,
+    (ctx, out, t, tune) => {
+      rush(ctx, out, t, {
+        length: 0.75,
+        frequency: 700,
+        to: 2600,
+        q: 0.6,
+        gain: 0.55,
+        attack: 0.03,
+      });
+      for (let i = 0; i < 6; i++)
+        play(ctx, out, t, {
+          at: 0.2 + i * 0.1,
+          length: 0.12,
+          frequency: (520 + ((i * 7) % 5) * 150) * tune,
+          to: (900 + ((i * 7) % 5) * 230) * tune,
+          gain: 0.22,
+          pluck: true,
+        });
+    },
+  ],
+  dingdong: [
+    0.65,
+    1,
+    (ctx, out, t, tune) => {
+      for (const [at, n] of [
+        [0, 16],
+        [0.32, 12],
+      ] as const) {
+        const f = pitch(n) * tune;
+        play(ctx, out, t, {
+          at,
+          length: 0.65,
+          frequency: f,
+          gain: 0.45,
+          attack: 0.003,
+          pluck: true,
+        });
+        play(ctx, out, t, {
+          at,
+          length: 0.3,
+          frequency: f * 2.76,
+          gain: 0.1,
+          attack: 0.002,
+          pluck: true,
+        });
+      }
+    },
+  ],
+  goal: [
+    0.7,
+    1.5,
+    (ctx, out, t) => {
+      for (const [f, q] of [
+        [750, 2],
+        [1250, 3],
+      ] as const)
+        rush(ctx, out, t, { length: 1.4, frequency: f, to: f * 1.15, q, gain: 0.55, attack: 0.15 });
+      melody(
+        ctx,
+        out,
+        t,
+        0.13,
+        [
+          [0, 7],
+          [1, 12],
+          [2, 16],
+          [3, 19],
+          [5, 16],
+          [6, 19],
+        ],
+        { length: 0.24, type: 'triangle', gain: 0.4 },
+      );
+    },
+  ],
+  boing: [
+    0.75,
+    0.55,
+    (ctx, out, t, tune, turn) => {
+      const up = 1 + (turn % 4) * 0.12;
+      for (let i = 0; i < 5; i++)
+        play(ctx, out, t, {
+          at: i * 0.09,
+          length: 0.1,
+          frequency: (i % 2 ? 330 : 210) * tune * up,
+          to: (i % 2 ? 210 : 330) * tune * up,
+          type: 'triangle',
+          gain: 0.55 - i * 0.09,
+          attack: 0.004,
+        });
+    },
+  ],
+  carousel: [
+    0.55,
+    3.1,
+    (ctx, out, t, _tune, turn) => {
+      // Oom-pah-pah with a tootling organ on top; two tunes that take turns.
+      const tunes = [
+        [
+          [0, 19],
+          [1, 16],
+          [2, 19],
+          [3, 24],
+          [5, 21],
+          [6, 17],
+          [7, 21],
+          [8, 23],
+          [9, 19],
+          [11, 23],
+          [12, 24],
+          [14, 19],
+          [15, 24],
+        ],
+        [
+          [0, 12],
+          [1, 14],
+          [2, 16],
+          [3, 19],
+          [4, 16],
+          [5, 19],
+          [6, 21],
+          [7, 17],
+          [8, 21],
+          [9, 19],
+          [10, 17],
+          [11, 14],
+          [12, 12],
+          [14, 16],
+          [15, 12],
+        ],
+      ] as const;
+      melody(ctx, out, t, 0.18, tunes[turn % 2]!, { length: 0.2, type: 'triangle', gain: 0.4 });
+      melody(
+        ctx,
+        out,
+        t,
+        0.18,
+        tunes[turn % 2]!.map(([s, n]) => [s, n + 12] as const),
+        { length: 0.16, gain: 0.12 },
+      );
+      [0, -7, 2, -5, 0].forEach((bass, bar) => {
+        play(ctx, out, t, {
+          at: bar * 0.54,
+          length: 0.2,
+          frequency: pitch(bass),
+          type: 'triangle',
+          gain: 0.4,
+          pluck: true,
+        });
+        for (const beat of [1, 2])
+          play(ctx, out, t, {
+            at: (bar * 3 + beat) * 0.18,
+            length: 0.09,
+            frequency: pitch(bass + 12 + (beat === 1 ? 4 : 7)),
+            type: 'triangle',
+            gain: 0.18,
+          });
+      });
+    },
+  ],
+  ferris: [
+    0.8,
+    1.5,
+    (ctx, out, t, tune) => {
+      const up = [0, 4, 7, 12, 16, 19, 24, 19, 16, 12];
+      up.forEach((n, i) =>
+        play(ctx, out, t, {
+          at: i * 0.11,
+          length: 0.4,
+          frequency: pitch(n + 5) * tune,
+          type: i % 2 ? 'sine' : 'triangle',
+          gain: 0.35,
+          attack: 0.004,
+          pluck: true,
+        }),
+      );
+    },
+  ],
+  helicopter: [
+    1.4,
+    1.9,
+    (ctx, out, t) => {
+      let at = 0;
+      for (let i = 0; i < 17; i++) {
+        rush(ctx, out, t, {
+          at,
+          length: 0.09,
+          frequency: 240 + i * 8,
+          q: 0.9,
+          gain: Math.min(1, 0.4 + i * 0.09) * Math.min(1, (17 - i) / 6),
+          attack: 0.012,
+        });
+        at += 0.17 - Math.min(0.085, i * 0.012);
+      }
+      play(ctx, out, t, {
+        at: 0.1,
+        length: 1.4,
+        frequency: 170,
+        to: 420,
+        type: 'triangle',
+        gain: 0.16,
+        attack: 0.4,
+      });
+    },
+  ],
+  crane: [
+    0.6,
+    1.1,
+    (ctx, out, t) => {
+      for (let i = 0; i < 3; i++)
+        play(ctx, out, t, {
+          at: i * 0.2,
+          length: 0.11,
+          frequency: 880,
+          type: 'triangle',
+          gain: 0.4,
+        });
+      play(ctx, out, t, {
+        at: 0.05,
+        length: 0.95,
+        frequency: 130,
+        to: 270,
+        type: 'triangle',
+        gain: 0.5,
+        attack: 0.1,
+      });
+    },
+  ],
+  dig: [
+    1.2,
+    0.95,
+    (ctx, out, t, tune) => {
+      say(ctx, out, t, {
+        length: 0.5,
+        tune: [
+          [0, 70 * tune],
+          [0.25, 120 * tune],
+          [0.5, 85 * tune],
+        ],
+        mouth: [240, 620],
+        gain: 0.55,
+        wobble: [17, 0.6],
+      });
+      rush(ctx, out, t, {
+        at: 0.42,
+        length: 0.42,
+        frequency: 1400,
+        to: 500,
+        gain: 0.65,
+        attack: 0.04,
+      });
+    },
+  ],
+  choo: [
+    0.75,
+    1.9,
+    (ctx, out, t) => {
+      for (const [at, length] of [
+        [0, 0.22],
+        [0.3, 0.62],
+      ] as const) {
+        for (const n of [7, 11, 14])
+          play(ctx, out, t, {
+            at,
+            length,
+            frequency: pitch(n) * 0.97,
+            to: pitch(n),
+            type: 'triangle',
+            gain: 0.27,
+            attack: 0.04,
+          });
+        rush(ctx, out, t, { at, length, frequency: 2600, q: 0.7, gain: 0.13, attack: 0.04 });
+      }
+      for (let i = 0; i < 6; i++)
+        rush(ctx, out, t, {
+          at: 1 + i * 0.14,
+          length: 0.12,
+          frequency: i % 2 ? 900 : 1300,
+          gain: 0.55 - i * 0.05,
+        });
+    },
+  ],
+  toot: [
+    0.7,
+    0.95,
+    (ctx, out, t, tune) => {
+      for (const [at, length] of [
+        [0, 0.2],
+        [0.27, 0.6],
+      ] as const)
+        for (const [n, gain] of [
+          [-5, 0.42],
+          [2, 0.26],
+          [7, 0.16],
+        ] as const)
+          play(ctx, out, t, {
+            at,
+            length,
+            frequency: pitch(n) * tune,
+            type: 'triangle',
+            gain,
+            attack: 0.03,
+          });
+    },
+  ],
+  whale: [
+    0.6,
+    1.7,
+    (ctx, out, t, tune) => {
+      say(ctx, out, t, {
+        length: 1.1,
+        tune: [
+          [0, 190 * tune],
+          [0.4, 390 * tune],
+          [0.7, 300 * tune],
+          [1.1, 520 * tune],
+        ],
+        mouth: [350, 800],
+        mouthTo: [600, 1200],
+        type: 'triangle',
+        gain: 0.8,
+        attack: 0.15,
+      });
+      rush(ctx, out, t, {
+        at: 0.45,
+        length: 1.1,
+        frequency: 1200,
+        to: 3400,
+        q: 0.6,
+        gain: 0.35,
+        attack: 0.12,
+      });
+    },
+  ],
+  dino: [
+    0.85,
+    1,
+    (ctx, out, t, tune) => {
+      say(ctx, out, t, {
+        length: 0.55,
+        tune: [
+          [0, 190 * tune],
+          [0.2, 330 * tune],
+          [0.55, 210 * tune],
+        ],
+        mouth: [450, 1200],
+        mouthTo: [800, 1600],
+        gain: 0.6,
+        wobble: [24, 0.55],
+        attack: 0.06,
+      });
+      play(ctx, out, t, { at: 0.62, length: 0.16, frequency: 500, to: 900, gain: 0.35 });
+      play(ctx, out, t, { at: 0.78, length: 0.18, frequency: 640, to: 1150, gain: 0.35 });
+    },
+  ],
+  balloon: [
+    0.7,
+    1.4,
+    (ctx, out, t, tune) => {
+      rush(ctx, out, t, {
+        length: 0.9,
+        frequency: 380,
+        to: 1100,
+        q: 0.7,
+        gain: 0.55,
+        attack: 0.18,
+      });
+      [0, 4, 7, 11, 14].forEach((n, i) =>
+        play(ctx, out, t, {
+          at: 0.3 + i * 0.13,
+          length: 0.5,
+          frequency: pitch(n + 7) * tune,
+          gain: 0.3,
+          pluck: true,
+        }),
+      );
+    },
+  ],
+  plane: [
+    0.65,
+    1.35,
+    (ctx, out, t, tune) => {
+      const buzz = ctx.createBiquadFilter();
+      buzz.type = 'lowpass';
+      buzz.frequency.value = 900;
+      buzz.connect(out);
+      for (const [at, from, to] of [
+        [0, 170, 330],
+        [0.42, 330, 190],
+        [0.84, 190, 290],
+      ] as const)
+        play(ctx, buzz, t, {
+          at,
+          length: 0.44,
+          frequency: from * tune,
+          to: to * tune,
+          type: 'sawtooth',
+          gain: 0.5,
+          attack: 0.05,
+        });
+    },
+  ],
+  twinkle: [
+    0.65,
+    0.85,
+    (ctx, out, t, tune, turn) =>
+      [24, 28, 31, 35, 36].forEach((n, i) =>
+        play(ctx, out, t, {
+          at: i * 0.075,
+          length: 0.4,
+          frequency: pitch(n + ((turn % 3) - 1) * 2) * tune,
+          gain: 0.3,
+          attack: 0.003,
+          pluck: true,
+        }),
+      ),
+  ],
+  tower: [
+    0.75,
+    1.1,
+    (ctx, out, t, tune, turn) => {
+      // Lift music: up one time, down the next.
+      const notes = [0, 2, 4, 7, 9, 12, 14, 16];
+      if (turn % 2) notes.reverse();
+      notes.forEach((n, i) =>
+        play(ctx, out, t, {
+          at: i * 0.085,
+          length: 0.3,
+          frequency: pitch(n + 12) * tune,
+          type: 'triangle',
+          gain: 0.35,
+          attack: 0.004,
+          pluck: true,
+        }),
+      );
+    },
+  ],
+  shop: [
+    0.6,
+    1,
+    (ctx, out, t, tune) => {
+      rush(ctx, out, t, { length: 0.06, frequency: 3200, gain: 0.4 });
+      rush(ctx, out, t, { at: 0.09, length: 0.06, frequency: 2400, gain: 0.4 });
+      for (const [at, n] of [
+        [0.16, 24],
+        [0.24, 28],
+        [0.34, 31],
+      ] as const)
+        play(ctx, out, t, {
+          at,
+          length: 0.55,
+          frequency: pitch(n) * tune,
+          gain: 0.32,
+          attack: 0.003,
+          pluck: true,
+        });
+    },
+  ],
+  station: [
+    0.65,
+    1.5,
+    (ctx, out, t) => {
+      melody(
+        ctx,
+        out,
+        t,
+        0.2,
+        [
+          [0, 7],
+          [1, 11],
+          [2, 14],
+          [3, 19],
+        ],
+        { length: 0.75, gain: 0.38, attack: 0.004, pluck: true },
+      );
+    },
+  ],
+};
+
+const turns = new Map<LifeSound, number>();
+
+/** The same `seed` always has the same pitch, and tapping it again restarts its sound. */
+export function playLifeSound(kind: LifeSound, seed = ''): void {
+  const [volume, length, perform] = LIFE[kind];
+  const voice = openVoice(`${kind}:${seed}`, volume, length);
+  if (!voice) return;
+  const turn = turns.get(kind) ?? 0;
+  turns.set(kind, turn + 1);
+  const tune = seed ? 2 ** (((hashString(seed) % 9) - 4) / 12) : 1;
+  perform(voice.ctx, voice.out, voice.t, tune, turn);
+}

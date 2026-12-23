@@ -30,7 +30,7 @@
   onMount(() => {
     const t = createTown(canvas, {
       onCarTap(id) {
-        const def = vehicleById(garage?.cars.find((c) => c.id === id)?.vehicleType ?? '');
+        const def = vehicleById(garage?.vehicleType(id) ?? '');
         if (def) playVehicleSound(def.sound, id);
       },
     });
