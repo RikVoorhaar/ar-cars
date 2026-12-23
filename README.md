@@ -8,8 +8,8 @@ of a 3D vehicle with spinning wheels, and it shows up live on every device that 
 
 ## How to play
 
-1. **Print** a coloring page (A4, landscape). The pages are in the parent menu: hold the menu
-   button to open it. Photocopies work too.
+1. **Print** a coloring page (A4, landscape). Tap the blue printer button, tap a page and
+   choose Print. Photocopies work too.
 2. **Color** the vehicle. Keep the four corner markers clean and visible.
 3. **Scan** it: tap the big camera button and hold the page in view. The picture is taken by itself.
 4. **Tap** the car. Honk!

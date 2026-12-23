@@ -7,6 +7,7 @@
   import { Garage } from './garage.ts';
   import { connectLive } from './live.ts';
   import ParentMenu from './ParentMenu.svelte';
+  import PrintView from './PrintView.svelte';
   import ScanView from './ScanView.svelte';
   import type { ScanResult } from './scan/types.ts';
   import { createTown } from './town/createTown.ts';
@@ -20,6 +21,7 @@
   let online = $state(true);
   let scanning = $state(false);
   let menuOpen = $state(false);
+  let printing = $state(false);
   let debugScans = $state(false);
   let uploading = $state(false);
   /** A scan that could not be uploaded yet. Tapping the button tries again. */
@@ -52,7 +54,7 @@
   });
 
   $effect(() => {
-    const paused = scanning || menuOpen;
+    const paused = scanning || menuOpen || printing;
     town?.setPaused(paused);
   });
 
@@ -89,7 +91,12 @@
   <div class="offline" role="status" aria-label="Reconnecting">😴</div>
 {/if}
 
-{#if !scanning && !menuOpen}
+{#if !scanning && !menuOpen && !printing}
+  <button class="print-button" onclick={() => (printing = true)} aria-label="Print a coloring page">
+    <svg viewBox="0 0 64 64" aria-hidden="true">
+      <path d="M18 24V8h28v16M18 46H8V24h48v22H46M18 38h28v18H18z" />
+    </svg>
+  </button>
   <button
     class={['scan-button', { busy: uploading, retry: pending && !uploading }]}
     onclick={onScanButton}
@@ -113,4 +120,8 @@
   <ScanView {debugScans} onresult={onScanned} onclose={() => (scanning = false)} />
 {/if}
 
-<ParentMenu {cars} bind:open={menuOpen} hidden={scanning} />
+{#if printing}
+  <PrintView onclose={() => (printing = false)} />
+{/if}
+
+<ParentMenu {cars} bind:open={menuOpen} hidden={scanning || printing} />

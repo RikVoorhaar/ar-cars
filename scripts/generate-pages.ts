@@ -1,9 +1,9 @@
-/** Writes public/print/<id>.pdf, a vector A4 landscape coloring page, for every vehicle. */
+/** Writes public/print/<id>.pdf, a vector A4 landscape coloring page, and an <id>.svg preview for every vehicle. */
 import { mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { LineCapStyle, LineJoinStyle, PDFDocument, StandardFonts, rgb, setLineJoin } from 'pdf-lib';
 import { PAGE } from '../src/shared/page.ts';
-import { PAGE_TITLE, pageShapes } from '../src/shared/pageSvg.ts';
+import { PAGE_TITLE, pageShapes, pageSvg } from '../src/shared/pageSvg.ts';
 import { VEHICLES, type VehicleDef } from '../src/shared/vehicles/index.ts';
 
 const MM = 72 / 25.4;
@@ -46,5 +46,6 @@ const folder = fileURLToPath(new URL('../public/print/', import.meta.url));
 await mkdir(folder, { recursive: true });
 for (const def of VEHICLES) {
   await Bun.write(`${folder}${def.id}.pdf`, await pagePdf(def));
+  await Bun.write(`${folder}${def.id}.svg`, pageSvg(def));
   console.log(`public/print/${def.id}.pdf`);
 }

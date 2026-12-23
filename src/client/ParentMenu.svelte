@@ -1,6 +1,5 @@
 <script lang="ts">
   import type { CarRecord } from '../shared/api.ts';
-  import { VEHICLES } from '../shared/vehicles/index.ts';
   import { deleteCar, setParked } from './api.ts';
   import { isMuted, setMuted } from './audio.ts';
 
@@ -62,9 +61,6 @@
     </header>
     <section class="actions">
       <button onclick={toggleMute}>{muted ? '🔇 Sound is off' : '🔊 Sound is on'}</button>
-      {#each VEHICLES as v (v.id)}
-        <a href="/print/{v.id}.pdf" target="_blank" rel="noopener">🖨️ Print: {v.id}</a>
-      {/each}
     </section>
     {#if failed}<p class="failed">That didn't work. Check the connection and try again.</p>{/if}
     <h2>Cars ({cars.length})</h2>

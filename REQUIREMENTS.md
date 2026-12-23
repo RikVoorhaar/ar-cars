@@ -29,7 +29,8 @@ scan it, and it drives into town. Made for a 3-year-old on an iPad or iPhone.
 - Three starter cars, replaced as real drawings arrive.
 
 ## Parents
-- Hold-to-open menu: delete cars, garage, print pages, mute.
+- Hold-to-open menu: delete cars, garage, mute.
+- A visible printer button opens the coloring pages; tapping one opens the share sheet to print.
 
 ## Sync and hosting
 - One shared town stored on the server. Added and removed cars appear live on all devices;
