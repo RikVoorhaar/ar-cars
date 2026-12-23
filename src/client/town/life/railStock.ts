@@ -36,8 +36,7 @@ const smile = (s: Sculpt, r: number, y: number, z: number, color = 0xffffff) =>
 
 export const OLD_ENGINE = 2.5;
 /** Grandpa: green and gold, with a tall chimney and a white moustache. */
-export function oldEngine(): Sculpt {
-  const green = 0x1f7a5c;
+export function oldEngine(green = 0x1f7a5c): Sculpt {
   const gold = 0xf2c14e;
   const s = sculpt()
     .box(0.76, 0.14, 2.4, 0x7c2b3a, 0, 0.36, 0)

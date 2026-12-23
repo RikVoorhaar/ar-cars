@@ -8,7 +8,7 @@ export type Surface = 'grass' | 'sidewalk' | 'road';
 
 const CELL = 0.2;
 const MIN = { x: -46, z: -50 };
-const SIZE = { x: 540, z: 400 };
+const SIZE = { x: 680, z: 450 };
 type Mark = (x: number, z: number, radius: number, value: number) => void;
 const drawMap = (draw: (mark: Mark) => void): Uint8Array => {
   const cells = new Uint8Array(SIZE.x * SIZE.z);
@@ -74,7 +74,7 @@ const tracks = drawMap((mark) => {
     rails.sTrain.points,
     rails.metro.points,
     rails.lightRail.points,
-    ...railYard.tracks,
+    ...railYard.sidings.map((s) => s.points),
   ])
     for (const p of line) if (!hidden.has(p)) mark(p.x, p.z, RAIL_HALF_WIDTH, p.y > 1.8 ? 1 : 2);
 });

@@ -84,7 +84,7 @@ export class Consist {
   update(
     dt: number,
     time: number,
-    track: Track,
+    track: Pick<Track, 'sample'>,
     nose: number,
     pace: number,
     hide?: (from: number, to: number) => boolean,

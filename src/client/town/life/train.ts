@@ -2,14 +2,13 @@ import * as THREE from 'three';
 import type { CityLayout } from '../layoutTypes.ts';
 import { BRIGHT, clamp, Hop, newVector, PALETTE } from './common.ts';
 import type { Actor, World } from './common.ts';
-import { Consist } from './railConsist.ts';
+import type { Mover } from './railDepot.ts';
 import { RailRun, type RailTrain } from './railRun.ts';
-import { OLD_ENGINE, oldEngine, WAGON, wagon } from './railStock.ts';
-import { RAIL_TOP, trackShape } from './railTrack.ts';
+import { RAIL_TOP } from './railTrack.ts';
 import { sculpt, type Sculpt } from './sculpt.ts';
 import { newSpot, type Track } from './track.ts';
 
-const CRUISE = 2.9;
+export const CRUISE = 2.9;
 const STOP = 5;
 /** Lengths from the front, engine first, and the space between two of them. */
 const LENGTHS = [2.1, 1.75, 1.75, 1.75, 1.75, 1.75] as const;
@@ -206,51 +205,9 @@ function wagonShape(kind: number): Sculpt {
   return s;
 }
 
-/** The green engine from the rail yard with its three wagons, half a round behind the other train. */
-function createGreenTrain(world: World, line: RailRun, first: RailTrain): Actor {
-  const { bits, effects } = world;
-  const consist = new Consist(
-    world,
-    [
-      { length: OLD_ENGINE, body: oldEngine() },
-      ...(['fruit', 'duck', 'cars'] as const).map((load) => ({ length: WAGON, body: wagon(load) })),
-    ],
-    0.14,
-  );
-  const state = line.join(first.s + line.track.length / 2, consist.length);
-  if (!state) throw new Error('No room for the green train');
-  const spot = newVector();
-  let steam = 0;
-  let extra = 0;
-  const smoke = (size: number) => {
-    consist.cars[0]!.root.locate(spot, 0, 1.9, 0.84);
-    bits.puff(spot.x, spot.y, spot.z, size);
-  };
-  consist.tappable(world, true, (car) => {
-    line.rush(state);
-    extra = 1.6;
-    consist.ripple(car);
-    world.play('whistle', 'green');
-    if (car > 0) effects.sparkle(consist.cars[car]!.root.locate(spot, 0, 1.5, 0));
-  });
-  return {
-    update(dt, time) {
-      if (extra > 0) extra -= dt;
-      steam -= dt * (extra > 0 ? 9 : 0.8 + state.speed * 0.5);
-      consist.update(dt, time, line.track, state.s, state.speed / CRUISE);
-      if (steam > 0) return;
-      steam = 1;
-      smoke(extra > 0 ? 0.45 : 0.3);
-    },
-  };
-}
-
-/** Two steam trains; the red one has a giraffe on board. */
-export function createTrain(world: World): Actor & { line: RailRun } {
-  const { stage, bits, layout } = world;
-  const run = new TrainRun(layout);
-  const { track } = run;
-  stage.part(trackShape(track)).fix();
+/** The red steam train; it has a giraffe on board. `mover` tells where it is. */
+export function createRedTrain(world: World, mover: Mover, hurry: () => void): Actor {
+  const { stage, bits } = world;
 
   const axle = (r: number) => {
     const s = sculpt();
@@ -292,7 +249,7 @@ export function createTrain(world: World): Actor & { line: RailRun } {
     bits.puff(spot.x, spot.y, spot.z, size);
   };
   const choo = () => {
-    run.rush();
+    hurry();
     extra = 1.6;
     for (let i = 0; i < 4; i++) smoke(0.42);
     // A wave of hops from front to back; a car that is still waiting for its turn keeps it.
@@ -303,23 +260,19 @@ export function createTrain(world: World): Actor & { line: RailRun } {
   };
   for (const car of cars) world.tappable(car.root, 0.8, 0.85, choo).follow = true;
 
-  const green = createGreenTrain(world, run.line, run.line.trains[0]!);
-
   return {
-    line: run.line,
     update(dt, time) {
-      const moved = run.update(dt);
-      green.update(dt, time);
+      const { moved } = mover;
       if (extra > 0) extra -= dt;
-      steam -= dt * (extra > 0 ? 9 : moved > 0 ? 1.3 + run.speed * 0.45 : 0.8);
+      steam -= dt * (extra > 0 ? 9 : moved > 0 ? 1.3 + mover.speed * 0.45 : 0.8);
       if (steam <= 0) {
         steam = 1;
         smoke(extra > 0 ? 0.42 : 0.3);
       }
       cars.forEach((car, i) => {
-        const middle = run.s - car.offset;
-        track.sample(middle + car.reach, a);
-        track.sample(middle - car.reach, b);
+        const middle = mover.nose - car.offset;
+        mover.sample(middle + car.reach, a);
+        mover.sample(middle - car.reach, b);
         const { root, body, hop } = car;
         root.at((a.x + b.x) / 2, (a.y + b.y) / 2 + RAIL, (a.z + b.z) / 2);
         const dx = a.x - b.x;
@@ -332,7 +285,7 @@ export function createTrain(world: World): Actor & { line: RailRun } {
         }
         hop.update(dt);
         hop.apply(body);
-        const lively = clamp(run.speed / CRUISE, 0, 1.4);
+        const lively = clamp(mover.speed / CRUISE, 0, 1.4);
         body.y += Math.abs(Math.sin(time * 7 + i * 1.3)) * 0.02 * lively;
         body.rz = Math.sin(time * 5 + i) * 0.012 * lively;
         for (const wheels of car.axles) wheels.rx = (wheels.rx + moved / car.r) % (Math.PI * 2);

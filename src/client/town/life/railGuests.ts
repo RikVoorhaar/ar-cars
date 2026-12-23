@@ -1,4 +1,3 @@
-import { Shuttle } from './railYard.ts';
 import * as THREE from 'three';
 import type { RailRole } from '../../../shared/vehicles/types.ts';
 import type { Vehicle } from '../../vehicle/types.ts';
@@ -6,6 +5,7 @@ import type { GuestTrains, TapTarget } from '../layoutTypes.ts';
 import { clamp, ease, type Actor, type World } from './common.ts';
 import type { RailRun, RailTrain } from './railRun.ts';
 import { isInside, RAIL_TOP } from './railTrack.ts';
+import { Shuttle } from './shuttle.ts';
 import { newSpot, type Spot, type Track } from './track.ts';
 
 export interface GuestLine {
@@ -188,7 +188,15 @@ export class RailGuests implements GuestTrains, Actor {
     const train = this.trains.find((t) => t.members.includes(guest));
     if (!train) return;
     if (train.running) this.lines[train.line]?.run.rush(train.running);
-    else this.shuttle.go();
+    else {
+      this.shuttle.go();
+      // Off to the line, as if it had just been scanned; the oldest one there comes in for it.
+      const engine = train.members[0]!;
+      if (engine.rail.role !== 'wagon' && train.waited >= PATIENCE) {
+        engine.order = this.next++;
+        this.puffs(train);
+      }
+    }
     const cars = carsOf(train);
     const at = cars.indexOf(from);
     cars.forEach((car, i) => {

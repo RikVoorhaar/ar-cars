@@ -5,7 +5,8 @@ import { LAYOUT } from '../src/client/town/layout.ts';
 import type { Crossing, CrossingControl, RailLine } from '../src/client/town/layoutTypes.ts';
 import { createLife } from '../src/client/town/life/createLife.ts';
 import { HURRY, RailRun, type RailRunOptions } from '../src/client/town/life/railRun.ts';
-import { arrange, Shuttle } from '../src/client/town/life/railYard.ts';
+import { makeSidings, RailDepot, type Mover } from '../src/client/town/life/railDepot.ts';
+import { Shuttle } from '../src/client/town/life/shuttle.ts';
 import { newSpot } from '../src/client/town/life/track.ts';
 import { createRandom } from '../src/client/town/random.ts';
 
@@ -216,25 +217,61 @@ describe('level crossings', () => {
 });
 
 describe('the rail yard', () => {
-  it('parks trains apart and keeps room for the shunter', () => {
-    const sidings = [20, 21, 19, 18];
-    const lengths = [2.5, 5.4, 5.8, 2, 5.8, 1.7];
-    const { noses, own, start } = arrange(
-      sidings,
-      lengths.map((l, i) => [i % 3, l]),
+  const setup = () => {
+    const line = new RailRun(
+      { points: LAYOUT.railway, stations: [LAYOUT.station], tunnels: [] },
+      { length: 12, trains: 1, cruise: 2.9, dwell: 5, accelerate: 1.1 },
     );
-    const taken = noses.map((n, i) => ({ ...n!, tail: n!.nose - lengths[i]! }));
-    for (const [i, a] of taken.entries()) {
-      expect(a.tail).toBeGreaterThan(0.4);
-      expect(a.nose + a.reach).toBeLessThan(sidings[a.track]! - 0.4);
-      if (a.track !== own) expect(a.reach).toBeGreaterThan(1);
-      if (a.track === own) expect(a.nose).toBeLessThan(start);
-      for (const b of taken.slice(i + 1))
-        if (a.track === b.track)
-          expect(a.tail > b.nose + b.reach + 0.5 || b.tail > a.nose + a.reach + 0.5).toBe(true);
+    const depot = new RailDepot(line, makeSidings(line.track, LAYOUT.railYard));
+    depot.sidings[6]!.reserved = true;
+    depot.adopt(line.trains[0]!);
+    depot.adopt(line.join(line.trains[0]!.s + line.track.length / 2, 8)!);
+    [4.6, 5.8, 6.2, 3.8, 3.4].forEach((length, i) => depot.park(length, false, i));
+    return { line, depot };
+  };
+  const middles = ({ nose, length }: Mover) => {
+    const n = Math.ceil(length / 1.2);
+    return Array.from({ length: n }, (_, i) => nose - ((i + 0.5) * length) / n);
+  };
+
+  it('swaps trains without jumps or collisions, however much one taps', () => {
+    const { line, depot } = setup();
+    expect(depot.movers).toHaveLength(7);
+    const random = createRandom(5);
+    const [p, q] = [newSpot(), newSpot()];
+    const before = depot.movers.map((m) => ({ ...m.sample(m.nose, p) }));
+    const parked = new Set<Mover>();
+    const close: unknown[] = [];
+    let sent = 0;
+    for (let i = 0; i < 60 * 1500; i++) {
+      // Now and then nobody taps for a while, so that everything can settle.
+      const calm = i % 24000 > 9000;
+      if (!calm && random() < 0.003) if (depot.tap(depot.movers[Math.floor(random() * 7)]!)) sent++;
+      line.update(FRAME);
+      depot.update(FRAME);
+      depot.movers.forEach((m, k) => {
+        m.sample(m.nose, p);
+        const from = before[k]!;
+        expect(Math.hypot(p.x - from.x, p.z - from.z)).toBeLessThan(0.14);
+        Object.assign(from, p);
+        if (m.state === 'parked') parked.add(m);
+      });
+      if (i % 12) continue;
+      const places = depot.movers.map((m) => middles(m).map((s) => ({ ...m.sample(s, q) })));
+      places.forEach((a, k) => {
+        for (const b of places.slice(k + 1))
+          for (const u of a)
+            for (const v of b) if (Math.hypot(u.x - v.x, u.z - v.z) < 1.2) close.push([i, k, u, v]);
+      });
+      if (i % 24000 === 23999 - 11) {
+        expect(depot.due).toBe(0);
+        expect(depot.movers.filter((m) => m.state !== 'parked')).toHaveLength(2);
+      }
     }
-    expect(arrange([1], [[0, 5]]).noses).toEqual([null]);
-  });
+    expect(close.slice(0, 3)).toEqual([]);
+    expect(sent).toBeGreaterThan(20);
+    expect(parked.size).toBe(7);
+  }, 60_000);
 
   it('shunts to and fro without jerks', () => {
     const shuttle = new Shuttle(9);

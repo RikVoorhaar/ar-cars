@@ -35,7 +35,7 @@ export const SITE_SIZES = {
   /** Its enclosures, paths, fences and gate are all built by the life in the city. */
   zoo: [24, 17],
   /** Lies along X; the sidings are in `CityLayout.railYard`. */
-  railYard: [22, 9],
+  railYard: [22, 11.5],
 } as const satisfies Record<string, readonly [number, number]>;
 export type SiteId = keyof typeof SITE_SIZES;
 
@@ -95,8 +95,11 @@ export interface CityLayout {
    */
   rails: Record<RailLineId, RailLine>;
   crossings: Crossing[];
-  /** Open-ended parallel sidings, on the ground of the railYard site. */
-  railYard: { tracks: SolidPoint[][] };
+  /**
+   * Sidings that leave the railway and join it again further on. Trains rest between the distances
+   * `from` and `to` along each of them, on the railYard site.
+   */
+  railYard: { sidings: { points: SolidPoint[]; from: number; to: number }[] };
   /**
    * Many small places all over the city where a butterfly can sit, in plain view of the camera
    * but not obvious: on roofs, walls, trees, benches, flower beds, bridges.

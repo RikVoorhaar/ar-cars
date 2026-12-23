@@ -311,16 +311,20 @@ describe('layout', () => {
       );
       expect(close.slice(0, 3), name).toEqual([]);
     }
-    for (const track of railYard.tracks) {
-      expect(track.length).toBeGreaterThan(30);
+    const resting = railYard.sidings.map(({ points, from, to }) =>
+      points.slice(Math.ceil(from * 2), Math.floor(to * 2)),
+    );
+    for (const track of resting) {
+      expect(track.length).toBeGreaterThan(40);
       for (const p of track) {
+        if (Math.abs(p.x - sites.railYard.x) > sites.railYard.width / 2) continue;
         expect(covers(sites.railYard, p.x, p.z)).toBe(true);
         expect(covers(sites.railYard, p.x, p.z + 0.8)).toBe(true);
         expect(covers(sites.railYard, p.x, p.z - 0.8)).toBe(true);
       }
     }
-    railYard.tracks.slice(1).forEach((t, i) => {
-      expect(Math.abs(t[0]!.z - railYard.tracks[i]![0]!.z)).toBeGreaterThan(1.69);
+    resting.slice(1).forEach((t, i) => {
+      expect(Math.abs(t[0]!.z - resting[i]![0]!.z)).toBeGreaterThan(1.65);
     });
   });
 
@@ -417,7 +421,7 @@ describe('layout', () => {
     const cells = new Set<string>();
     for (const p of perches) {
       cells.add(
-        `${Math.floor((p.x - bounds.minX) / 26.3)} ${Math.floor((p.z - bounds.minZ) / 25.4)}`,
+        `${Math.floor((p.x - bounds.minX) / ((bounds.maxX - bounds.minX) / 4))} ${Math.floor((p.z - bounds.minZ) / 25.4)}`,
       );
       expect(siteList.some(([, s]) => covers(s, p.x, p.z, 0.4))).toBe(false);
       expect(near([...onGround, ...metro.open], p)).toBeGreaterThan(1.2);

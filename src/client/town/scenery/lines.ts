@@ -265,7 +265,7 @@ export function addYardFurniture(b: Builder): void {
   for (const y of [1.92, 2.4]) b.cone(0.64, 0.64, 0.07, 0x4d5a70, 0, y, 0, 12);
   b.cone(0.74, 0, 0.5, COLORS.red, 0, 2.65, 0, 12);
 
-  b.place(46.6, OUT, -31.75);
+  b.place(64.3, OUT, -27.6);
   b.box(1.5, 1, 0.8, 0xb65f48, 0, 0, 0);
   b.box(1.6, 0.6, 0.9, COLORS.glass, 0, 1, 0);
   for (const sx of [-1, -0.33, 0.33, 1]) b.box(0.07, 0.6, 0.94, COLORS.white, sx * 0.78, 1, 0);
@@ -273,11 +273,11 @@ export function addYardFurniture(b: Builder): void {
   b.box(0.3, 0.6, 0.05, COLORS.cream, -0.3, 0, 0.4);
 
   for (const [x, lamp] of [
-    [34.6, 0x5be37d],
-    [40.4, 0xff5a5f],
-    [51.8, 0x5be37d],
+    [56.4, 0x5be37d],
+    [59.2, 0xff5a5f],
+    [62, 0x5be37d],
   ] as const) {
-    b.place(x, OUT, -32.1);
+    b.place(x, OUT, -30.55);
     b.cone(0.05, 0.045, 1.5, COLORS.white, 0, 0, 0, 5);
     b.box(0.24, 0.5, 0.14, COLORS.dark, 0, 1.2, 0);
     b.ball(0.08, lamp, 0, lamp === 0xff5a5f ? 1.32 : 1.56, 0.08, 0);

@@ -35,6 +35,8 @@ export interface RailTrain {
   /** Where it stops next, counted like `s`. */
   stopAt: number;
   hurry: number;
+  /** It turns off the line at one place and stops at the other, both counted like `s`. */
+  divert: { at: number; stop: number } | null;
 }
 
 /** One or more streets so close together that a train cannot wait between them. */
@@ -128,6 +130,7 @@ export class RailRun {
       moved: 0,
       stopAt: Infinity,
       hurry: 0,
+      divert: null,
     };
     this.aim(train, false);
     // Right after the first train that is behind it.
@@ -264,8 +267,12 @@ export class RailRun {
         train.wait = 0;
         this.aim(train, true);
       }
-      const station = train.stopAt - train.s;
-      let room = Math.min(station, this.roomBefore(i) - APART);
+      const { divert } = train;
+      const station = (divert ? divert.stop : train.stopAt) - train.s;
+      const ahead = this.roomBefore(i);
+      // Once it turns off, whoever is further along the line is not in its way.
+      const passes = divert !== null && train.s + ahead > divert.at + 3;
+      let room = Math.min(station, passes ? Infinity : ahead - APART);
       for (const gate of this.gates)
         if (!(gate.owner === train && gate.granted))
           room = Math.min(room, this.before(gate, train));

@@ -21,7 +21,6 @@ import { createRails } from './rails.ts';
 import { createSky } from './sky.ts';
 import { createSquare } from './square.ts';
 import { Stage, type Part } from './stage.ts';
-import { createTrain } from './train.ts';
 import { createWalkers } from './walkers.ts';
 import { createZoo } from './zoo.ts';
 
@@ -51,7 +50,6 @@ export function createLife(layout: CityLayout, effects: Effects, crossings: Cros
     play: playLifeSound,
   };
 
-  const train = createTrain(world);
   const rails = createRails(world);
   const yard = createRailYard(world);
   const actors: Actor[] = [
@@ -73,14 +71,14 @@ export function createLife(layout: CityLayout, effects: Effects, crossings: Cros
   const guests = new RailGuests(
     world,
     {
-      railway: { run: train.line, tunnels: sharedTunnels(train.line.track, rails.lines) },
+      railway: { run: yard.line, tunnels: sharedTunnels(yard.line.track, rails.lines) },
       ...rails.lines,
     },
     yard.siding,
     targets,
   );
   // Guests come last: they follow the lines once these have moved.
-  actors.push(train, rails, yard, guests);
+  actors.push(rails, yard, guests);
   stage.build();
   stage.object.add(guests.object);
 

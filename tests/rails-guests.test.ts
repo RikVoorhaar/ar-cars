@@ -75,7 +75,7 @@ function setUp() {
   const targets: TapTarget[] = [];
   const effects = new Effects();
   const bits = { puff() {}, note() {}, heart() {} } as never;
-  const siding = new Track(LAYOUT.railYard.tracks[4]!, false);
+  const siding = new Track(LAYOUT.railYard.sidings[4]!.points, false);
   const guests = new RailGuests(
     { bits, effects },
     lines,

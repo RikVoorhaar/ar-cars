@@ -132,7 +132,7 @@ export const BUILDINGS: readonly Building[] = [
     building('canal', 10.7 + i * 1.72, -39, [1.6, 1.6, h], [0, 7, 1, 4, 5, 3, 2][i]),
   ),
   building('warehouse', 23.6, -39.2, [2.7, 1.9, 2.1], 0),
-  building('shed', 29.4, -39.63, [4, 4, 1.75], 0, EAST),
+  building('shed', 60.4, -27.4, [4, 3.6, 1.75], 0, -EAST),
   // The new quarter by the metro.
   building('glasshouse', 38, -19.6, [2.7, 2.5, 5.2], 0),
   building('roundtower', 42.3, -19.6, [2.8, 2.8, 4], 0),
@@ -173,16 +173,21 @@ const SPACING = 0.5;
 /** Evenly spaced points along a closed line with rounded corners. It starts halfway a straight. */
 function closedLine(start: FlatPoint, corners: readonly Corner[]): FlatPoint[] {
   const { start: from, heading, pieces } = roundedRoute([start, ...corners, start], 0, 0);
-  const line = trace(from, heading, pieces);
+  // The last point is the first one again.
+  return evenly(trace(from, heading, pieces)).slice(0, -1);
+}
+
+/** The same line with its points at about `SPACING`. */
+function evenly(line: readonly FlatPoint[]): FlatPoint[] {
   const at = [0];
   for (let i = 1; i < line.length; i++)
     at.push(at[i - 1]! + Math.hypot(line[i]!.x - line[i - 1]!.x, line[i]!.z - line[i - 1]!.z));
   const length = at.at(-1)!;
   const n = Math.round(length / SPACING);
   let k = 0;
-  return Array.from({ length: n }, (_, i) => {
+  return Array.from({ length: n + 1 }, (_, i) => {
     const s = (i / n) * length;
-    while (at[k + 1]! < s) k++;
+    while (k < line.length - 2 && at[k + 1]! < s) k++;
     const t = (s - at[k]!) / (at[k + 1]! - at[k]!);
     const [a, b] = [line[k]!, line[k + 1]!];
     return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t };
@@ -207,7 +212,10 @@ const railway = level(
     { x: -34.2, z: -4.5, r: 6 },
     { x: -40.6, z: -13, r: 6 },
     { x: -40.6, z: -44, r: 5 },
-    { x: 55.5, z: -44, r: 5 },
+    // Around the rail yard.
+    { x: 68, z: -44, r: 5 },
+    { x: 68, z: -24, r: 5 },
+    { x: 55.5, z: -24, r: 5.8 },
     { x: 55.5, z: 22.9, r: 8 },
     { x: -26.5, z: 22.9, r: 6 },
     { x: -34.2, z: 14.5, r: 6 },
@@ -222,7 +230,9 @@ const sTrain: RailLine = (() => {
       { x: -38.2, z: -5.5, r: 7 },
       { x: -43.3, z: -13.5, r: 7 },
       { x: -43.3, z: -46.8, r: 8 },
-      { x: 58.3, z: -46.8, r: 8 },
+      { x: 70.8, z: -46.8, r: 8 },
+      { x: 70.8, z: -21.2, r: 7 },
+      { x: 58.3, z: -21.2, r: 5.2 },
       { x: 58.3, z: 25.9, r: 10 },
       { x: -28, z: 25.9, r: 8 },
       { x: -38.2, z: 15, r: 8 },
@@ -336,24 +346,41 @@ const crossings: Crossing[] = NODES.filter((n) => n.kind === 'rails').map(({ x, 
   return { id, x, z, turn: alongX ? 0 : EAST, index, roadWidth: 2 * PLAN.roadHalfWidth };
 });
 
-const YARD = { x: 42.7, z: -37, turn: 0, width: 22, depth: 9.2, y: HEIGHT.country };
-/** Straight sidings; the two at the back run up to the engine shed in the west. */
-const sidings = [-3.5, -1.75, 0, 1.75, 3.5].map((dz, i) => {
-  const from = YARD.x - YARD.width / 2 + (i < 2 ? 0.05 : 1.2 + (i - 2) * 1.1);
-  const to = YARD.x + YARD.width / 2 - 0.8 - (i % 2) * 0.8;
-  const n = Math.round((to - from) / SPACING);
-  return Array.from({ length: n + 1 }, (_, k) => ({
-    x: from + ((to - from) * k) / n,
-    y: YARD.y,
-    z: YARD.z + dz,
-  }));
+/** The straight part of the sidings; their switches lie outside of it. */
+const YARD = { x: 52, z: -37.2, turn: 0, width: 22, depth: 11.86, y: HEIGHT.country };
+/** Where the sidings leave the railway in the north, and where they join it in the east. */
+const SWITCH = { x: 23.5, z: -44 };
+const EXIT = 68;
+/**
+ * They fan out from one diagonal track, and each one curves onto the railway again at the other
+ * end, so that trains always drive through in the same direction.
+ */
+const sidings = Array.from({ length: 7 }, (_, i) => {
+  const dz = 1.7 * (i + 1);
+  const { x, z } = SWITCH;
+  const corners: Corner[] = [
+    { x, z },
+    { x: x + 1.3, z, r: 2.9 },
+    { x: x + 1.3 + dz, z: z + dz, r: 2.9 },
+    { x: EXIT, z: z + dz, r: 3 },
+    { x: EXIT, z: z + dz + 3.2 },
+  ];
+  const { start, heading, pieces } = roundedRoute(corners, 0, 0);
+  const points = level(evenly(trace(start, heading, pieces)), YARD.y);
+  const along = (x: number) => points.findIndex((p) => p.x >= x) * SPACING;
+  return {
+    points,
+    // Clear of the diagonal track, and of the trains that leave from the other sidings.
+    from: along(x + 1.3 + dz + 3.6),
+    to: along(EXIT - 4),
+  };
 });
 
 /** Where the platform is. */
 export const PLATFORM = { x: -6.2, z: 21.5, width: 7.6, depth: 1.1, y: 0.17 } as const;
 
 export const LAYOUT: CityLayout = {
-  bounds: { minX: -45, maxX: 60, minZ: -48.6, maxZ: 27.5 },
+  bounds: { minX: -45, maxX: 73, minZ: -48.6, maxZ: 27.5 },
   sites: {
     fair: { x: -22.2, z: -11.3, turn: 0, width: 8.2, depth: 7.2, y: HEIGHT.country },
     construction: { x: -6.15, z: -10.1, turn: 0, width: 8, depth: 6, y: IN },
@@ -375,7 +402,7 @@ export const LAYOUT: CityLayout = {
   station: nearest(railway, PLATFORM.x, 22.9),
   rails: { sTrain, metro, lightRail },
   crossings,
-  railYard: { tracks: sidings },
+  railYard: { sidings },
   perches: PERCHES,
   river: {
     // Both ends are out of sight, so a boat can turn around there.

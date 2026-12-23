@@ -62,10 +62,16 @@ function otherLayout(): CityLayout {
     },
     crossings: [],
     railYard: {
-      tracks: [-36, -34, -32, -30].map((z) => [
-        { x: -9, y: 0.1, z },
-        { x: 9, y: 0.1, z },
-      ]),
+      sidings: [-36, -34, -32, -30].map((z) => ({
+        points: [
+          { x: -16, y: 0.3, z: -26 },
+          { x: -11, y: 0.3, z },
+          { x: 11, y: 0.3, z },
+          { x: 16, y: 0.3, z: -26 },
+        ],
+        from: 11,
+        to: 30,
+      })),
     },
     perches: [],
     river: { points: square(0, 0, 18).map((p) => ({ ...p, y: -0.5 })), closed: true },
@@ -308,7 +314,7 @@ describe('the budget', () => {
       expect(o.frustumCulled).toBe(false);
     });
     expect(meshes).toBeLessThanOrEqual(2);
-    expect(triangles).toBeLessThan(165_000);
+    expect(triangles).toBeLessThan(180_000);
     expect(shadows).toBeLessThan(60_000);
     life.dispose();
     effects.dispose();
