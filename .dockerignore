@@ -1,5 +1,15 @@
+.git
+.gitignore
+.dockerignore
+.env*
+.DS_Store
+Dockerfile
+docker-compose.yml
+*.md
+*.log
 node_modules
 dist
 data
-.git
+tests
 test-output
+**/*.test.ts

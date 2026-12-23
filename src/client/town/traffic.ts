@@ -1,0 +1,282 @@
+import { carPose, type Lane, type Network, type Pose } from './network.ts';
+import { createRandom, type Random } from './random.ts';
+
+/**
+ * Traffic without any rendering. Cars keep their distance along their own path, and may only
+ * enter a junction after reserving their turn. A turn is granted when nothing that crosses it is
+ * in use and the whole car fits on the road behind the junction, so junctions always clear.
+ */
+const CRUISE = 3;
+const ACCELERATION = 3;
+const BRAKING = 4;
+const GAP = 0.5;
+const STOP_LINE_MARGIN = 0.45;
+/** Sideways acceleration that sets the speed in bends. */
+const CORNERING = 2.6;
+const MAX_FRAME = 0.1;
+const MAX_STEP = 1 / 30;
+/** After this long, cars that need little room may not keep snatching it from a waiting bus. */
+const PATIENCE = 8;
+
+export interface TrafficCar {
+  readonly id: string;
+  readonly length: number;
+  speed: number;
+  /** Total distance driven, for spinning wheels. */
+  travelled: number;
+  /** Lane under the front bumper, and how far along it the bumper is. */
+  lane: Lane;
+  s: number;
+}
+interface Car extends TrafficCar {
+  cruise: number;
+  /** Lanes the car has just left, newest first, as far back as its tail reaches. */
+  trail: Lane[];
+  /** The granted turn, from the stop line until the tail has left it. */
+  turn: Lane | null;
+  requestedAt: number | null;
+}
+interface Waiting { id: string; length: number; entrance: boolean }
+
+export class Traffic {
+  private readonly cars = new Map<string, Car>();
+  private waiting: Waiting[] = [];
+  private time = 0;
+  private readonly random: Random;
+  readonly network: Network;
+
+  constructor(network: Network, seed: number) {
+    this.network = network;
+    this.random = createRandom(seed);
+  }
+
+  /** The car appears as soon as there is room, possibly right away. */
+  add(id: string, length: number, options: { entrance?: boolean } = {}): void {
+    this.remove(id);
+    this.waiting.push({ id, length, entrance: options.entrance ?? false });
+    this.admitWaiting();
+  }
+
+  remove(id: string): void {
+    this.cars.delete(id);
+    this.waiting = this.waiting.filter((w) => w.id !== id);
+  }
+
+  /** The car, or undefined while it is still waiting for room. */
+  get(id: string): TrafficCar | undefined {
+    return this.cars.get(id);
+  }
+
+  get driving(): Iterable<TrafficCar> {
+    return this.cars.values();
+  }
+
+  pose(id: string): Pose | undefined {
+    const car = this.cars.get(id);
+    return car && carPose(car.length, (d) => this.behind(car, d));
+  }
+
+  /** Long pauses, such as a tab in the background, are skipped rather than caught up. */
+  step(dt: number): void {
+    let left = Math.min(Math.max(dt, 0), MAX_FRAME);
+    while (left > 1e-9) {
+      const h = Math.min(left, MAX_STEP);
+      left -= h;
+      this.time += h;
+      this.admitWaiting();
+      this.grantTurns();
+      for (const car of this.cars.values()) this.drive(car, h);
+    }
+  }
+
+  private behind(car: Car, distance: number) {
+    let s = car.s - distance;
+    let lane = car.lane;
+    for (const previous of car.trail) {
+      if (s >= 0) break;
+      lane = previous;
+      s += lane.path.length;
+    }
+    return lane.path.pointAt(s);
+  }
+
+  /** Where on `lane` the car's tail is; negative if it is further back, null if not on this lane's path. */
+  private rearOn(car: Car, lane: Lane): number | null {
+    let s = car.s;
+    if (car.lane === lane) return s - car.length;
+    for (const previous of car.trail) {
+      if (s - car.length >= 0) return null; // the tail has already left the trail
+      s += previous.path.length;
+      if (previous === lane) return s - car.length;
+    }
+    return null;
+  }
+
+  /** Free road from `from` on `lane` to the nearest tail ahead, or to the end of the lane. */
+  private clearance(lane: Lane, from: number, self: Car | null): { distance: number; blocked: boolean } {
+    let nearest = Infinity;
+    for (const other of this.cars.values()) {
+      if (other === self) continue;
+      const rear = this.rearOn(other, lane);
+      if (rear !== null && rear + other.length > from) nearest = Math.min(nearest, rear);
+    }
+    return nearest < lane.path.length
+      ? { distance: nearest - from, blocked: true }
+      : { distance: lane.path.length - from, blocked: false };
+  }
+
+  private admitWaiting(): void {
+    if (this.waiting.length === 0) return;
+    this.waiting = this.waiting.filter((w) => !(w.entrance ? this.enter(w) : this.placeAnywhere(w)));
+  }
+
+  private enter({ id, length }: Waiting): boolean {
+    const lane = this.network.lanes[this.network.entrance]!;
+    const s = length + 0.1;
+    if (this.clearance(lane, 0, null).distance < s + GAP) return false;
+    this.place(id, length, lane, s);
+    return true;
+  }
+
+  private placeAnywhere({ id, length }: Waiting): boolean {
+    const roads = this.network.lanes.filter((l) => l.kind === 'road');
+    for (let attempt = 0; attempt < 40; attempt++) {
+      const lane = roads[Math.floor(this.random() * roads.length)]!;
+      const room = lane.path.length - STOP_LINE_MARGIN - length;
+      if (room < 0) continue;
+      const s = length + this.random() * room;
+      const free = [...this.cars.values()].every((other) => {
+        // Someone on their way in needs the start of this road.
+        if (other.turn?.next[0] === lane.id) return false;
+        const rear = this.rearOn(other, lane);
+        return rear === null || rear > s + GAP || rear + other.length < s - length - GAP;
+      });
+      if (!free) continue;
+      this.place(id, length, lane, s);
+      return true;
+    }
+    return false;
+  }
+
+  private place(id: string, length: number, lane: Lane, s: number): void {
+    this.cars.set(id, {
+      id, length, lane, s, speed: 0, travelled: 0, trail: [], turn: null, requestedAt: null,
+      cruise: CRUISE * (0.88 + 0.24 * this.random()),
+    });
+  }
+
+  /** Room left at the start of a road after everyone who already has a turn into it. */
+  private roomOn(lane: Lane): number {
+    let room = lane.path.length - STOP_LINE_MARGIN;
+    let promised = 0;
+    for (const car of this.cars.values()) {
+      if (car.turn?.next[0] === lane.id) promised += car.length + GAP;
+      else {
+        const rear = this.rearOn(car, lane);
+        if (rear !== null) room = Math.min(room, rear - GAP);
+      }
+    }
+    return room - promised;
+  }
+
+  private grantTurns(): void {
+    const requests: Car[] = [];
+    const closed = new Set<number>();
+    for (const car of this.cars.values()) {
+      if (car.turn) {
+        const front = car.lane === car.turn ? car.s
+          : car.lane.id === car.turn.next[0] ? car.turn.path.length + car.s : -Infinity;
+        for (const [other, clearAt] of car.turn.conflicts) {
+          if (front - car.length < clearAt) closed.add(other);
+        }
+      }
+      if (car.turn || car.lane.kind === 'turn') continue;
+      const toLine = car.lane.path.length - car.s;
+      if (toLine > (car.speed * car.speed) / (2 * BRAKING) + 0.6) continue;
+      if (this.clearance(car.lane, car.s, car).blocked) continue;
+      car.requestedAt ??= this.time;
+      requests.push(car);
+    }
+    requests.sort((a, b) => a.requestedAt! - b.requestedAt!);
+
+    const held = new Set<number>();
+    const heldRoads = new Set<number>();
+    for (const car of requests) {
+      const options = car.lane.next.map((id) => this.network.lanes[id]!);
+      const open = options.filter((turn) =>
+        !heldRoads.has(turn.next[0]!) && this.roomOn(this.network.lanes[turn.next[0]!]!) >= car.length);
+      const free = open.filter((turn) =>
+        !closed.has(turn.id) && ![...turn.conflicts.keys()].some((id) => held.has(id)));
+      const turn = this.choose(free);
+      if (turn) {
+        car.turn = turn;
+        car.requestedAt = null;
+        for (const id of turn.conflicts.keys()) closed.add(id);
+        continue;
+      }
+      // First come, first served: later cars may not take what this one is waiting for.
+      for (const t of open) held.add(t.id);
+      const waited = this.time - car.requestedAt!;
+      // Only every other period, so that holding a road can never cause a standstill itself.
+      if (open.length === 0 && waited % (2 * PATIENCE) > PATIENCE) {
+        for (const t of options) heldRoads.add(t.next[0]!);
+      }
+    }
+  }
+
+  /** Random, but emptier roads are more attractive. */
+  private choose(turns: Lane[]): Lane | undefined {
+    const weights = turns.map((turn) => {
+      const road = this.network.lanes[turn.next[0]!]!;
+      return 0.15 + Math.max(0, this.roomOn(road)) / road.path.length;
+    });
+    let pick = this.random() * weights.reduce((a, b) => a + b, 0);
+    return turns.find((_, i) => (pick -= weights[i]!) < 0) ?? turns[turns.length - 1];
+  }
+
+  private drive(car: Car, dt: number): void {
+    // How far the road ahead is free, looking through a granted turn.
+    let { distance, blocked } = this.clearance(car.lane, car.s, car);
+    let lane = car.lane;
+    while (!blocked && distance < 4) {
+      const next = lane === car.turn ? this.network.lanes[lane.next[0]!] : lane.kind === 'turn' ? undefined : car.turn;
+      if (!next) break;
+      const ahead = this.clearance(next, 0, car);
+      distance += ahead.distance;
+      blocked = ahead.blocked;
+      lane = next;
+    }
+    const free = Math.max(0, distance - (blocked ? GAP : STOP_LINE_MARGIN));
+
+    const target = Math.min(car.cruise, this.bendSpeed(car), Math.sqrt(2 * BRAKING * free));
+    car.speed = target > car.speed
+      ? Math.min(target, car.speed + ACCELERATION * dt)
+      : Math.max(target, car.speed - 2 * BRAKING * dt);
+    const move = Math.min(car.speed * dt, free);
+    car.s += move;
+    car.travelled += move;
+
+    while (car.s >= car.lane.path.length) {
+      const next = car.lane === car.turn ? this.network.lanes[car.lane.next[0]!]! : car.turn;
+      if (!next) break;
+      car.s -= car.lane.path.length;
+      car.trail.unshift(car.lane);
+      car.trail.length = Math.min(car.trail.length, 3);
+      car.lane = next;
+    }
+    if (car.turn && car.lane.id === car.turn.next[0] && car.s >= car.length) {
+      car.turn = null;
+      car.trail = [];
+    }
+  }
+
+  private bendSpeed(car: Car): number {
+    let radius = Infinity;
+    for (const ahead of [0, 0.7, 1.4]) {
+      const over = car.s + ahead - car.lane.path.length;
+      if (over <= 0) radius = Math.min(radius, car.lane.path.radiusAt(car.s + ahead));
+      else if (car.turn && car.lane !== car.turn) radius = Math.min(radius, car.turn.path.radiusAt(over));
+    }
+    return Math.sqrt(CORNERING * radius);
+  }
+}

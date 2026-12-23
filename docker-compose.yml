@@ -1,0 +1,32 @@
+services:
+  ar-cars:
+    build: .
+    image: ar-cars
+    restart: unless-stopped
+    # Files in ./data belong to this user. Set APP_UID and APP_GID in .env if yours are not 1000.
+    user: "${APP_UID:-1000}:${APP_GID:-1000}"
+    environment:
+      DEBUG_SCANS: "${DEBUG_SCANS:-0}"
+    ports:
+      # This machine only. An HTTPS proxy such as Tailscale Serve makes it reachable.
+      - "127.0.0.1:3017:3017"
+    volumes:
+      - type: bind
+        source: ./data
+        target: /data
+        bind:
+          # Docker would create a missing folder as root, and then the server cannot write to it.
+          create_host_path: false
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "bun", "-e", "const r = await fetch('http://127.0.0.1:3017/api/health'); process.exit(r.ok ? 0 : 1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s

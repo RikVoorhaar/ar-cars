@@ -20,6 +20,7 @@
   },
   "devDependencies": {
     "@resvg/resvg-js": "^2.6.2",
+    "@sveltejs/ts-content-mapper": "^0.2.2",
     "@sveltejs/vite-plugin-svelte": "^7.4.0",
     "@types/bun": "^1.5.0",
     "@types/pngjs": "^6.0.5",
@@ -27,6 +28,8 @@
     "pdf-lib": "^1.17.1",
     "playwright": "^1.66.1",
     "pngjs": "^7.0.0",
+    "prettier": "^3.10.3",
+    "prettier-plugin-svelte": "^4.2.0",
     "svelte": "^5.63.0",
     "svelte-check": "^4.8.2",
     "typescript": "^7.1.2",

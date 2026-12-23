@@ -1,0 +1,12 @@
+{
+  "name": "AR Cars",
+  "short_name": "AR Cars",
+  "start_url": "/",
+  "display": "fullscreen",
+  "background_color": "#8fd3f4",
+  "theme_color": "#8fd3f4",
+  "icons": [
+    { "src": "/icon-180.png", "sizes": "180x180", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

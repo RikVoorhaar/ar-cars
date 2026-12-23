@@ -1,0 +1,358 @@
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { connect } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { PNG } from 'pngjs';
+import { MAX_DRIVING, type CarRecord, type LiveMessage } from '../shared/api.ts';
+import { MAX_DEBUG_SCANS } from './debug-scans.ts';
+import { inspectImage } from './images.ts';
+import { createServer, type RunningServer, type ServerOptions } from './server.ts';
+
+const UNKNOWN_ID = '00000000-0000-4000-8000-000000000000';
+const png = (width = 1024, height = 512) => new Uint8Array(PNG.sync.write(new PNG({ width, height })));
+const DRAWING = png();
+
+/** Only the headers of a JPEG: an APP0 segment, a Huffman table and the frame header. */
+function jpeg(width: number, height: number): Uint8Array {
+  return new Uint8Array([
+    0xff, 0xd8, 0xff, 0xe0, 0, 4, 1, 2, 0xff, 0xc4, 0, 3, 9,
+    0xff, 0xff, 0xc2, 0, 11, 8, height >> 8, height & 255, width >> 8, width & 255, 1, 1, 0x11, 0,
+    0xff, 0xd9,
+  ]);
+}
+
+let root: string;
+let server: RunningServer;
+let base: string;
+const clients: WebSocket[] = [];
+
+function start(options: Partial<ServerOptions> = {}) {
+  server = createServer({ port: 0, dataDir: join(root, 'data'), distDir: join(root, 'dist'), ...options });
+  base = `http://127.0.0.1:${server.port}`;
+}
+async function restart(options: Partial<ServerOptions>) {
+  await server.stop();
+  start(options);
+}
+
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), 'ar-cars-'));
+  mkdirSync(join(root, 'dist/assets'), { recursive: true });
+  mkdirSync(join(root, 'dist/print'));
+  writeFileSync(join(root, 'dist/index.html'), '<title>town</title>');
+  writeFileSync(join(root, 'dist/assets/app-abc123.js'), 'console.log(1)');
+  writeFileSync(join(root, 'dist/print/car.pdf'), '%PDF-1.7');
+  writeFileSync(join(root, 'secret.txt'), 'secret');
+  start();
+});
+afterEach(async () => {
+  for (const ws of clients.splice(0)) ws.close();
+  await server.stop();
+  rmSync(root, { recursive: true, force: true });
+});
+
+function upload(image: Uint8Array = DRAWING, vehicleType = 'car', headers: Record<string, string> = {}) {
+  const body = new FormData();
+  body.set('vehicleType', vehicleType);
+  body.set('drawing', new Blob([image as Uint8Array<ArrayBuffer>]), '../../evil.html');
+  return fetch(`${base}/api/cars`, { method: 'POST', body, headers });
+}
+async function addCar(): Promise<CarRecord> {
+  const response = await upload();
+  expect(response.status).toBe(201);
+  return await response.json() as CarRecord;
+}
+const listCars = async () => await (await fetch(`${base}/api/cars`)).json() as CarRecord[];
+const setParked = (id: string, parked: unknown) =>
+  fetch(`${base}/api/cars/${id}`, { method: 'PATCH', body: JSON.stringify({ parked }) });
+
+/** Collects live messages; next() resolves with the following one. */
+async function live() {
+  const ws = new WebSocket(`${base.replace('http', 'ws')}/api/live`);
+  clients.push(ws);
+  const queue: LiveMessage[] = [];
+  let wake = () => {};
+  ws.onmessage = (event) => {
+    queue.push(JSON.parse(String(event.data)));
+    wake();
+  };
+  const next = async (): Promise<LiveMessage> => {
+    while (queue.length === 0) await new Promise<void>((resolve) => { wake = resolve; });
+    return queue.shift()!;
+  };
+  return { ws, next };
+}
+
+/** A request exactly as written: fetch would clean up paths and refuse some headers. */
+function raw(lines: string[]): Promise<string> {
+  return new Promise((resolve, reject) => {
+    let text = '';
+    const socket = connect(server.port, '127.0.0.1', () => socket.write([...lines, '', ''].join('\r\n')));
+    socket.on('data', (data) => {
+      text += data.toString('latin1');
+      // Bun may keep the connection open, so hang up shortly after an ordinary response.
+      if (!text.startsWith('HTTP/1.1 101')) setTimeout(() => socket.destroy(), 50);
+    });
+    socket.on('close', () => resolve(text));
+    socket.on('error', reject);
+  });
+}
+
+describe('cars', () => {
+  test('add, list, fetch the drawing, delete', async () => {
+    const first = await addCar();
+    const second = await (await upload(jpeg(1024, 512), 'bus')).json() as CarRecord;
+    expect(first).toEqual({
+      id: first.id, vehicleType: 'car', drawingUrl: `/api/cars/${first.id}/drawing`,
+      createdAt: new Date(first.createdAt).toISOString(), parked: false,
+    });
+    expect(await listCars()).toEqual([first, second]);
+
+    const drawing = await fetch(base + first.drawingUrl);
+    expect(drawing.headers.get('content-type')).toBe('image/png');
+    expect(drawing.headers.get('cache-control')).toContain('immutable');
+    expect(drawing.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(await drawing.bytes()).toEqual(DRAWING);
+    expect((await fetch(base + second.drawingUrl)).headers.get('content-type')).toBe('image/jpeg');
+
+    expect((await fetch(`${base}/api/cars/${first.id}`, { method: 'DELETE' })).status).toBe(204);
+    expect((await fetch(`${base}/api/cars/${first.id}`, { method: 'DELETE' })).status).toBe(404);
+    expect((await fetch(base + first.drawingUrl)).status).toBe(404);
+    expect(readdirSync(join(root, 'data/drawings'))).toEqual([`${second.id}.jpg`]);
+  });
+
+  test('cars survive a restart', async () => {
+    const car = await addCar();
+    await restart({});
+    expect(await listCars()).toEqual([car]);
+  });
+
+  test('rejects bad uploads and stores nothing', async () => {
+    expect((await upload(DRAWING, 'spaceship')).status).toBe(400);
+    expect((await upload(DRAWING, '__proto__')).status).toBe(400);
+    expect((await upload(png(512, 1024))).status).toBe(400);
+    expect((await upload(jpeg(1024, 511))).status).toBe(400);
+    expect((await upload(new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"/>'))).status).toBe(400);
+    expect((await upload(new Uint8Array())).status).toBe(400);
+    const big = new Uint8Array(4 * 1024 * 1024 + 1);
+    big.set(DRAWING);
+    expect((await upload(big)).status).toBe(413);
+    expect((await fetch(`${base}/api/cars`, { method: 'POST', body: '{}' })).status).toBe(400);
+    const noFile = new FormData();
+    noFile.set('vehicleType', 'car');
+    noFile.set('drawing', 'text');
+    expect((await fetch(`${base}/api/cars`, { method: 'POST', body: noFile })).status).toBe(400);
+    expect(await listCars()).toEqual([]);
+    expect(readdirSync(join(root, 'data/drawings'))).toEqual([]);
+  });
+
+  test('limits bodies without a content length', async () => {
+    const chunk = new Uint8Array(1024 * 1024);
+    let sent = 0;
+    const body = new ReadableStream({
+      pull(controller) {
+        if (sent++ < 40) controller.enqueue(chunk);
+        else controller.close();
+      },
+    });
+    const status = await fetch(`${base}/api/cars`, {
+      method: 'POST', body, headers: { 'content-type': 'multipart/form-data; boundary=x' },
+    }).then((r) => r.status, () => 'connection closed');
+    expect([400, 413, 'connection closed']).toContain(status);
+    expect(await listCars()).toEqual([]);
+  });
+
+  test('validates PATCH', async () => {
+    const car = await addCar();
+    expect((await setParked(car.id, 'yes')).status).toBe(400);
+    expect((await fetch(`${base}/api/cars/${car.id}`, { method: 'PATCH', body: 'null' })).status).toBe(400);
+    expect((await fetch(`${base}/api/cars/${car.id}`, { method: 'PATCH', body: '{' })).status).toBe(400);
+    expect((await setParked(UNKNOWN_ID, true)).status).toBe(404);
+    expect(await (await setParked(car.id, true)).json()).toEqual({ ...car, parked: true });
+  });
+
+  test('unknown API paths and methods', async () => {
+    expect((await fetch(`${base}/api/nope`)).status).toBe(404);
+    const put = await fetch(`${base}/api/cars`, { method: 'PUT' });
+    expect(put.status).toBe(405);
+    expect(put.headers.get('allow')).toContain('POST');
+    expect((await fetch(`${base}/api/live`)).status).toBe(426);
+    expect(await (await fetch(`${base}/api/health`)).json()).toEqual({ ok: true });
+  });
+});
+
+describe('live', () => {
+  test('announces changes to every client', async () => {
+    const existing = await addCar();
+    const [a, b] = [await live(), await live()];
+    for (const client of [a, b]) expect(await client.next()).toEqual({ type: 'hello', cars: [existing] });
+
+    const car = await addCar();
+    await setParked(car.id, true);
+    await setParked(car.id, true); // no change, so no message
+    await fetch(`${base}/api/cars/${car.id}`, { method: 'DELETE' });
+    for (const client of [a, b]) {
+      expect(await client.next()).toEqual({ type: 'car-added', car });
+      expect(await client.next()).toEqual({ type: 'car-updated', car: { ...car, parked: true } });
+      expect(await client.next()).toEqual({ type: 'car-removed', id: car.id });
+    }
+  });
+
+  test('parks the oldest driving cars', async () => {
+    const cars: CarRecord[] = [];
+    for (let i = 0; i < MAX_DRIVING; i++) cars.push(await addCar());
+    expect((await listCars()).filter((c) => c.parked)).toEqual([]);
+
+    const client = await live();
+    await client.next();
+    const extra = await addCar();
+    expect(await client.next()).toEqual({ type: 'car-added', car: extra });
+    expect(await client.next()).toEqual({ type: 'car-updated', car: { ...cars[0]!, parked: true } });
+
+    // cars[0] is the oldest of all, but it was just unparked, so cars[1] makes room.
+    expect(await (await setParked(cars[0]!.id, false)).json()).toEqual(cars[0]!);
+    expect(await client.next()).toEqual({ type: 'car-updated', car: cars[0]! });
+    expect(await client.next()).toEqual({ type: 'car-updated', car: { ...cars[1]!, parked: true } });
+    expect((await listCars()).filter((c) => c.parked).map((c) => c.id)).toEqual([cars[1]!.id]);
+
+    // The next arrival must not send the freshly unparked car straight back.
+    await addCar();
+    expect((await listCars()).filter((c) => c.parked).map((c) => c.id)).toEqual([cars[1]!.id, cars[2]!.id]);
+  });
+
+  test('drops clients that stop answering and keeps the others', async () => {
+    await restart({ liveIdleSeconds: 8 });
+    const awake = await live();
+    let closed = false;
+    awake.ws.onclose = () => { closed = true; };
+    await awake.next();
+    // raw() never answers a ping and resolves once the server hangs up.
+    const response = await raw([
+      'GET /api/live HTTP/1.1', 'Host: x', 'Connection: Upgrade', 'Upgrade: websocket',
+      'Sec-WebSocket-Version: 13', 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==',
+    ]);
+    expect(response).toStartWith('HTTP/1.1 101');
+    await Bun.sleep(4000);
+    expect(closed).toBe(false);
+  }, 30_000);
+
+  test('stopping the server closes live connections', async () => {
+    const client = await live();
+    await client.next();
+    const closed = new Promise<void>((resolve) => { client.ws.onclose = () => resolve(); });
+    await server.stop();
+    await closed;
+    start();
+  });
+});
+
+describe('origin', () => {
+  const upgrade = (headers: string[]) => raw([
+    'GET /api/live HTTP/1.1', 'Host: 127.0.0.1:3017', 'Connection: Upgrade', 'Upgrade: websocket',
+    'Sec-WebSocket-Version: 13', 'Sec-WebSocket-Key: bad', ...headers,
+  ]);
+
+  test('blocks other sites', async () => {
+    const car = await addCar();
+    for (const origin of ['https://evil.example', 'null', 'http://127.0.0.1:1', `${base}.evil.example`]) {
+      const headers = { Origin: origin };
+      expect((await upload(DRAWING, 'car', headers)).status).toBe(403);
+      expect((await fetch(`${base}/api/cars/${car.id}`, { method: 'DELETE', headers })).status).toBe(403);
+      expect((await fetch(`${base}/api/cars/${car.id}`, { method: 'PATCH', headers, body: '{"parked":true}' })).status).toBe(403);
+      expect(await upgrade([`Origin: ${origin}`])).toStartWith('HTTP/1.1 403');
+    }
+    expect(await listCars()).toEqual([car]);
+  });
+
+  test('allows the same site, also behind an HTTPS proxy', async () => {
+    expect((await upload(DRAWING, 'car', { Origin: base })).status).toBe(201);
+    const proxied = { Origin: 'https://cars.example.net', 'X-Forwarded-Host': 'cars.example.net' };
+    expect((await upload(DRAWING, 'car', proxied)).status).toBe(201);
+    expect((await upload(DRAWING, 'car', { ...proxied, 'X-Forwarded-Host': 'cars.example.net:443' })).status).toBe(201);
+    expect((await upload(DRAWING, 'car', { ...proxied, 'X-Forwarded-Host': 'other.example.net' })).status).toBe(403);
+  });
+});
+
+describe('static files', () => {
+  test('caching, content types and the index.html fallback', async () => {
+    const asset = await fetch(`${base}/assets/app-abc123.js`);
+    expect(asset.headers.get('cache-control')).toContain('immutable');
+    expect(asset.headers.get('content-type')).toContain('javascript');
+    const pdf = await fetch(`${base}/print/car.pdf`);
+    expect(pdf.headers.get('content-type')).toBe('application/pdf');
+    expect(pdf.headers.get('content-disposition')).toBe('inline');
+    for (const path of ['/', '/index.html', '/parents', '/a/b']) {
+      const page = await fetch(base + path);
+      expect(page.headers.get('cache-control')).toBe('no-cache');
+      expect(page.headers.get('content-type')).toContain('text/html');
+      expect(await page.text()).toBe('<title>town</title>');
+    }
+    expect((await fetch(`${base}/missing.js`)).status).toBe(404);
+    expect((await fetch(`${base}/parents`, { method: 'POST' })).status).toBe(405);
+    const etag = (await fetch(base)).headers.get('etag')!;
+    expect((await fetch(base, { headers: { 'If-None-Match': etag } })).status).toBe(304);
+    const head = await fetch(`${base}/print/car.pdf`, { method: 'HEAD' });
+    expect(head.headers.get('content-length')).toBe('8');
+  });
+
+  test('never leaves the dist folder', async () => {
+    await addCar();
+    for (const path of [
+      '/../secret.txt', '/%2e%2e/secret.txt', '/..%2fsecret.txt', '/%2e%2e%2fsecret.txt', '/assets/..%2f..%2fsecret.txt',
+      '/..%5csecret.txt', '/%2fetc/passwd', '//etc/passwd', '/..%2fdata%2far-cars.sqlite', '/%00', '/%zz',
+      '/api/cars/../../../secret.txt', '/api/cars/..%2f..%2fsecret.txt/drawing', '/api/cars/%2e%2e/drawing',
+    ]) {
+      const response = await raw([`GET ${path} HTTP/1.1`, 'Host: x', 'Connection: close']);
+      expect(response).toMatch(/^HTTP\/1\.1 (400|404|200)/);
+      expect(response).not.toMatch(/secret|root:|SQLite/);
+    }
+  });
+});
+
+describe('debug scans', () => {
+  const scan = (photo: Uint8Array, meta?: string) => {
+    const body = new FormData();
+    body.set('photo', new Blob([photo as Uint8Array<ArrayBuffer>]), '../x.png');
+    if (meta !== undefined) body.set('meta', meta);
+    return fetch(`${base}/api/debug/scans`, { method: 'POST', body });
+  };
+
+  test('are off by default', async () => {
+    expect(await (await fetch(`${base}/api/config`)).json()).toEqual({ debugScans: false });
+    expect((await scan(DRAWING, '{}')).status).toBe(404);
+    expect(readdirSync(join(root, 'data'))).not.toContain('debug-scans');
+  });
+
+  test('are validated and only the newest are kept', async () => {
+    await restart({ debugScans: true });
+    expect(await (await fetch(`${base}/api/config`)).json()).toEqual({ debugScans: true });
+    expect((await scan(new TextEncoder().encode('no photo'), '{}')).status).toBe(400);
+    expect((await scan(DRAWING, '{')).status).toBe(400);
+    expect((await scan(DRAWING)).status).toBe(400);
+    const big = new Uint8Array(15 * 1024 * 1024 + 1);
+    big.set(DRAWING);
+    expect((await scan(big, '{}')).status).toBe(413);
+
+    const dir = join(root, 'data/debug-scans');
+    for (let i = 0; i < MAX_DEBUG_SCANS; i++) {
+      const name = `2020-01-01T00-00-00-${String(i).padStart(3, '0')}Z_x`;
+      writeFileSync(join(dir, `${name}.jpg`), '');
+      writeFileSync(join(dir, `${name}.json`), '');
+    }
+    expect((await scan(jpeg(4000, 3000), '{"ok":true}')).status).toBe(204);
+    const files = readdirSync(dir).sort();
+    expect(files.length).toBe(MAX_DEBUG_SCANS * 2);
+    expect(files[0]).toContain('-001Z_x');
+    expect(await Bun.file(join(dir, files.at(-1)!)).json()).toEqual({ ok: true });
+  });
+});
+
+test('inspectImage survives truncated files', () => {
+  expect(inspectImage(jpeg(1024, 512))).toEqual({ kind: 'jpeg', width: 1024, height: 512 });
+  for (const image of [DRAWING.slice(0, 40), jpeg(1024, 512)]) {
+    for (let length = 0; length < image.length; length++) {
+      expect(() => inspectImage(image.slice(0, length))).not.toThrow();
+    }
+  }
+});

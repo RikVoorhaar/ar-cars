@@ -1,0 +1,108 @@
+:root {
+  --top: max(12px, env(safe-area-inset-top));
+  --right: max(12px, env(safe-area-inset-right));
+  --bottom: max(16px, env(safe-area-inset-bottom));
+  --left: max(12px, env(safe-area-inset-left));
+  font-family: ui-rounded, system-ui, sans-serif;
+  color: #2b2b3a;
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+  background: #8fd3f4;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+button, a { font: inherit; color: inherit; touch-action: manipulation; }
+.town { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; display: block; }
+
+.scan-button {
+  position: fixed;
+  left: 50%;
+  bottom: var(--bottom);
+  width: 96px;
+  height: 96px;
+  margin-left: -48px;
+  padding: 20px;
+  border: 6px solid #fff;
+  border-radius: 50%;
+  background: #ff5d5d;
+  box-shadow: 0 6px 0 #c93f3f, 0 12px 24px #0004;
+}
+.scan-button:active { transform: translateY(4px); box-shadow: 0 2px 0 #c93f3f; }
+.scan-button svg { width: 100%; height: 100%; fill: none; stroke: #fff; stroke-width: 6; stroke-linejoin: round; stroke-linecap: round; }
+.scan-button.busy { animation: pulse 0.7s infinite alternate ease-in-out; }
+.scan-button.retry { background: #ffb02e; box-shadow: 0 6px 0 #c98312, 0 12px 24px #0004; }
+@keyframes pulse { to { transform: scale(1.12); } }
+
+.round {
+  width: 52px;
+  height: 52px;
+  border: 0;
+  border-radius: 50%;
+  background: #fffd;
+  font-size: 24px;
+  line-height: 1;
+}
+.gear { position: fixed; top: var(--top); right: var(--right); opacity: 0.45; transition: transform 1.2s, opacity 0.2s; }
+.gear.holding { opacity: 1; transform: rotate(180deg) scale(1.25); }
+.offline { position: fixed; top: var(--top); left: 50%; transform: translateX(-50%); font-size: 48px; animation: pulse 1s infinite alternate; }
+
+.scan { position: fixed; inset: 0; background: #000; }
+.scan video, .scan .outlines { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.outlines polygon { fill: #6bff8a55; stroke: #6bff8a; stroke-width: 6; stroke-linejoin: round; }
+.close { position: absolute; top: var(--top); left: var(--left); width: 64px; height: 64px; font-size: 30px; }
+.report { position: absolute; bottom: var(--bottom); right: var(--right); }
+.page-hint {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: min(88vw, 100vh);
+  max-height: 80vh;
+  aspect-ratio: 297 / 210;
+  border-radius: 24px;
+  border: 6px solid rgb(107 255 138 / var(--ready));
+  pointer-events: none;
+}
+.corner { position: absolute; width: 56px; height: 56px; border: 0 solid #fffc; transition: border-color 0.15s; }
+.corner.on { border-color: #6bff8a; }
+.c0 { left: 0; top: 0; border-left-width: 8px; border-top-width: 8px; border-top-left-radius: 20px; }
+.c1 { right: 0; top: 0; border-right-width: 8px; border-top-width: 8px; border-top-right-radius: 20px; }
+.c2 { right: 0; bottom: 0; border-right-width: 8px; border-bottom-width: 8px; border-bottom-right-radius: 20px; }
+.c3 { left: 0; bottom: 0; border-left-width: 8px; border-bottom-width: 8px; border-bottom-left-radius: 20px; }
+.scan-error { position: absolute; inset: 0; display: grid; place-content: center; padding: 32px; text-align: center; color: #fff; }
+.scan-error .big { font-size: 72px; }
+.scan-error .small { opacity: 0.6; font-size: 13px; }
+
+.menu {
+  position: fixed;
+  inset: 0;
+  overflow-y: auto;
+  padding: var(--top) var(--right) var(--bottom) var(--left);
+  background: #f6f8fb;
+}
+.menu header { display: flex; justify-content: space-between; align-items: center; }
+.menu h1 { font-size: 24px; margin: 0; }
+.menu h2 { font-size: 18px; margin: 24px 0 8px; }
+.menu .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+.menu .actions > *, .cars button {
+  min-height: 44px;
+  padding: 10px 16px;
+  border: 0;
+  border-radius: 12px;
+  background: #e2e8f2;
+  text-decoration: none;
+}
+.menu .failed { color: #b3261e; }
+.cars { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
+.cars li { padding: 10px; border-radius: 16px; background: #fff; }
+.cars li.parked img { opacity: 0.4; }
+.cars img { width: 100%; aspect-ratio: 2; object-fit: contain; }
+.cars li > div { display: flex; gap: 8px; }
+.cars li.empty { grid-column: 1 / -1; }
+.cars .danger { background: #ffdad6; color: #8c1d18; }
