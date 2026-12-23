@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import type { CityLayout } from '../layoutTypes.ts';
 import { BRIGHT, clamp, Hop, newVector, PALETTE } from './common.ts';
 import type { Actor, World } from './common.ts';
+import { Consist } from './railConsist.ts';
 import { RailRun, type RailTrain } from './railRun.ts';
+import { OLD_ENGINE, oldEngine, WAGON, wagon } from './railStock.ts';
 import { RAIL_TOP, trackShape } from './railTrack.ts';
 import { sculpt, type Sculpt } from './sculpt.ts';
 import { newSpot, type Track } from './track.ts';
@@ -207,7 +209,46 @@ function wagonShape(kind: number): Sculpt {
   return s;
 }
 
-/** A steam train with a giraffe on board. */
+/** The green engine from the rail yard with its three wagons, half a round behind the other train. */
+function createGreenTrain(world: World, line: RailRun, first: RailTrain): Actor {
+  const { bits, effects } = world;
+  const consist = new Consist(
+    world,
+    [
+      { length: OLD_ENGINE, body: oldEngine() },
+      ...(['fruit', 'duck', 'cars'] as const).map((load) => ({ length: WAGON, body: wagon(load) })),
+    ],
+    0.14,
+  );
+  const state = line.join(first.s + line.track.length / 2, consist.length);
+  if (!state) throw new Error('No room for the green train');
+  const spot = newVector();
+  let steam = 0;
+  let extra = 0;
+  const smoke = (size: number) => {
+    consist.cars[0]!.root.locate(spot, 0, 1.9, 0.84);
+    bits.puff(spot.x, spot.y, spot.z, size);
+  };
+  consist.tappable(world, true, (car) => {
+    line.rush(state);
+    extra = 1.6;
+    consist.ripple(car);
+    world.play('whistle', 'green');
+    if (car > 0) effects.sparkle(consist.cars[car]!.root.locate(spot, 0, 1.5, 0));
+  });
+  return {
+    update(dt, time) {
+      if (extra > 0) extra -= dt;
+      steam -= dt * (extra > 0 ? 9 : 0.8 + state.speed * 0.5);
+      consist.update(dt, time, line.track, state.s, state.speed / CRUISE);
+      if (steam > 0) return;
+      steam = 1;
+      smoke(extra > 0 ? 0.45 : 0.3);
+    },
+  };
+}
+
+/** Two steam trains; the red one has a giraffe on board. */
 export function createTrain(world: World): Actor & { line: RailRun } {
   const { stage, bits, layout } = world;
   const run = new TrainRun(layout);
@@ -265,10 +306,13 @@ export function createTrain(world: World): Actor & { line: RailRun } {
   };
   for (const car of cars) world.tappable(car.root, 0.8, 0.85, choo).follow = true;
 
+  const green = createGreenTrain(world, run.line, run.line.trains[0]!);
+
   return {
     line: run.line,
     update(dt, time) {
       const moved = run.update(dt);
+      green.update(dt, time);
       if (extra > 0) extra -= dt;
       steam -= dt * (extra > 0 ? 9 : moved > 0 ? 1.3 + run.speed * 0.45 : 0.8);
       if (steam <= 0) {
