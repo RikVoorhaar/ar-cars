@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { Vector3Tuple } from 'three';
 import { hopPose } from '../src/client/vehicle/createVehicle.ts';
@@ -6,6 +7,7 @@ import {
   bodyGeometry,
   eyeGeometry,
   lampGeometry,
+  rodGeometry,
   vehicleFrame,
 } from '../src/client/vehicle/geometry.ts';
 import {
@@ -23,6 +25,8 @@ import {
 } from '../src/shared/outline.ts';
 import { crayonColor, shellColors, tintPaper } from '../src/client/vehicle/shellColors.ts';
 import { DRAWING } from '../src/shared/page.ts';
+import { STARTERS, TOWN_BUSES } from '../src/shared/starters.ts';
+import { COUPLING_HEIGHT } from '../src/shared/vehicles/railParts.ts';
 import { VEHICLES, VEHICLE_TYPES } from '../src/shared/vehicles/index.ts';
 
 describe('flattenPath', () => {
@@ -78,7 +82,7 @@ describe.each(VEHICLES.map((def) => [def.id, def] as const))('%s', (_, def) => {
     }
   });
 
-  it('has wheel arches cut out of the body', () => {
+  it.runIf(def.arches !== false)('has wheel arches cut out of the body', () => {
     for (const w of def.wheels) {
       expect(pointInPolygon(w, outline)).toBe(false);
       expect(outlineDistance(w, outline)).toBeGreaterThan(w.radius + ARCH_GAP - 0.1);
@@ -99,10 +103,12 @@ describe.each(VEHICLES.map((def) => [def.id, def] as const))('%s', (_, def) => {
     const body = bodyGeometry(def, silhouette, frame);
     const axles = def.wheels.map((w) => axleGeometry(def, w, frame.scale));
     const lamps = lampGeometry(def, frame);
+    const rod = rodGeometry(def, frame);
     const parts = [
       body,
       ...axles,
       ...(lamps ? [lamps] : []),
+      ...(rod ? [rod] : []),
       ...(def.face ? [eyeGeometry(def.face, frame.scale)] : []),
     ];
     expect(parts.length).toBeLessThanOrEqual(5);
@@ -272,3 +278,64 @@ const crossProduct = (a: Vector3Tuple, b: Vector3Tuple): Vector3Tuple => [
   a[2] * b[0] - a[0] * b[2],
   a[0] * b[1] - a[1] * b[0],
 ];
+
+describe.each(VEHICLES.filter((v) => v.rail).map((def) => [def.id, def] as const))(
+  '%s on rails',
+  (_, def) => {
+    const outline = bodyOutline(def, 2);
+    const frame = vehicleFrame(def, outline);
+    const silhouette = {
+      outline,
+      normals: outlineNormals(outline),
+      arcs: arcLengths(outline),
+    };
+    const body = bodyGeometry(def, silhouette, frame);
+    const axles = def.wheels.map((w) => axleGeometry(def, w, frame.scale));
+    const rod = rodGeometry(def, frame);
+    body.computeBoundingBox();
+    const box = body.boundingBox!;
+
+    it('is small enough for the tracks and centred on its length', () => {
+      const parts = [body, ...axles, ...(rod ? [rod] : [])];
+      expect(parts.length).toBeLessThanOrEqual(4);
+      expect(parts.reduce((n, g) => n + g.index!.count / 3, 0)).toBeLessThanOrEqual(3500);
+      for (const g of parts) {
+        g.computeBoundingBox();
+        expect(g.boundingBox!.max.z - g.boundingBox!.min.z).toBeLessThanOrEqual(1);
+      }
+      expect(box.max.y).toBeLessThanOrEqual(def.id === 'tram' ? 1.7 : 1.4);
+      expect(box.max.x).toBeCloseTo(def.worldLength / 2, 2);
+      expect(box.min.x).toBeCloseTo(-def.worldLength / 2, 2);
+    });
+
+    it('stands on its wheels, with nothing below them', () => {
+      def.wheels.forEach((w) =>
+        expect((frame.groundY - w.y - w.radius) * frame.scale).toBeCloseTo(0),
+      );
+      const rodDrop = def.props?.find((p) => p.crank);
+      const low = rodDrop ? bounds(flattenPath(rodDrop.path)[0]!) : null;
+      if (low) expect(low.y + low.height + rodDrop!.crank!).toBeLessThan(frame.groundY);
+      expect(box.min.y).toBeGreaterThan(0.02);
+    });
+
+    it.runIf(def.rail!.role !== 'unit')('is coupled at the common height', () => {
+      const middles = (def.props ?? [])
+        .filter((p) => p.shape === 'barrel' && flattenPath(p.path).length === 2)
+        .map((p) => bounds(flattenPath(p.path)[0]!));
+      expect(middles).toHaveLength(1);
+      const y = middles[0]!.y + middles[0]!.height / 2;
+      expect((frame.groundY - y) * frame.scale).toBeCloseTo(COUPLING_HEIGHT, 2);
+    });
+  },
+);
+
+describe('town buses', () => {
+  it('are two city buses with their own ids and a drawing that exists', () => {
+    expect(TOWN_BUSES.map((b) => b.id)).toEqual(['town-bus-1', 'town-bus-2']);
+    for (const bus of TOWN_BUSES) {
+      expect(bus.vehicleType).toBe('citybus');
+      expect(existsSync(`public${bus.drawingUrl}`)).toBe(true);
+      expect(STARTERS.some((s) => s.id === bus.id)).toBe(false);
+    }
+  });
+});

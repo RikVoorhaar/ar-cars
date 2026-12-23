@@ -82,8 +82,8 @@ export function crayonColor(
   drawing: Pixels,
   shape: readonly Point[] | null,
   coverage: number,
-  /** Part of the shape that belongs to something else. */
-  except: readonly Point[] = [],
+  /** Parts of the shape that belong to something else. */
+  except: readonly (readonly Point[])[] = [],
 ): Rgb | null {
   const area = shape ? bounds(shape) : { x: 0, y: 0, width: DRAWING.width, height: DRAWING.height };
   const step = Math.min(1.5, Math.max(0.5, Math.min(area.width, area.height) / 12));
@@ -94,7 +94,9 @@ export function crayonColor(
   let colored = 0;
   for (let y = area.y + step / 2; y < area.y + area.height; y += step) {
     for (let x = area.x + step / 2; x < area.x + area.width; x += step) {
-      if (shape && (!pointInPolygon({ x, y }, shape) || pointInPolygon({ x, y }, except))) continue;
+      const at = { x, y };
+      if (shape && (!pointInPolygon(at, shape) || except.some((e) => pointInPolygon(at, e))))
+        continue;
       const column = Math.floor((x * drawing.width) / DRAWING.width);
       const row = Math.floor((y * drawing.height) / DRAWING.height);
       const o = (row * drawing.width + column) * 4;

@@ -126,6 +126,25 @@ export class Part {
 
 const scratch = new THREE.Color();
 
+/** A copy with only what the shaders need, that knows its part. */
+function partGeometry(source: THREE.BufferGeometry, slot: number): THREE.BufferGeometry {
+  const geometry = new THREE.BufferGeometry();
+  const count = source.getAttribute('position').count;
+  geometry.setIndex(source.index!.clone());
+  geometry.setAttribute('position', source.getAttribute('position').clone());
+  geometry.setAttribute('normal', source.getAttribute('normal').clone());
+  geometry.setAttribute(
+    'color',
+    source.getAttribute('color')?.clone() ??
+      new THREE.BufferAttribute(new Float32Array(count * 3), 3),
+  );
+  geometry.setAttribute('part', new THREE.BufferAttribute(new Float32Array(count).fill(slot), 1));
+  return geometry;
+}
+
+const triangles = (geometries: readonly THREE.BufferGeometry[]) =>
+  geometries.reduce((sum, g) => sum + g.index!.count / 3, 0);
+
 const LOOKUP = /* glsl */ `
 attribute float part;
 uniform highp sampler2D partData;
@@ -144,16 +163,21 @@ void readPart() {
 
 export interface PartOptions {
   parent?: Part | null;
-  /** Big shapes cast a shadow; leave it off for details and for anything hidden most of the time. */
-  shadow?: boolean;
+  /**
+   * Big shapes cast a shadow; leave it off for details and for anything hidden most of the time.
+   * Coarse versions of the shape do this, or another shape if one is given here.
+   */
+  shadow?: boolean | Sculpt;
 }
 
 export class Stage {
   readonly object = new THREE.Group();
   readonly parts: Part[] = [];
+  /** Drawn on the screen, and once more for the shadows. */
   triangles = 0;
+  shadowTriangles = 0;
   private slots = 0;
-  private shapes: { sculpt: Sculpt; slot: number; shadow: boolean }[] = [];
+  private shapes: { sculpt: Sculpt; slot: number; shadow: boolean | Sculpt }[] = [];
   private data = new Float32Array(0);
   private texture: THREE.DataTexture | null = null;
   private readonly trash: { dispose(): void }[] = [];
@@ -204,34 +228,45 @@ export class Stage {
     depth.customProgramCacheKey = () => 'life-stage-depth';
     this.trash.push(texture, material, depth);
 
-    for (const shadow of [true, false]) {
-      const geometries: THREE.BufferGeometry[] = [];
-      for (const { sculpt, slot, shadow: casts } of this.shapes) {
-        if (casts !== shadow) continue;
-        for (const source of sculpt.parts) {
-          const geometry = source.clone();
-          const count = geometry.getAttribute('position').count;
-          geometry.setAttribute(
-            'part',
-            new THREE.BufferAttribute(new Float32Array(count).fill(slot), 1),
-          );
-          geometries.push(geometry);
-        }
-      }
-      if (geometries.length === 0) continue;
+    // One mesh for shapes that are drawn and cast a shadow as they are, followed by the stand-ins,
+    // which only the shadow pass gets to see. The other mesh is for everything else.
+    const both: THREE.BufferGeometry[] = [];
+    const stands: THREE.BufferGeometry[] = [];
+    const plain: THREE.BufferGeometry[] = [];
+    for (const { sculpt, slot, shadow } of this.shapes) {
+      const shades = shadow === true ? sculpt.shades : shadow ? shadow.parts : [];
+      const casts = new Set(shades);
+      for (const source of sculpt.parts)
+        (casts.has(source) ? both : plain).push(partGeometry(source, slot));
+      const own = new Set(sculpt.parts);
+      for (const source of shades) if (!own.has(source)) stands.push(partGeometry(source, slot));
+      for (const g of [...sculpt.parts, ...sculpt.shades]) g.dispose();
+    }
+    const add = (geometries: THREE.BufferGeometry[]): THREE.Mesh | null => {
+      if (geometries.length === 0) return null;
       const geometry = mergeGeometries(geometries);
-      this.triangles += geometry.index!.count / 3;
       const mesh = new THREE.Mesh(geometry, material);
       // The parts are all over town, whatever the bounds of the merged shape say.
       mesh.frustumCulled = false;
-      mesh.castShadow = shadow;
       mesh.receiveShadow = true;
-      mesh.customDepthMaterial = depth;
       mesh.matrixAutoUpdate = false;
       this.object.add(mesh);
       this.trash.push(geometry);
+      return mesh;
+    };
+    const drawn = triangles(both);
+    this.triangles = drawn + triangles(plain);
+    this.shadowTriangles = drawn + triangles(stands);
+    const casters = add([...both, ...stands]);
+    if (casters) {
+      const { geometry } = casters;
+      casters.castShadow = true;
+      casters.customDepthMaterial = depth;
+      geometry.setDrawRange(0, drawn * 3);
+      casters.onBeforeShadow = () => geometry.setDrawRange(0, Infinity);
+      casters.onAfterShadow = () => geometry.setDrawRange(0, drawn * 3);
     }
-    for (const { sculpt } of this.shapes) for (const g of sculpt.parts) g.dispose();
+    add(plain);
     this.shapes = [];
   }
 

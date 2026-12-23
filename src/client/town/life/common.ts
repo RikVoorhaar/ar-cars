@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { LifeSound } from '../../audio.ts';
 import type { Effects } from '../effects.ts';
-import type { CityLayout, Site, TapTarget } from '../layoutTypes.ts';
+import type { CityLayout, CrossingControl, Site, TapTarget } from '../layoutTypes.ts';
 import type { Random } from '../random.ts';
 import type { Bits } from './bits.ts';
 import { sculpt } from './sculpt.ts';
@@ -13,6 +13,7 @@ export interface World {
   bits: Bits;
   effects: Effects;
   layout: CityLayout;
+  crossings: CrossingControl;
   random: Random;
   /** Makes something tappable; the target follows the part. */
   tappable(part: Part, height: number, radius: number, tap: () => void): TapTarget;

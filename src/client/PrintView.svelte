@@ -4,6 +4,9 @@
 
   let { onclose }: { onclose: () => void } = $props();
 
+  /** Trains on top: they are the favorite. */
+  const pages = [...VEHICLES.filter((v) => v.rail), ...VEHICLES.filter((v) => !v.rail)];
+
   /** Fetched up front: Safari only opens the share sheet directly from a tap, not after a download. */
   const files = new Map<string, File>();
 
@@ -40,7 +43,7 @@
   </header>
   <p class="hint">Tap a page, then choose Print.</p>
   <div class="pages">
-    {#each VEHICLES as v (v.id)}
+    {#each pages as v (v.id)}
       <a
         href="/print/{v.id}.pdf"
         target="_blank"

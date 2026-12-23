@@ -2,14 +2,16 @@
   import { onMount } from 'svelte';
   import type { CarRecord } from '../shared/api.ts';
   import { vehicleById } from '../shared/vehicles/index.ts';
+  import ButterflyCounter from './ButterflyCounter.svelte';
   import { getConfig, uploadCar } from './api.ts';
-  import { playVehicleSound, unlockAudio } from './audio.ts';
+  import { playFanfare, playVehicleSound, unlockAudio } from './audio.ts';
   import { Garage } from './garage.ts';
   import { connectLive } from './live.ts';
   import ParentMenu from './ParentMenu.svelte';
   import PrintView from './PrintView.svelte';
   import ScanView from './ScanView.svelte';
   import type { ScanResult } from './scan/types.ts';
+  import { COLLECTION } from './town/butterflies.ts';
   import { createTown } from './town/createTown.ts';
   import type { Town } from './town/types.ts';
 
@@ -18,6 +20,7 @@
   let garage: Garage | undefined;
 
   let cars = $state<CarRecord[]>([]);
+  let butterflies = $state<number[]>([]);
   let online = $state(true);
   let scanning = $state(false);
   let menuOpen = $state(false);
@@ -32,6 +35,16 @@
       onCarTap(id) {
         const def = vehicleById(garage?.vehicleType(id) ?? '');
         if (def) playVehicleSound(def.sound, id);
+      },
+      onButterfly(color) {
+        // The next one after a full collection starts a new one.
+        butterflies = butterflies.length >= COLLECTION ? [color] : [...butterflies, color];
+        if (butterflies.length === COLLECTION) {
+          playFanfare();
+          setTimeout(() => {
+            if (butterflies.length >= COLLECTION) butterflies = [];
+          }, 6000);
+        }
       },
     });
     const g = new Garage(t, (list) => (cars = list));
@@ -92,6 +105,7 @@
 {/if}
 
 {#if !scanning && !menuOpen && !printing}
+  <ButterflyCounter found={butterflies} onhint={() => town?.showButterfly()} />
   <button class="print-button" onclick={() => (printing = true)} aria-label="Print a coloring page">
     <svg viewBox="0 0 64 64" aria-hidden="true">
       <path d="M18 24V8h28v16M18 46H8V24h48v22H46M18 38h28v18H18z" />

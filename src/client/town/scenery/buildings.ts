@@ -2,6 +2,17 @@ import * as THREE from 'three';
 import type { Building, BuildingStyle } from '../layout.ts';
 import type { Builder } from './builder.ts';
 import { COLORS, FLOWERS, nth, ROOFS, WALLS } from './colors.ts';
+import {
+  addBalconies,
+  addCafe,
+  addGlasshouse,
+  addGreenRoof,
+  addMarket,
+  addMuseum,
+  addRoundTower,
+  addShed,
+  addWarehouse,
+} from './modern.ts';
 
 /**
  * Every building is drawn around its own middle with the front towards +z. The far side and,
@@ -19,11 +30,20 @@ export function addBuilding(b: Builder, building: Building): void {
   else if (style === 'petrol') addPetrolKiosk(b, building);
   else if (style === 'boathouse') addBoathouse(b, building);
   else if (style === 'castle') addCastle(b, building);
+  else if (style === 'warehouse') addWarehouse(b, building);
+  else if (style === 'shed') addShed(b, building);
+  else if (style === 'glasshouse') addGlasshouse(b, building);
+  else if (style === 'roundtower') addRoundTower(b, building);
+  else if (style === 'balconies') addBalconies(b, building);
+  else if (style === 'market') addMarket(b, building);
+  else if (style === 'museum') addMuseum(b, building);
+  else if (style === 'cafe') addCafe(b, building);
+  else if (style === 'greenroof') addGreenRoof(b, building);
   else addShop(b, building);
 }
 
 /** A window or door in the front (`side` 0) or in an end (-1 or 1), `at` along that wall. */
-function pane(
+export function pane(
   b: Builder,
   { width, depth }: Building,
   side: -1 | 0 | 1,
@@ -42,7 +62,14 @@ function pane(
   flat(w, h, 0.09, y, fill);
 }
 
-function door(b: Builder, building: Building, x: number, color: number, w = 0.36, h = 0.62): void {
+export function door(
+  b: Builder,
+  building: Building,
+  x: number,
+  color: number,
+  w = 0.36,
+  h = 0.62,
+): void {
   const front = building.depth / 2;
   b.box(w, h, 0.07, color, x, 0, front);
   b.ball(0.035, 0xffe066, x + w * 0.3, h * 0.5, front + 0.05, 0);
@@ -93,7 +120,10 @@ function addHouse(b: Builder, building: Building): void {
 /** A narrow house with a stepped or bell-shaped front, as on a canal. */
 function addCanalHouse(b: Builder, building: Building): void {
   const { width: w, depth: d, height: h, look } = building;
-  const wall = nth([0xf2845c, 0xffd166, 0x7cc6fe, 0xff9eb5, 0x9ad576], look);
+  const wall = nth(
+    [0xf2845c, 0xffd166, 0x7cc6fe, 0xff9eb5, 0x9ad576, 0xb79bf0, 0xf7f1e3, 0xe8554e],
+    look,
+  );
   b.box(w, h, d, wall, 0, 0, 0);
   // The ridge runs from front to back.
   const roof = new THREE.Shape()

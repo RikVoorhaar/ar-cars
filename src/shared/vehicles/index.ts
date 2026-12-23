@@ -1,13 +1,20 @@
 import { ambulance } from './ambulance.ts';
 import { bus } from './bus.ts';
 import { car } from './car.ts';
+import { carriage } from './carriage.ts';
+import { citybus } from './citybus.ts';
 import { comet } from './comet.ts';
 import { firetruck } from './firetruck.ts';
+import { freightwagon } from './freightwagon.ts';
 import { icecream } from './icecream.ts';
+import { metrotrain } from './metrotrain.ts';
 import { monstertruck } from './monstertruck.ts';
 import { pickup } from './pickup.ts';
 import { police } from './police.ts';
 import { racecar } from './racecar.ts';
+import { redtrain } from './redtrain.ts';
+import { steamengine } from './steamengine.ts';
+import { tram } from './tram.ts';
 import type { VehicleDef, VehicleType } from './types.ts';
 import { van } from './van.ts';
 
@@ -26,6 +33,13 @@ export const VEHICLES: readonly VehicleDef[] = [
   racecar,
   icecream,
   comet,
+  citybus,
+  steamengine,
+  carriage,
+  freightwagon,
+  redtrain,
+  metrotrain,
+  tram,
 ];
 
 export function vehicleByPageIndex(index: number): VehicleDef | undefined {

@@ -10,9 +10,41 @@ const size = new THREE.Vector3();
 const NO_TURN: Triple = [0, 0, 0];
 const NO_SCALE: Triple = [1, 1, 1];
 
+/** Small enough not to be missed in a soft shadow, in world units. */
+const SPECK = 0.1;
+
+/** A coarse stand-in that casts the shadow; the shape itself if it is simple, null if tiny. */
+function shade(geometry: THREE.BufferGeometry): THREE.BufferGeometry | null {
+  if (geometry instanceof THREE.SphereGeometry) {
+    const { radius, thetaLength } = geometry.parameters;
+    return thetaLength < Math.PI
+      ? new THREE.SphereGeometry(radius, 5, 2, 0, Math.PI * 2, 0, thetaLength)
+      : new THREE.SphereGeometry(radius * 1.06, 5, 3);
+  }
+  if (geometry instanceof THREE.CylinderGeometry) {
+    const { radiusTop, radiusBottom, height, radialSegments } = geometry.parameters;
+    const thin = Math.max(radiusTop, radiusBottom) < 0.13;
+    return new THREE.CylinderGeometry(
+      radiusTop,
+      radiusBottom,
+      height,
+      thin ? 3 : Math.min(radialSegments, 6),
+      1,
+      thin,
+    );
+  }
+  if (geometry instanceof THREE.TorusGeometry) {
+    const { radius, tube, tubularSegments, arc } = geometry.parameters;
+    return new THREE.TorusGeometry(radius, tube, 3, Math.min(tubularSegments, 12), arc);
+  }
+  return geometry;
+}
+
 /** One rigid shape made of colored primitives. Positions are those of the primitive's middle. */
 export class Sculpt {
   readonly parts: THREE.BufferGeometry[] = [];
+  /** What casts the shadow of all this: some of `parts` themselves and coarse stand-ins. */
+  readonly shades: THREE.BufferGeometry[] = [];
 
   add(
     geometry: THREE.BufferGeometry,
@@ -28,7 +60,13 @@ export class Sculpt {
       quaternion.setFromEuler(euler.set(...turn)),
       size.set(...scale),
     );
+    const stand = shade(geometry);
     geometry.applyMatrix4(matrix);
+    geometry.computeBoundingSphere();
+    if (stand && geometry.boundingSphere!.radius > SPECK) {
+      if (stand !== geometry) stand.applyMatrix4(matrix);
+      this.shades.push(stand);
+    } else if (stand !== geometry) stand?.dispose();
     geometry.deleteAttribute('uv');
     const count = geometry.getAttribute('position').count;
     if (!geometry.index) geometry.setIndex([...Array(count).keys()]);
@@ -47,7 +85,10 @@ export class Sculpt {
       quaternion.setFromEuler(euler.set(...turn)),
       size.set(1, 1, 1),
     );
-    for (const geometry of other.parts) this.parts.push(geometry.applyMatrix4(matrix));
+    for (const geometry of new Set([...other.parts, ...other.shades]))
+      geometry.applyMatrix4(matrix);
+    this.parts.push(...other.parts);
+    this.shades.push(...other.shades);
     return this;
   }
 

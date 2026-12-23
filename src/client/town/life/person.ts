@@ -165,7 +165,8 @@ export class Person {
 
   cheer(): void {
     this.cheering = CHEER;
-    this.hop.bounce();
+    // Someone who is tapped nonstop keeps hopping instead of climbing into the sky.
+    if (this.hop.y < 0.25) this.hop.bounce();
   }
 
   /** Strolls when `moved` is above zero; `heading` is where it wants to look. */

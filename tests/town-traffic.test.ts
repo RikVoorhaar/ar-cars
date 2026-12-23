@@ -5,7 +5,9 @@ import {
   MAX_CAR_LENGTH,
   MAX_CAR_WIDTH,
   overlapDepth,
+  type Pose,
 } from '../src/client/town/network.ts';
+import { LAYOUT } from '../src/client/town/layout.ts';
 import { Traffic } from '../src/client/town/traffic.ts';
 
 const network = createNetwork();
@@ -97,9 +99,32 @@ describe('traffic', () => {
       const lastHeading = new Map<string, { hx: number; hz: number }>();
       const visited = new Map<string, Set<number>>(cars.map((c) => [c.id, new Set()]));
       const atWindow = new Map<string, number>();
+      // Trams come by all the time, and a little out of step at every crossing.
+      const gates = LAYOUT.crossings.map(({ id }) => ({
+        id,
+        closed: false,
+        left: 4 + id * 5,
+        since: 0,
+      }));
+      let trams = 0;
+      let latestOnCrossing = 0;
+      const nearCrossing = (pose: Pose, length: number, id: number) => {
+        const { x, z, turn, roadWidth } = LAYOUT.crossings[id]!;
+        const track = { x, z, hx: Math.cos(turn), hz: -Math.sin(turn) };
+        return overlapDepth(pose, length, MAX_CAR_WIDTH, track, roadWidth, 1.3) > 0;
+      };
       const dt = 1 / 30;
       const window = 180 / dt;
       for (let i = 1; i <= 1800 / dt; i++) {
+        for (const gate of gates) {
+          gate.left -= dt;
+          gate.since += dt;
+          if (gate.left > 0) continue;
+          gate.closed = !gate.closed;
+          gate.since = 0;
+          gate.left = gate.closed ? 6 + ((trams++ * 7) % 5) : 9 + ((trams * 11) % 14);
+          traffic.setCrossingClosed(gate.id, gate.closed);
+        }
         traffic.step(dt);
         const poses = cars.flatMap((c) => {
           const pose = traffic.pose(c.id);
@@ -126,6 +151,11 @@ describe('traffic', () => {
             atWindow.set(c.id, state.travelled);
           }
         }
+        for (const { id, closed, since } of gates) {
+          if (!closed || !poses.some((c) => nearCrossing(c.pose, c.length, id))) continue;
+          latestOnCrossing = Math.max(latestOnCrossing, since);
+          expect(traffic.isCrossingOccupied(id)).toBe(true);
+        }
         if (i % 6 === 0) {
           for (let a = 0; a < poses.length; a++)
             for (let b = a + 1; b < poses.length; b++) {
@@ -138,16 +168,18 @@ describe('traffic', () => {
             }
         }
       }
-      // Which of the city's blocks, 3 by 2, everybody has seen.
+      // Which parts of the city everybody has seen.
       const area = (id: number) => {
         const { x, z } = network.lanes[id]!.path.pointAt(network.lanes[id]!.path.length / 2);
-        return `${x < -12.5 ? 'west' : x < 0 ? 'middle' : 'east'} ${z < 5 ? 'back' : 'front'}`;
+        if (z < -16.5) return 'harbor';
+        return `${x < -12.5 ? 'west' : x < 0 ? 'middle' : x < 26.5 ? 'east' : 'new'} ${z < 5 ? 'back' : 'front'}`;
       };
       const total = cars.reduce((sum, c) => sum + (traffic.get(c.id)?.travelled ?? 0), 0);
       console.log(
         `${count} cars, seed ${seed}: overlap ${worst.toFixed(4)}, longest stop ${longestStop.toFixed(1)} s, ` +
           `slowest car ${leastPerMinute.toFixed(1)} units/min in any 3 min, average speed ${(total / count / 1800).toFixed(2)}, ` +
-          `sharpest turn ${((sharpestTurn * 180) / Math.PI).toFixed(1)} deg/frame`,
+          `sharpest turn ${((sharpestTurn * 180) / Math.PI).toFixed(1)} deg/frame, ` +
+          `on a crossing up to ${latestOnCrossing.toFixed(1)} s after it closed`,
       );
       expect([...traffic.driving]).toHaveLength(count);
       expect(worst).toBeLessThan(0.02);
@@ -157,8 +189,10 @@ describe('traffic', () => {
       expect(sharpestTurn).toBeLessThan(0.12);
       for (const lanes of visited.values()) {
         expect(lanes.size).toBeGreaterThan(network.lanes.length / 2);
-        expect(new Set([...lanes].map(area)).size).toBe(6);
+        expect(new Set([...lanes].map(area)).size).toBe(9);
       }
+      expect(latestOnCrossing).toBeGreaterThan(0.5);
+      expect(latestOnCrossing).toBeLessThan(3.1);
     },
     120_000,
   );

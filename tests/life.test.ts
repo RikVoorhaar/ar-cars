@@ -11,6 +11,8 @@ import { OFFSETS, TrainRun } from '../src/client/town/life/train.ts';
 import { Procession, type Stroller } from '../src/client/town/life/walkers.ts';
 import { createRandom } from '../src/client/town/random.ts';
 
+const crossings = { setCrossingClosed() {}, isCrossingOccupied: () => false };
+
 const FRAME = 1 / 60;
 
 /** A small city of a different shape, to be sure that nothing depends on the real one. */
@@ -40,6 +42,8 @@ function otherLayout(): CityLayout {
       football: site(0, 14, 2, 9, 6),
       helipad: site(0, -14, 3, 5, 5),
       pond: site(-20, 0, 4, 8, 6),
+      zoo: site(0, 31, 0.1, 26, 18),
+      railYard: site(0, -33, 0, 24, 10),
     },
     walkways: [
       { points: square(-10, -10, 6), y: 0.07 },
@@ -47,6 +51,23 @@ function otherLayout(): CityLayout {
     ],
     railway: square(0, 0, 26).map((p) => ({ ...p, y: 0.3 })),
     station: 2,
+    rails: {
+      sTrain: { points: square(0, 0, 34).map((p) => ({ ...p, y: 0 })), stations: [1], tunnels: [] },
+      metro: { points: square(0, 0, 30).map((p) => ({ ...p, y: 3 })), stations: [1], tunnels: [] },
+      lightRail: {
+        points: square(0, 0, 22).map((p) => ({ ...p, y: 0 })),
+        stations: [1],
+        tunnels: [],
+      },
+    },
+    crossings: [],
+    railYard: {
+      tracks: [-36, -34, -32, -30].map((z) => [
+        { x: -9, y: 0.1, z },
+        { x: 9, y: 0.1, z },
+      ]),
+    },
+    perches: [],
     river: { points: square(0, 0, 18).map((p) => ({ ...p, y: -0.5 })), closed: true },
     buildings: [
       { x: -14, z: 14, width: 2, depth: 2, height: 6, turn: 0, kind: 'tower' },
@@ -231,14 +252,14 @@ describe.each([
       expect(p.x).toBeLessThan(bounds.maxX + 12);
       expect(p.z).toBeGreaterThan(bounds.minZ - 12);
       expect(p.z).toBeLessThan(bounds.maxZ + 12);
-      expect(p.y).toBeGreaterThan(-2);
+      expect(p.y).toBeGreaterThan(-4);
       expect(p.y).toBeLessThan(20);
     }
   };
 
   it('keeps its targets valid for a long time, with odd frame times', () => {
     const effects = new Effects();
-    const life = createLife(layout, effects);
+    const life = createLife(layout, effects, crossings);
     const random = createRandom(5);
     expect(life.targets.length).toBeGreaterThan(60);
     for (let i = 0; i < 12000; i++) {
@@ -254,7 +275,7 @@ describe.each([
 
   it('can be hammered', () => {
     const effects = new Effects();
-    const life = createLife(layout, effects);
+    const life = createLife(layout, effects, crossings);
     for (const target of life.targets) for (let i = 0; i < 1000; i++) target.tap();
     for (let i = 0; i < 300; i++) {
       for (const target of life.targets) target.tap();
@@ -272,21 +293,23 @@ describe.each([
 describe('the budget', () => {
   it('stays small enough for a phone', () => {
     const effects = new Effects();
-    const life = createLife(LAYOUT, effects);
+    const life = createLife(LAYOUT, effects, crossings);
     let triangles = 0;
     let shadows = 0;
     let meshes = 0;
     life.object.traverse((o) => {
       if (!(o instanceof Mesh)) return;
       meshes++;
-      const count = o.geometry.index!.count / 3;
-      triangles += count;
-      if (o.castShadow) shadows += count;
+      // Casters also hold simple stand-ins, which are outside the range that is normally drawn.
+      const { index, drawRange } = o.geometry;
+      const drawn = Math.min(index!.count, drawRange.count) / 3;
+      triangles += drawn;
+      if (o.castShadow) shadows += index!.count / 3;
       expect(o.frustumCulled).toBe(false);
     });
     expect(meshes).toBeLessThanOrEqual(2);
-    expect(triangles).toBeLessThan(70_000);
-    expect(shadows).toBeLessThan(42_000);
+    expect(triangles).toBeLessThan(165_000);
+    expect(shadows).toBeLessThan(60_000);
     life.dispose();
     effects.dispose();
   });

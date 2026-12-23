@@ -124,7 +124,7 @@ a {
 }
 .offline {
   position: fixed;
-  top: var(--top);
+  top: 35%;
   left: 50%;
   transform: translateX(-50%);
   font-size: 48px;
@@ -328,4 +328,46 @@ a {
   padding: 4px 12px 12px;
   text-align: center;
   font-size: 18px;
+}
+
+/* Between the print button and the parent menu, in two rows when it is narrow. */
+.butterflies {
+  position: fixed;
+  top: var(--top);
+  left: 50%;
+  transform: translateX(-50%);
+  display: grid;
+  grid-template-columns: repeat(5, 26px);
+  gap: 4px 6px;
+  padding: 7px 12px;
+  border: 0;
+  border-radius: 24px;
+  background: #ffffffb0;
+}
+@media (min-width: 600px) {
+  .butterflies {
+    grid-template-columns: repeat(10, 28px);
+  }
+}
+.butterflies svg {
+  width: 100%;
+  opacity: 0.35;
+}
+.butterflies svg.found {
+  opacity: 1;
+  animation: found 0.6s ease-out;
+}
+.butterflies.full svg {
+  animation: found 0.5s infinite alternate ease-in-out;
+}
+@keyframes found {
+  0% {
+    transform: scale(0.4) rotate(-30deg);
+  }
+  60% {
+    transform: scale(1.5) rotate(12deg);
+  }
+  100% {
+    transform: none;
+  }
 }

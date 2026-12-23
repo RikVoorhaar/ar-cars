@@ -3,10 +3,13 @@ import type { FaceDef, PropDef, VehicleDef } from '../../shared/vehicles/index.t
 import {
   ARCH_GAP,
   HUB_RATIO,
+  SPOKES,
   bounds,
   endWindow,
   flattenPath,
   longestSpan,
+  pointInPolygon,
+  type OutlineSpan,
 } from '../../shared/outline.ts';
 import { crayonColor, shellColors, tintPaper, type Rgb } from './shellColors.ts';
 
@@ -25,9 +28,16 @@ const EYE = { x: SIZE - 94, y: SWATCH.y + 2, size: 92 } as const;
 export const ATLAS = { width: SIZE, height: SIZE * 0.875 } as const;
 
 const TIRE = '#2b2d36';
+/** Rims of train wheels. */
+const STEEL = '#7d8493';
 const UNDERSIDE = '#30323c';
 const BED = '#4b4e5c';
 const INK = '#23252d';
+/** Top and bottom of a window. */
+const GLASS = ['#7cc4ea', '#b5e2f7'] as const;
+const DARK_GLASS = ['#2c3644', '#4d5c70'] as const;
+/** How far a wrapped accent reaches onto the front, in mm. */
+const WRAP = 4;
 
 export interface Silhouette {
   outline: Point[];
@@ -58,7 +68,7 @@ export function propSwatchUv(def: VehicleDef, prop: number, copy: number): [numb
 }
 /** Whether a prop is all one color, instead of showing the drawing on its sides. */
 export function isFlatColored(prop: PropDef): boolean {
-  return prop.lamp === true || prop.page === 'none';
+  return prop.lamp === true || prop.crank !== undefined || prop.page === 'none';
 }
 
 function swatchPosition(index: number): { x: number; y: number } {
@@ -82,6 +92,7 @@ export function paintAtlas(
   shellWidth: number,
 ): HTMLCanvasElement {
   const source = drawing ? toCanvas(drawing) : plainDrawing(def, outline);
+  if (drawing && def.livery) paintLivery(source, def, outline);
   const pixels = context(source).getImageData(0, 0, source.width, source.height);
   const windows = def.windows.map((d) => flattenPath(d, 3)[0] ?? []);
   // A cross or an awning near the edge says nothing about the color of the roof.
@@ -93,6 +104,20 @@ export function paintAtlas(
   const colors = drawing
     ? tintPaper(sampled, crayonColor(pixels, null, 0.004) ?? hexToRgb(def.color))
     : sampled;
+
+  const glassFront = def.wrapGlass ? wrappedGlass(outline, normals, windows) : null;
+  const wrap = wrapColors(def, pixels, outline, normals);
+  if (wrap.some(Boolean)) {
+    // Between the wrapped edges is the body, of which there is nothing to see in the drawing there.
+    const main = crayonColor(pixels, outline, 0.1, [wrappedShape(def)]);
+    if (main)
+      wrap.forEach((color, i) => {
+        if (color) colors[i] = main;
+      });
+  }
+  const edgeColors = colors.map((color, i) => glassFront?.edge(i) ?? wrap[i] ?? color);
+  const rim = def.rail ? STEEL : TIRE;
+  const wheelDiscs = def.wheels.map(({ x, y, radius }) => circle(x, y, radius));
 
   const canvas = createCanvas(ATLAS.width, ATLAS.height);
   const ctx = context(canvas);
@@ -106,19 +131,19 @@ export function paintAtlas(
   ctx.scale(PX, PX);
   const drawSource = () => ctx.drawImage(source, 0, 0, DRAWING.width, DRAWING.height);
   drawSource();
-  def.windows.forEach((d, i) => paintGlass(ctx, new Path2D(d), bounds(windows[i]!)));
+  def.windows.forEach((d, i) => paintGlass(ctx, def, new Path2D(d), bounds(windows[i]!)));
   ctx.save();
   const outside = polygon(outline);
   outside.rect(0, 0, DRAWING.width, DRAWING.height);
   ctx.clip(outside, 'evenodd');
-  paintEdge(ctx, outline, colors, 14);
+  paintEdge(ctx, outline, edgeColors, 14);
   ctx.restore();
-  const swatches = [TIRE, BED];
+  const swatches = [rim, BED];
   for (const prop of def.props ?? []) {
     const shapes = flattenPath(prop.path, 1.5);
     let crayon: Rgb | null = null;
     if (drawing && prop.page !== 'none') {
-      const covered = prop.page === 'front' ? [] : outline;
+      const covered = prop.page === 'front' ? [] : [outline, ...(prop.crank ? wheelDiscs : [])];
       for (const shape of shapes) crayon ??= crayonColor(pixels, shape, 0.1, covered);
     }
     if (!isFlatColored(prop)) {
@@ -129,10 +154,10 @@ export function paintAtlas(
     }
     swatches.push(...colorsOf(prop).map((color) => (crayon ? css(crayon) : color)));
   }
-  paintEdge(ctx, outline, colors, 3.2);
+  paintEdge(ctx, outline, edgeColors, 3.2);
   for (const wheel of def.wheels) {
-    disc(ctx, wheel, wheel.radius + ARCH_GAP * 0.75);
-    ctx.fillStyle = TIRE;
+    disc(ctx, wheel, wheel.radius + (def.arches === false ? 0.6 : ARCH_GAP * 0.75));
+    ctx.fillStyle = def.arches === false ? rim : TIRE;
     ctx.fill();
     ctx.save();
     disc(ctx, wheel, wheel.radius - 0.5);
@@ -143,7 +168,7 @@ export function paintAtlas(
     disc(ctx, wheel, wheel.radius);
     ctx.arc(wheel.x, wheel.y, wheel.radius * HUB_RATIO, 0, Math.PI * 2, true);
     ctx.globalAlpha = 0.8;
-    ctx.fillStyle = TIRE;
+    ctx.fillStyle = rim;
     ctx.fill();
     ctx.globalAlpha = 1;
   }
@@ -155,7 +180,7 @@ export function paintAtlas(
     ctx.fillRect(x, y, SWATCH.size, SWATCH.size);
   });
   if (def.face) paintEye(ctx);
-  paintShell(ctx, def, { outline, normals, arcs }, colors, windows, shellWidth);
+  paintShell(ctx, def, { outline, normals, arcs }, colors, wrap, windows, glassFront, shellWidth);
   return canvas;
 }
 
@@ -226,12 +251,15 @@ function paintShell(
   def: VehicleDef,
   { outline, normals, arcs }: Silhouette,
   colors: Rgb[],
+  wrap: (Rgb | null)[],
   windows: Point[][],
+  glassFront: GlassFront | null,
   shellWidth: number,
 ): void {
   const total = arcs[outline.length]!;
   const px = SIZE / total;
   const nearArch = (p: Point) =>
+    def.arches !== false &&
     def.wheels.some((w) => Math.hypot(p.x - w.x, p.y - w.y) < w.radius + ARCH_GAP + 0.6);
   outline.forEach((p, i) => {
     ctx.fillStyle = normals[i]!.y > 0.75 || nearArch(p) ? UNDERSIDE : css(colors[i]!);
@@ -251,16 +279,39 @@ function paintShell(
   ctx.translate(0, SHELL.y + 2);
   ctx.scale(px, (SHELL.height - 4) / shellWidth);
 
+  outline.forEach((_, i) => {
+    const color = wrap[i];
+    if (!color) return;
+    ctx.fillStyle = css(color);
+    for (const y of [-2, shellWidth - WRAP])
+      ctx.fillRect(arcs[i]! - 0.2, y, arcs[i + 1]! - arcs[i]! + 0.4, WRAP + 2);
+  });
+  if (def.display) paintDisplay(ctx, def.display, outline, normals, arcs, shellWidth);
+
   for (const direction of [1, -1] as const) {
-    const glass = endWindow(outline, normals, windows, direction, nearArch);
-    if (glass) {
+    // Trains have lights only on the front of a unit; all other ends are coupled to something.
+    if (def.rail && (def.rail.role !== 'unit' || direction < 0)) continue;
+    const glass = glassFront?.span ?? endWindow(outline, normals, windows, direction, nearArch);
+    if (glass && glassFront) {
+      const x = arcs[glass.from]!;
+      const box = { x, y: -2, width: arcs[glass.to + 1]! - x, height: shellWidth + 4 };
+      const pane = new Path2D();
+      pane.rect(box.x, box.y, box.width, box.height);
+      paintGlass(ctx, def, pane, box, direction);
+    } else if (glass) {
       const from = arcs[glass.from]! + 1.5;
       const length = arcs[glass.to]! - 1.5 - from;
       if (length > 6) {
         const pane = new Path2D();
         pane.roundRect(from, 5, length, shellWidth - 10, Math.min(7, length / 3));
         // Light at the top of the pane: the outline climbs at the back and descends at the front.
-        paintGlass(ctx, pane, { x: from, y: 5, width: length, height: shellWidth - 10 }, direction);
+        paintGlass(
+          ctx,
+          def,
+          pane,
+          { x: from, y: 5, width: length, height: shellWidth - 10 },
+          direction,
+        );
         ctx.strokeStyle = INK;
         ctx.lineWidth = 1.2;
         ctx.stroke(pane);
@@ -299,7 +350,7 @@ function paintShell(
       ctx.lineWidth = 1.2;
       ctx.stroke(light);
     }
-    if (direction > 0) {
+    if (direction > 0 && !def.rail) {
       // The grille is a smile. Larger x is lower on the car's nose.
       ctx.beginPath();
       ctx.moveTo(center + radius * 0.5, shellWidth * 0.34);
@@ -350,6 +401,7 @@ function paintFace(
 /** Tints a window like glass, keeping any crayon on it visible, and adds a glare. */
 function paintGlass(
   ctx: CanvasRenderingContext2D,
+  def: VehicleDef,
   pane: Path2D,
   box: { x: number; y: number; width: number; height: number },
   /** 0: upright pane on the side; 1/-1: pane on the shell whose top is at low/high x. */
@@ -362,13 +414,14 @@ function paintGlass(
     shell === 0
       ? ctx.createLinearGradient(0, y, 0, y + height)
       : ctx.createLinearGradient(shell > 0 ? x : x + width, 0, shell > 0 ? x + width : x, 0);
-  gradient.addColorStop(0, '#7cc4ea');
-  gradient.addColorStop(1, '#b5e2f7');
+  const [top, bottom] = def.darkGlass ? DARK_GLASS : GLASS;
+  gradient.addColorStop(0, top);
+  gradient.addColorStop(1, bottom);
   ctx.fillStyle = gradient;
   if (shell === 0) ctx.globalCompositeOperation = 'multiply';
   ctx.fillRect(x, y, width, height);
   ctx.globalCompositeOperation = 'source-over';
-  ctx.fillStyle = 'rgba(255,255,255,0.5)';
+  ctx.fillStyle = `rgba(255,255,255,${def.darkGlass ? 0.2 : 0.5})`;
   const band = (at: number, size: number) => {
     ctx.beginPath();
     if (shell === 0) {
@@ -387,6 +440,154 @@ function paintGlass(
   band(0.2, 0.16);
   band(0.42, 0.06);
   ctx.restore();
+}
+
+interface GlassFront {
+  /** Outline indices, inclusive. */
+  span: OutlineSpan;
+  /** The color of the edge at an outline point, null where there is no glass. */
+  edge(i: number): Rgb | null;
+}
+
+/** Where the window at the front edge continues around it. */
+function wrappedGlass(outline: Point[], normals: Point[], windows: Point[][]): GlassFront | null {
+  const front = (p: Point, i: number) => {
+    const n = normals[i]!;
+    return (
+      n.x > 0.2 && windows.find((w) => pointInPolygon({ x: p.x - n.x * 2, y: p.y - n.y * 2 }, w))
+    );
+  };
+  const span = longestSpan(outline, (p, i) => Boolean(front(p, i)));
+  if (!span) return null;
+  const box = bounds(front(outline[span.from]!, span.from) || []);
+  const [top, bottom] = DARK_GLASS.map(hexToRgb) as [Rgb, Rgb];
+  return {
+    span,
+    edge: (i) => {
+      if (i < span.from || i > span.to) return null;
+      const t = Math.min(1, Math.max(0, (outline[i]!.y - box.y) / box.height));
+      return top.map((v, k) => v + (bottom[k]! - v) * t) as Rgb;
+    },
+  };
+}
+
+/** A dark sign above the windshield, with a sun for a destination. */
+function paintDisplay(
+  ctx: CanvasRenderingContext2D,
+  { from, to }: { from: number; to: number },
+  outline: Point[],
+  normals: Point[],
+  arcs: number[],
+  shellWidth: number,
+): void {
+  const at = (y: number) => {
+    const front = [...outline.keys()].filter((i) => normals[i]!.x > 0.3);
+    const near = (i: number) => Math.abs(outline[i]!.y - y);
+    return arcs[front.reduce((a, b) => (near(b) < near(a) ? b : a))]!;
+  };
+  const top = at(from);
+  const height = at(to) - top;
+  ctx.fillStyle = INK;
+  ctx.beginPath();
+  ctx.roundRect(top, 5, height, shellWidth - 10, 2);
+  ctx.fill();
+  const x = top + height / 2;
+  const y = shellWidth / 2;
+  const radius = height * 0.2;
+  ctx.fillStyle = ctx.strokeStyle = '#ffb52e';
+  ctx.lineWidth = height * 0.1;
+  ctx.lineCap = 'round';
+  disc(ctx, { x, y }, radius);
+  ctx.fill();
+  ctx.beginPath();
+  for (let i = 0; i < 8; i++) {
+    const t = (i * Math.PI) / 4;
+    ctx.moveTo(x + Math.cos(t) * radius * 1.55, y + Math.sin(t) * radius * 1.55);
+    ctx.lineTo(x + Math.cos(t) * radius * 2.05, y + Math.sin(t) * radius * 2.05);
+  }
+  ctx.stroke();
+}
+
+function wrappedShape(def: VehicleDef): Point[] {
+  const accent = def.accents?.find(({ wrap }) => wrap);
+  return accent ? (flattenPath(accent.path, 3)[0] ?? []) : [];
+}
+
+/** Per outline point the color of the accent that wraps around the edge there, if any. */
+function wrapColors(
+  def: VehicleDef,
+  pixels: ImageData,
+  outline: Point[],
+  normals: Point[],
+): (Rgb | null)[] {
+  const colors: (Rgb | null)[] = outline.map(() => null);
+  const shape = wrappedShape(def);
+  const color = shape.length ? crayonColor(pixels, shape, 0.1) : null;
+  if (color) {
+    outline.forEach((p, i) => {
+      const n = normals[i]!;
+      const inside = { x: p.x - n.x * 1.5, y: p.y - n.y * 1.5 };
+      if (n.x > -0.1 && pointInPolygon(inside, shape)) colors[i] = color;
+    });
+  }
+  return colors;
+}
+
+/** Gives the body and the accents their toy colors where nobody colored them in. */
+function paintLivery(canvas: HTMLCanvasElement, def: VehicleDef, outline: Point[]): void {
+  const { width, height } = canvas;
+  const image = context(canvas).getImageData(0, 0, width, height);
+  const layer = createCanvas(width, height);
+  const ctx = context(layer);
+  ctx.scale(width / DRAWING.width, height / DRAWING.height);
+  const accents = (def.accents ?? []).map(({ path, color }) => ({
+    shape: new Path2D(path),
+    color,
+  }));
+  const covers = [
+    ...def.windows.map((d) => new Path2D(d)),
+    ...(def.props ?? []).filter((prop) => prop.page === 'front').map((p) => new Path2D(p.path)),
+  ];
+  const hubs = new Path2D();
+  for (const { x, y, radius } of def.wheels) {
+    hubs.moveTo(x + radius * HUB_RATIO, y);
+    hubs.arc(x, y, radius * HUB_RATIO, 0, Math.PI * 2);
+  }
+  const parts = [
+    { shape: polygon(outline), color: def.color },
+    ...accents,
+    ...(def.wheelColor ? [{ shape: hubs, color: def.wheelColor }] : []),
+  ];
+  parts.forEach(({ shape, color }, part) => {
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.clearRect(0, 0, DRAWING.width, DRAWING.height);
+    ctx.fill(shape);
+    ctx.globalCompositeOperation = 'destination-out';
+    for (const cover of part ? [] : covers) ctx.fill(cover);
+    for (const accent of accents.slice(part)) ctx.fill(accent.shape);
+    const mask = ctx.getImageData(0, 0, width, height).data;
+    const toy = hexToRgb(color);
+    const { data } = image;
+    const chroma = (o: number) => {
+      const [r, g, b] = [data[o]!, data[o + 1]!, data[o + 2]!];
+      return (Math.max(r, g, b) - Math.min(r, g, b)) / 255;
+    };
+    let area = 0;
+    let colored = 0;
+    for (let o = 0; o < data.length; o += 4) {
+      if (!mask[o + 3]) continue;
+      area++;
+      if (chroma(o) > 0.16) colored++;
+    }
+    if (colored > area * 0.1) return;
+    for (let o = 0; o < data.length; o += 4) {
+      if (!mask[o + 3]) continue;
+      // A stray crayon line keeps its own color.
+      const paper = (mask[o + 3]! / 255) * Math.max(0, 1 - chroma(o) / 0.3);
+      for (let k = 0; k < 3; k++) data[o + k] = data[o + k]! * (1 - paper * (1 - toy[k]! / 255));
+    }
+  });
+  context(canvas).putImageData(image, 0, 0);
 }
 
 /** Stands in for a scan: the page as if neatly colored with one marker. */
@@ -415,10 +616,19 @@ function plainDrawing(def: VehicleDef, outline: Point[]): HTMLCanvasElement {
   }
   for (const wheel of def.wheels) {
     const hub = wheel.radius * HUB_RATIO;
-    ctx.fillStyle = '#f4f1ea';
+    ctx.fillStyle = def.wheelColor ?? '#f4f1ea';
     disc(ctx, wheel, hub);
     ctx.fill();
     ctx.stroke();
+    if (def.rail) {
+      ctx.beginPath();
+      for (const t of SPOKES) {
+        ctx.moveTo(wheel.x + Math.cos(t) * hub * 0.28, wheel.y + Math.sin(t) * hub * 0.28);
+        ctx.lineTo(wheel.x + Math.cos(t) * hub, wheel.y + Math.sin(t) * hub);
+      }
+      ctx.stroke();
+      continue;
+    }
     ctx.fillStyle = '#8b8f9c';
     for (let i = 0; i < 5; i++) {
       const t = (i * 2 * Math.PI) / 5;
@@ -465,6 +675,13 @@ function context(canvas: HTMLCanvasElement): CanvasRenderingContext2D {
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   if (!ctx) throw new Error('No 2D canvas available');
   return ctx;
+}
+
+function circle(x: number, y: number, r: number): Point[] {
+  return Array.from({ length: 24 }, (_, i) => {
+    const t = (i / 12) * Math.PI;
+    return { x: x + r * Math.cos(t), y: y + r * Math.sin(t) };
+  });
 }
 
 function disc(ctx: CanvasRenderingContext2D, center: Point, radius: number): void {

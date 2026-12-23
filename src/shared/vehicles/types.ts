@@ -22,8 +22,11 @@ export interface WheelDef {
  */
 export interface PropDef {
   path: string;
-  /** 'extrude' (default) gives the side view a width; 'round' spins it around its vertical middle. */
-  shape?: 'extrude' | 'round';
+  /**
+   * 'extrude' (default) gives the side view a width; 'round' spins it around its vertical middle,
+   * 'barrel' around its horizontal one.
+   */
+  shape?: 'extrude' | 'round' | 'barrel';
   /** Extrusion width in mm. Unused for round props. */
   width?: number;
   /** Distances from the vehicle's centre line; one copy each. Default [0]. */
@@ -38,13 +41,17 @@ export interface PropDef {
   page?: 'behind' | 'front' | 'none';
   /** Glows gently; copies take turns. */
   lamp?: boolean;
+  /** A rod that joins the wheels and goes around with them, at this distance from their centres. */
+  crank?: number;
 }
 
 /** A closed shape that makes the vehicle what it is, such as a cross. Printed like the details. */
 export interface AccentDef {
   path: string;
-  /** Used only when there is no drawing at all. */
+  /** Used when there is no drawing at all, or when a vehicle with a livery has this left blank. */
   color: string;
+  /** Continues around the edge onto the front. At most one per vehicle. */
+  wrap?: boolean;
 }
 
 /** Big eyes in the headlights, which blink now and then, and a cheerful mouth. */
@@ -56,9 +63,22 @@ export interface FaceDef {
   z: number;
 }
 
-export type SoundKind = 'honk' | 'siren' | 'jingle';
+export type SoundKind = 'honk' | 'siren' | 'jingle' | 'whistle' | 'horn' | 'metro' | 'bell';
+
+/**
+ * A vehicle that runs on rails instead of streets.
+ * - engine: pulls its own train, and scanned wagons couple onto it
+ * - wagon: couples behind the newest engine that has room; waits in the rail yard without one
+ * - unit: one drawing becomes a short complete train, with a second car facing backwards
+ */
+export interface RailRole {
+  role: 'engine' | 'wagon' | 'unit';
+  line: 'railway' | 'sTrain' | 'metro' | 'lightRail';
+}
 
 export interface VehicleDef {
+  /** Set for trains only. */
+  rail?: RailRole;
   id: VehicleType;
   /** For menus and the printed page, e.g. "Fire truck". */
   name: string;
@@ -78,6 +98,10 @@ export interface VehicleDef {
   /** Hollows out the top of the body between two x positions: a truck bed. */
   bed?: { from: number; to: number; depth: number };
   wheels: WheelDef[];
+  /** False when the body stays clear of the wheels, so that nothing is cut out of it. */
+  arches?: boolean;
+  /** Toy color of the wheels, for a vehicle with a livery. */
+  wheelColor?: string;
   /** Narrowing from the axles to the top of the drawing area, as a fraction. Default 0.2. */
   taper?: number;
   /** Vehicle width (the extrusion depth), in the same millimetres. */
@@ -85,6 +109,14 @@ export interface VehicleDef {
   /** World length in town units once built. A regular car is 2. */
   worldLength: number;
   sound: SoundKind;
+  /** Known by its colors: the body and the accents keep their toy color as long as they are left blank. */
+  livery?: boolean;
+  /** Tinted windows instead of light blue ones. */
+  darkGlass?: boolean;
+  /** The window that touches the front edge goes all the way around the front. */
+  wrapGlass?: boolean;
+  /** A dark sign with a sun on the front, between these heights in the drawing. */
+  display?: { from: number; to: number };
 }
 
 export const VEHICLE_TYPES = [
@@ -99,5 +131,12 @@ export const VEHICLE_TYPES = [
   'racecar',
   'icecream',
   'comet',
+  'citybus',
+  'steamengine',
+  'carriage',
+  'freightwagon',
+  'redtrain',
+  'metrotrain',
+  'tram',
 ] as const;
 export type VehicleType = (typeof VEHICLE_TYPES)[number];

@@ -1,4 +1,6 @@
 import type { Object3D, Vector3 } from 'three';
+import type { RailRole } from '../../shared/vehicles/types.ts';
+import type { Vehicle } from '../vehicle/types.ts';
 
 /**
  * The contract between the city (streets, buildings, countryside) and the life in it (people,
@@ -126,10 +128,31 @@ export interface TapTarget {
   follow?: boolean;
 }
 
+/** Trains that were scanned from drawings. Their models are built by `createVehicle`. */
+export interface GuestTrains {
+  /**
+   * `cars` holds one vehicle, or two for a 'unit' (the second one is the rear car, to be turned
+   * around). With `entrance` it arrives out of a tunnel or the rail yard with some fanfare.
+   * `onTap` plays its sound; hopping is up to the implementation.
+   */
+  add(
+    id: string,
+    cars: Vehicle[],
+    rail: RailRole,
+    options: { entrance: boolean; onTap: () => void },
+  ): void;
+  /** Takes it off the rails and disposes its vehicles. Unknown ids are ignored. */
+  remove(id: string): void;
+  /** Where it is now, for the camera; null for unknown ids. The same vector may be reused. */
+  locate(id: string): Vector3 | null;
+}
+
 /** What `createLife(layout, effects)` in ./life/createLife.ts returns. */
 export interface Life {
   object: Object3D;
   update(dt: number): void;
+  /** Live: grows and shrinks as scanned trains come and go. */
   targets: readonly TapTarget[];
+  trains: GuestTrains;
   dispose(): void;
 }

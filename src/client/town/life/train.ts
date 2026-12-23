@@ -2,14 +2,15 @@ import * as THREE from 'three';
 import type { CityLayout } from '../layoutTypes.ts';
 import { BRIGHT, clamp, Hop, newVector, PALETTE } from './common.ts';
 import type { Actor, World } from './common.ts';
+import { RailRun, type RailTrain } from './railRun.ts';
+import { RAIL_TOP, trackShape } from './railTrack.ts';
 import { sculpt, type Sculpt } from './sculpt.ts';
-import { newSpot, Track } from './track.ts';
+import { newSpot, type Track } from './track.ts';
 
 const CRUISE = 2.9;
-const BRAKES = 0.9;
 const STOP = 5;
 /** Lengths from the front, engine first, and the space between two of them. */
-const LENGTHS = [2.1, 1.75, 1.75, 1.75, 1.75] as const;
+const LENGTHS = [2.1, 1.75, 1.75, 1.75, 1.75, 1.75] as const;
 const GAP = 0.22;
 /** Middle of every vehicle, behind the nose of the engine. */
 export const OFFSETS: readonly number[] = LENGTHS.map(
@@ -19,126 +20,46 @@ const TRAIN = OFFSETS[OFFSETS.length - 1]! + LENGTHS[LENGTHS.length - 1]! / 2;
 
 /** Keeps the time table: around and around, with a stop at the station. */
 export class TrainRun {
-  readonly track: Track;
-  /** Where the nose of the engine is, along the track. */
-  s: number;
-  speed = 0;
-  /** Seconds it still stands at the station. */
-  wait = 0;
-  private hurry = 0;
-  /** The nose is here when the train stands along the middle of the platform. */
-  private readonly stop: number;
-  private stopped = false;
+  /** The whole line; scanned trains join it. */
+  readonly line: RailRun;
+  private readonly train: RailTrain;
 
   constructor(layout: Pick<CityLayout, 'railway' | 'station'>) {
-    this.track = new Track(layout.railway, true, 0.8);
-    const p = layout.railway[layout.station] ?? layout.railway[0] ?? { x: 0, z: 0 };
-    this.stop = (this.track.nearest(p.x, p.z) + TRAIN / 2) % this.track.length;
-    // The first thing to see is its arrival.
-    this.s = (this.stop - 14 + this.track.length * 2) % this.track.length;
-    this.speed = CRUISE;
+    const { railway, station } = layout;
+    this.line = new RailRun(
+      { points: railway, stations: [railway[station] ? station : 0], tunnels: [] },
+      { length: TRAIN, trains: 1, cruise: CRUISE, dwell: STOP, accelerate: 1.1 },
+    );
+    this.train = this.line.trains[0]!;
+  }
+
+  get track(): Track {
+    return this.line.track;
+  }
+  /** Where the nose of the engine is, along the track. */
+  get s(): number {
+    return this.train.s % this.track.length;
+  }
+  get speed(): number {
+    return this.train.speed;
+  }
+  /** Seconds it still stands at the station. */
+  get wait(): number {
+    return this.train.wait;
   }
 
   rush(): void {
-    this.hurry = 2.5;
-    if (this.wait > 0) this.wait = Math.min(this.wait, 0.3);
+    this.line.rush(this.train);
   }
 
   /** Returns how far it moved. */
   update(dt: number): number {
-    let moved = 0;
-    for (let left = Math.min(dt, 30); left > 1e-9; left -= 0.05)
-      moved += this.step(Math.min(0.05, left));
-    return moved;
-  }
-
-  private step(dt: number): number {
-    if (this.hurry > 0) this.hurry -= dt;
-    if (this.wait > 0) {
-      this.wait -= dt;
-      return 0;
-    }
-    const { length } = this.track;
-    const left = (this.stop - this.s + length * 2) % length;
-    if (left > length * 0.5) this.stopped = false;
-    let want = CRUISE * (this.hurry > 0 ? 1.8 : 1);
-    if (!this.stopped) want = Math.min(want, Math.sqrt(2 * BRAKES * left) + 0.06);
-    this.speed = want < this.speed ? want : Math.min(want, this.speed + 1.3 * dt);
-    let step = this.speed * dt;
-    if (!this.stopped && left < length * 0.5 && step >= left) {
-      step = left;
-      this.speed = 0;
-      this.wait = STOP;
-      this.stopped = true;
-    }
-    this.s = (this.s + step) % length;
-    return step;
+    this.line.update(dt);
+    return this.train.moved;
   }
 }
 
-/** Gravel, sleepers and two rails. */
-function trackShape(track: Track): Sculpt {
-  const s = sculpt();
-  const spot = newSpot();
-  const sleepers = Math.round(track.length / 0.62);
-  for (let i = 0; i < sleepers; i++) {
-    track.sample((i / sleepers) * track.length, spot);
-    s.add(
-      new THREE.PlaneGeometry(1.05, 0.2).rotateX(-Math.PI / 2),
-      0x9a6b47,
-      spot.x,
-      spot.y + 0.09,
-      spot.z,
-      [0, Math.atan2(spot.tx, spot.tz), 0],
-    );
-  }
-  /** A band along the track; `profile` holds [sideways, up] pairs. */
-  const band = (profile: readonly (readonly [number, number])[], color: number, every: number) => {
-    const n = Math.round(track.length / every);
-    const positions: number[] = [];
-    const index: number[] = [];
-    for (let i = 0; i <= n; i++) {
-      track.sample((i / n) * track.length, spot);
-      for (const [side, up] of profile)
-        positions.push(spot.x - spot.tz * side, spot.y + up, spot.z + spot.tx * side);
-    }
-    const m = profile.length;
-    for (let i = 0; i < n; i++)
-      for (let k = 0; k < m - 1; k++) {
-        const a = i * m + k;
-        index.push(a, a + 1, a + m, a + 1, a + m + 1, a + m);
-      }
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-    geometry.setIndex(index);
-    geometry.computeVertexNormals();
-    s.add(geometry, color);
-  };
-  band(
-    [
-      [0.78, 0.0],
-      [0.62, 0.05],
-      [-0.62, 0.05],
-      [-0.78, 0.0],
-    ],
-    0xd8c9b0,
-    1,
-  );
-  for (const side of [-0.33, 0.33])
-    band(
-      [
-        [side + 0.035, 0.09],
-        [side + 0.035, 0.16],
-        [side - 0.035, 0.16],
-        [side - 0.035, 0.09],
-      ],
-      0x9aa5b8,
-      1,
-    );
-  return s;
-}
-
-const RAIL = 0.16;
+const RAIL = RAIL_TOP;
 const WHEEL = 0.19;
 
 function engineShape(): Sculpt {
@@ -180,7 +101,7 @@ function engineShape(): Sculpt {
 }
 
 function wagonShape(kind: number): Sculpt {
-  const color = [PALETTE.green, PALETTE.yellow, PALETTE.purple, PALETTE.orange][kind]!;
+  const color = [PALETTE.green, PALETTE.yellow, PALETTE.purple, PALETTE.orange, PALETTE.red][kind]!;
   const s = sculpt()
     .box(0.72, 0.12, 1.7, 0x3a3550, 0, 0.34, 0)
     .box(0.1, 0.07, 0.3, 0x3a3550, 0, 0.34, 0.95);
@@ -249,8 +170,30 @@ function wagonShape(kind: number): Sculpt {
         undefined,
         6,
       );
+  } else if (kind === 4) {
+    // The guard's van, with a lookout on top, a red lamp behind and the guard's dog.
+    s.box(0.8, 0.62, 1.12, color, 0, 1.08, 0.14)
+      .box(0.84, 0.26, 0.86, 0xfff3cf, 0, 1.12, 0.14)
+      .box(0.96, 0.08, 1.8, PALETTE.blue, 0, 1.42, 0)
+      .box(0.56, 0.24, 0.5, color, 0, 1.56, 0.14)
+      .box(0.6, 0.12, 0.38, 0xfff3cf, 0, 1.57, 0.14)
+      .box(0.68, 0.07, 0.64, PALETTE.blue, 0, 1.71, 0.14)
+      .ball(0.09, 0xff5040, 0, 1.28, -0.86, undefined, 6);
+    for (const x of [-0.36, 0.36]) s.box(0.05, 0.6, 0.05, 0xffffff, x, 1.1, -0.8);
+    s.ball(0.17, 0xd9985f, 0.12, 0.98, -0.62, [1, 1, 0.9], 7)
+      .ball(0.15, 0xe8ab72, 0.12, 1.16, -0.74, undefined, 7)
+      .ball(0.08, 0xfff1dc, 0.12, 1.12, -0.87, undefined, 5)
+      .dot(0.03, 0x2b2430, 0.12, 1.14, -0.95);
+    for (const side of [-1, 1])
+      s.ball(0.07, 0x8a5533, 0.12 + side * 0.15, 1.16, -0.72, [0.6, 1.4, 0.8], 5).dot(
+        0.024,
+        0x2b2430,
+        0.12 + side * 0.06,
+        1.2,
+        -0.87,
+      );
   } else {
-    // The last one carries presents.
+    // Presents.
     s.box(0.5, 0.44, 0.5, PALETTE.pink, 0, 1.02, -0.45)
       .box(0.52, 0.45, 0.1, 0xffffff, 0, 1.02, -0.45)
       .box(0.1, 0.45, 0.52, 0xffffff, 0, 1.02, -0.45)
@@ -265,7 +208,7 @@ function wagonShape(kind: number): Sculpt {
 }
 
 /** A steam train with a giraffe on board. */
-export function createTrain(world: World): Actor {
+export function createTrain(world: World): Actor & { line: RailRun } {
   const { stage, bits, layout } = world;
   const run = new TrainRun(layout);
   const { track } = run;
@@ -320,9 +263,10 @@ export function createTrain(world: World): Actor {
     });
     world.play('choo', 'train');
   };
-  for (const car of cars) world.tappable(car.root, 0.8, 0.85, choo);
+  for (const car of cars) world.tappable(car.root, 0.8, 0.85, choo).follow = true;
 
   return {
+    line: run.line,
     update(dt, time) {
       const moved = run.update(dt);
       if (extra > 0) extra -= dt;

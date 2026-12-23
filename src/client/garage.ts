@@ -1,5 +1,5 @@
 import type { CarRecord, LiveMessage } from '../shared/api.ts';
-import { STARTERS } from '../shared/starters.ts';
+import { STARTERS, TOWN_BUSES } from '../shared/starters.ts';
 import { vehicleById } from '../shared/vehicles/index.ts';
 import type { Town } from './town/types.ts';
 import { createVehicle } from './vehicle/createVehicle.ts';
@@ -29,7 +29,8 @@ export class Garage {
         const current = new Set(m.cars.map((c) => c.id));
         this.cars = m.cars;
         for (const id of [...this.inTown])
-          if (!current.has(id) && !STARTERS.some((s) => s.id === id)) this.leave(id);
+          if (!current.has(id) && ![...STARTERS, ...TOWN_BUSES].some((s) => s.id === id))
+            this.leave(id);
         for (const car of m.cars) this.apply(car, this.greeted && !known.has(car.id));
         this.greeted = true;
         break;
@@ -61,11 +62,12 @@ export class Garage {
 
   /** What drives here under this id, starters included. */
   vehicleType(id: string): string | undefined {
-    return [...this.cars, ...STARTERS].find((c) => c.id === id)?.vehicleType;
+    return [...this.cars, ...STARTERS, ...TOWN_BUSES].find((c) => c.id === id)?.vehicleType;
   }
 
   private fillUp(): void {
-    const driving = this.cars.filter((c) => !c.parked).length;
+    const driving = this.cars.filter((c) => !c.parked && !vehicleById(c.vehicleType)?.rail).length;
+    for (const bus of TOWN_BUSES) if (!this.inTown.has(bus.id)) void this.enter(bus, false);
     STARTERS.forEach((starter, i) => {
       if (i >= LIVELY - driving) this.leave(starter.id);
       else if (!this.inTown.has(starter.id)) void this.enter(starter, false);
@@ -95,8 +97,12 @@ export class Garage {
       const image = await loadImage(car.drawingUrl);
       await this.turn();
       // It may have been removed or parked while the drawing was loading.
-      if (this.inTown.has(car.id))
-        this.town.addCar(car.id, createVehicle(def, image), { entrance });
+      if (!this.inTown.has(car.id)) return;
+      if (def.rail) {
+        const cars = [createVehicle(def, image)];
+        if (def.rail.role === 'unit') cars.push(createVehicle(def, image));
+        this.town.addTrain(car.id, cars, def.rail, { entrance });
+      } else this.town.addCar(car.id, createVehicle(def, image), { entrance });
     } catch (e) {
       console.error('Could not load car', car.id, e);
       this.inTown.delete(car.id);

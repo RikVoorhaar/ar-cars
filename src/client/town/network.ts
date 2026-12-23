@@ -19,6 +19,8 @@ export interface Lane {
   path: Path;
   /** Lanes that can follow this one. Turns always have exactly one. */
   next: number[];
+  /** For the short lanes across the light rail: the id of that crossing. */
+  crossing?: number;
   /** Turn lanes that share space with this one. */
   conflicts: ReadonlyMap<number, Conflict>;
 }
@@ -88,12 +90,12 @@ export function overlapDepth(
 export function createNetwork(): Network {
   const lanes: (Omit<Lane, 'conflicts'> & { conflicts: Map<number, Conflict> })[] = [];
   const add = (kind: Lane['kind'], points: PathPoint[]) => {
-    const lane = {
+    const lane: (typeof lanes)[number] = {
       id: lanes.length,
       kind,
       path: new Path(points),
-      next: [] as number[],
-      conflicts: new Map<number, Conflict>(),
+      next: [],
+      conflicts: new Map(),
     };
     lanes.push(lane);
     return lane;
@@ -123,9 +125,11 @@ export function createNetwork(): Network {
 
   const roads = lanes.slice();
   const junctions: Junction[] = [];
+  let crossings = 0;
   NODES.forEach((node, n) => {
     if (node.kind === 'tunnel') return;
     const turns: number[] = [];
+    const crossing = node.kind === 'rails' ? crossings++ : undefined;
     for (const from of arriving[n]!.map((id) => lanes[id]!)) {
       for (const to of leaving[n]!.map((id) => lanes[id]!)) {
         const a = from.path.end;
@@ -139,6 +143,7 @@ export function createNetwork(): Network {
             ? roundaboutPieces(PLAN.laneOffset, ROUNDABOUT.lane, ROUNDABOUT.laneFillet, bend)
             : [bend ? { radius: ahead, turn: bend } : { line: ahead }];
         const turn = add('turn', trace(a, { x: a.tx, z: a.tz }, pieces));
+        if (crossing !== undefined) turn.crossing = crossing;
         from.next.push(turn.id);
         turn.next.push(to.id);
         turns.push(turn.id);

@@ -8,6 +8,14 @@ import { addBuilding } from './scenery/buildings.ts';
 import { GRASS } from './scenery/colors.ts';
 import { addGreenery } from './scenery/greenery.ts';
 import { surfaceAt } from './scenery/ground.ts';
+import { addHarbor } from './scenery/harbor.ts';
+import {
+  addMetroStations,
+  addTrainStations,
+  addTramStops,
+  addViaduct,
+  addYardFurniture,
+} from './scenery/lines.ts';
 import {
   addBridges,
   addHill,
@@ -31,11 +39,11 @@ export interface Scenery {
 
 export const GROUND_COLOR = GRASS;
 
-/** The city in 4 x 2 parts, so that what is out of view is not drawn. */
+/** The city in 4 x 3 parts, so that what is out of view is not drawn. */
 function partOf(x: number, z: number): string {
   const { minX, maxX, minZ, maxZ } = LAYOUT.bounds;
-  const column = Math.min(3, Math.max(0, Math.floor(((x - minX) / (maxX - minX)) * 4)));
-  return `${column} ${z < (minZ + maxZ) / 2 ? 'back' : 'front'}`;
+  const cell = (at: number, n: number) => Math.min(n - 1, Math.max(0, Math.floor(at * n)));
+  return `${cell((x - minX) / (maxX - minX), 4)} ${cell((z - minZ) / (maxZ - minZ), 3)}`;
 }
 
 export function createScenery(network: Network): Scenery {
@@ -56,10 +64,12 @@ export function createScenery(network: Network): Scenery {
   };
 
   // Flat things that cast no shadow.
-  const flat = new Builder(() => 'ground');
-  addGround(flat, createRandom(3));
-  addStreets(flat, network);
-  for (const [name, geometry] of flat.build()) add(geometry, name).matrixAutoUpdate = false;
+  const ground = new Builder(() => 'ground');
+  addGround(ground, createRandom(3));
+  const streets = new Builder((x, z) => (x > 15 || z < -20 ? 'streets new' : 'streets old'));
+  addStreets(streets, network);
+  for (const flat of [ground, streets])
+    for (const [name, geometry] of flat.build()) add(geometry, name).matrixAutoUpdate = false;
 
   const city = new Builder(partOf);
   const random = createRandom(20);
@@ -68,6 +78,12 @@ export function createScenery(network: Network): Scenery {
   addBridges(city);
   addPlatform(city);
   addPier(city);
+  addHarbor(city);
+  addViaduct(city);
+  addMetroStations(city);
+  addTrainStations(city);
+  addTramStops(city);
+  addYardFurniture(city);
   for (const building of BUILDINGS) addBuilding(city, building);
   addGreenery(city, random);
   for (const [name, geometry] of city.build()) {

@@ -1,9 +1,20 @@
 import { LAYOUT } from '../layout.ts';
-import { blocks, HEIGHT, isRiver, NODES, PLAN, RIVER, riverX, shifted, outside } from '../plan.ts';
+import {
+  blocks,
+  HEIGHT,
+  isHarbor,
+  isRiver,
+  NODES,
+  PLAN,
+  RIVER,
+  riverX,
+  shifted,
+  outside,
+} from '../plan.ts';
 import type { Random } from '../random.ts';
 import type { Builder } from './builder.ts';
 import { COLORS, FLOWERS, nth, pick } from './colors.ts';
-import { hidesStreet, isFree, surfaceAt } from './ground.ts';
+import { hidesStreet, isFree, isTrack, surfaceAt } from './ground.ts';
 import { hillHeight } from './landmarks.ts';
 import {
   addBush,
@@ -59,7 +70,7 @@ class Garden {
 /** Furniture with a place of its own. */
 function addStreetFurniture(b: Builder, garden: Garden): void {
   // Traffic lights on the four corners of the big junctions.
-  for (const node of NODES.filter((_, i) => i === 1 || i === 2 || i === 6)) {
+  for (const node of NODES.filter((_, i) => [1, 2, 6, 13, 14, 15].includes(i))) {
     for (const [sx, sz] of [
       [-1, -1],
       [1, -1],
@@ -86,6 +97,10 @@ function addStreetFurniture(b: Builder, garden: Garden): void {
   put(addBusStop, -10.9, 19.5, 0, 0.9);
   put(addBusStop, -19.5, -2.55, 0, 0.7);
   put(addBusStop, 20, -4, 0, 0.8);
+  put(addBusStop, -7, -38.1, 0, 0.9);
+  put(addBusStop, 29.8, -9.1, 0, 0.9);
+  put(addBusStop, 43.6, -9.1, 0, 0.9);
+  put(addBusStop, 39.3, 14, 0, 0.9);
   for (const [x, z, turn] of [
     // By the pond and along the river.
     [-9.3, 8.3, 0],
@@ -100,7 +115,7 @@ function addStreetFurniture(b: Builder, garden: Garden): void {
     [22.8, -3.6, 0],
     [-16.4, 13.6, 0],
     [-20, 13.6, 0],
-    [24.8, -10.9, 0],
+    [17.2, -12.6, 0],
   ] as const)
     put(addBench, x, z, turn, 0.45);
   for (const [x, z, turn] of [
@@ -121,7 +136,7 @@ function addStreetFurniture(b: Builder, garden: Garden): void {
   ] as const)
     put(addBin, x, z, 0, 0.2);
   for (const [x, z, turn] of [
-    [-10.8, -18.3, 0],
+    [-10, -18.25, 0],
     [2.4, 0.6, EAST],
     [18, 7.9, 0],
   ] as const)
@@ -202,7 +217,7 @@ function addGardens(b: Builder, garden: Garden, random: Random): void {
   bed(-10, 21.6, 1.3, 0.8);
   bed(-1, 20.6, 2.4, 0.5);
   bed(-1, 21.5, 2.4, 0.5);
-  bed(24.6, -9.5, 1.2, 0.5);
+  bed(17, -10.5, 1, 0.5);
   bed(5, -1.35, 0.35, 0.8);
   bed(-17.5, 20.9, 0.9, 0.9);
 
@@ -254,9 +269,9 @@ function addGardens(b: Builder, garden: Garden, random: Random): void {
     }
     garden.take(x, z, Math.hypot(length, rows * 0.7) / 2);
   };
-  tulips(-12, 27.6, 7, 11);
-  tulips(17.5, 27.2, 6, 10);
-  tulips(-15.5, -27.8, 5, 9);
+  tulips(-12, 30, 7, 11);
+  tulips(17.5, 29.8, 6, 10);
+  tulips(-4.6, -30.2, 5, 8);
 }
 
 /** Trees, bushes and flowers wherever there is room and nothing hides behind them. */
@@ -267,9 +282,9 @@ function addWild(b: Builder, garden: Garden, random: Random): void {
     hillHeight(x, z) > 0 || (x < -28 && Math.abs(z - 5.3) < 2.5);
 
   // Between the streets.
-  for (let i = 0; i < 1500; i++) {
-    const x = -27 + random() * 57;
-    const z = -23 + random() * 46;
+  for (let i = 0; i < 3400; i++) {
+    const x = -40 + random() * 94;
+    const z = -42 + random() * 64.5;
     if (nearHill(x, z)) continue;
     const kind = random();
     if (kind < 0.35) {
@@ -282,12 +297,11 @@ function addWild(b: Builder, garden: Garden, random: Random): void {
   }
 
   // The countryside: woods in clumps, thinner further away.
-  for (let i = 0; i < 3600; i++) {
-    const x = (random() - 0.5) * 130 - 4;
-    const z = (random() - 0.5) * 110;
-    const gap = Math.max(minX + 6 - x, x - maxX + 1, minZ + 1.5 - z, z - maxZ + 1);
-    const corner = x < -26 && !surfaceNear(x, z);
-    if ((gap < 0 && !corner) || nearHill(x, z)) continue;
+  for (let i = 0; i < 4200; i++) {
+    const x = (minX + maxX) / 2 + (random() - 0.5) * 140;
+    const z = (minZ + maxZ) / 2 + (random() - 0.5) * 112;
+    const gap = Math.max(minX + 1.5 - x, x - maxX + 1, minZ + 1 - z, z - maxZ + 1);
+    if (gap < 0 || nearHill(x, z)) continue;
     const front = x > maxX - 1 || z > maxZ - 1;
     const clump = Math.sin(x * 0.33 + 1) + Math.sin(z * 0.4 - x * 0.12);
     const kind = random();
@@ -298,15 +312,21 @@ function addWild(b: Builder, garden: Garden, random: Random): void {
       if (garden.claim(x, z, 0.4)) addBush(b, random, x, OUT, z);
     } else if (clump > (front ? 0.45 : 0.1) && gap > (front ? 2.5 : -99)) {
       const size = 0.8 + random() * 0.6;
-      if (garden.claim(x, z, size * 0.5)) addTree(b, random, x, OUT, z, size);
+      if (!hidesStreet(x, z, size * 1.8) && garden.claim(x, z, size * 0.72))
+        addTree(b, random, x, OUT, z, size);
     }
   }
   // Reeds along the water.
-  for (let i = 0; i < 46; i++) {
-    const z = -24 + random() * 48;
+  for (let i = 0; i < 62; i++) {
+    const z = -42 + random() * 66;
     const side = random() < 0.5 ? -1 : 1;
     const x = riverX(z) + side * (RIVER.water + 0.03);
-    if (surfaceAt(x, z) !== 'grass' || [-23.7, 22.9, 0.6, 12.6].some((v) => Math.abs(v - z) < 1.3))
+    if (
+      surfaceAt(x, z) !== 'grass' ||
+      isTrack(x, z) ||
+      (side > 0 && isHarbor(x, z, 0.5)) ||
+      [0.6, 12.6].some((v) => Math.abs(v - z) < 1.3)
+    )
       continue;
     b.place(x, RIVER.level, z, random() * 6);
     for (let k = 0; k < 3; k++) {
@@ -315,7 +335,6 @@ function addWild(b: Builder, garden: Garden, random: Random): void {
     }
   }
 }
-const surfaceNear = (x: number, z: number) => surfaceAt(x + 2, z) !== 'grass';
 
 export function addGreenery(b: Builder, random: Random): void {
   const garden = new Garden();

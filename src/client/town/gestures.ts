@@ -46,11 +46,16 @@ export class Gestures {
     return this.lastTouch > -Infinity;
   }
 
+  /** Travel along with something until someone drags the town away. */
+  travel(where: () => FlatPoint | null, seconds = Infinity): void {
+    this.velocity = { x: 0, y: 0 };
+    this.follow = { where, seconds, scale: Math.max(this.view.scale, this.view.comfortableScale) };
+  }
+
   /** Glide to something and stay with it for a while, unless someone is playing. */
   watch(where: () => FlatPoint | null, seconds: number): void {
     if (this.fingers.size > 0 || performance.now() - this.lastTouch < IDLE_MS) return;
-    this.velocity = { x: 0, y: 0 };
-    this.follow = { where, seconds, scale: Math.max(this.view.scale, this.view.comfortableScale) };
+    this.travel(where, seconds);
   }
 
   /** Forget all fingers, e.g. when something else covers the town. */
@@ -99,7 +104,6 @@ export class Gestures {
     const { x, y } = this.position(event);
     this.fingers.set(event.pointerId, { startX: x, startY: y, x, y, moved: false });
     this.velocity = { x: 0, y: 0 };
-    this.follow = null;
     this.lastTouch = performance.now();
   };
 
@@ -129,10 +133,13 @@ export class Gestures {
       this.view.pan((x - finger.x) / 2, (y - finger.y) / 2);
       if (before > 20 && after > 20) {
         this.view.zoom(after / before, (x + other.x) / 2, (y + other.y) / 2);
+        // Zooming in on a train while travelling with it is fine.
+        if (this.follow) this.follow.scale = this.view.scale;
       }
       other.moved = true;
       this.velocity = { x: 0, y: 0 };
     } else if (this.fingers.size === 1) {
+      this.follow = null;
       const dx = x - finger.x;
       const dy = y - finger.y;
       this.view.pan(dx, dy);

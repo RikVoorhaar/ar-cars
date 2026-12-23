@@ -1,14 +1,18 @@
 import type { Network } from '../network.ts';
 import type { PathPoint, Vec } from '../path.ts';
+import { LAYOUT } from '../layout.ts';
 import {
-  blocks,
+  footpaths,
+  HARBOR,
   HEIGHT,
   insidePolygon,
   isRiver,
   junctionOutline,
   NODES,
+  lowBlocks,
   outside,
   PLAN,
+  raisedBlocks,
   RIVER,
   riverX,
   ROUNDABOUT,
@@ -24,17 +28,26 @@ const HALF_WALK = PLAN.sidewalk / 2;
 /** The river's rows: close together near the town, far apart in the distance. */
 const ROWS = (() => {
   const rows: number[] = [];
-  for (let z = -130; z <= 130; z += Math.abs(z + 0.1) < 40 ? 0.8 : 5) rows.push(z);
+  for (let z = -130; z <= 130; z += z > -62 && z < 42 ? 0.8 : 2.5) rows.push(z);
   return rows;
 })();
-const riverLine = (offset: number): Vec[] => ROWS.map((z) => ({ x: riverX(z) + offset, z }));
+/** The east side, in two parts with the harbor basin in between. */
+const EAST_ROWS = [
+  [...ROWS.filter((z) => z < HARBOR.minZ - 0.1), HARBOR.minZ],
+  [HARBOR.maxZ, ...ROWS.filter((z) => z > HARBOR.maxZ + 0.1)],
+] as const;
+const riverLine = (offset: number, rows: readonly number[] = ROWS): Vec[] =>
+  rows.map((z) => ({ x: riverX(z) + offset, z }));
 
 export function addGround(b: Builder, random: Random): void {
   const { country } = HEIGHT;
   // The patches below stay under everything that stands on the ground.
   const base = country - 0.04;
   const west = riverLine(-RIVER.bank);
-  const east = riverLine(RIVER.bank);
+  const { maxX, minZ, maxZ } = HARBOR;
+  const north = riverLine(RIVER.bank, EAST_ROWS[0]);
+  const south = riverLine(RIVER.bank, EAST_ROWS[1]);
+  const east = [...north, { x: maxX, z: minZ }, { x: maxX, z: maxZ }, ...south];
   b.ribbon(
     west.map((p) => ({ x: -130, z: p.z })),
     base,
@@ -51,9 +64,9 @@ export function addGround(b: Builder, random: Random): void {
   );
   // Lighter and darker patches in the countryside.
   let layer = 0;
-  for (let i = 0; i < 90; i++) {
-    const x = (random() - 0.5) * 130;
-    const z = (random() - 0.5) * 110;
+  for (let i = 0; i < 130; i++) {
+    const x = 7 + (random() - 0.5) * 160;
+    const z = -10 + (random() - 0.5) * 130;
     const r = 2 + random() * 5;
     const turn = random() * 3;
     const color = random() < 0.5 ? COLORS.grassLight : COLORS.grassDark;
@@ -67,26 +80,70 @@ export function addGround(b: Builder, random: Random): void {
       };
     });
     if (outline.some((p) => isRiver(p.x, p.z, 0.3)) || isRiver(x, z, 2)) continue;
-    b.polygon(outline, color, base + 0.003 + layer++ * 0.0004);
+    b.polygon(outline, color, base + 0.003 + layer++ * 0.0002);
   }
+
+  // Paved places.
+  const paved = (x0: number, x1: number, z0: number, z1: number, color: number, up = 0) =>
+    b.polygon(
+      [
+        { x: x0, z: z0 },
+        { x: x1, z: z0 },
+        { x: x1, z: z1 },
+        { x: x0, z: z1 },
+      ],
+      color,
+      country + 0.006 + up,
+    );
+  const { zoo } = LAYOUT.sites;
+  paved(27.5, 53.9, -42.1, -32.35, 0xd8c9b0);
+  paved(zoo.x - zoo.width / 2, zoo.x + zoo.width / 2, zoo.z + zoo.depth / 2, -23.1, COLORS.paving);
+  paved(36.1, 48.1, -21.7, -17.4, COLORS.paving);
+  paved(37, 46, -4.4, 2.9, COLORS.paving);
+  paved(11, maxX + 1.2, maxZ, -23, COLORS.paving);
+  paved(maxX, maxX + 1.4, minZ, maxZ, COLORS.paving, 0.001);
 
   // Banks and water.
   const wetWest = riverLine(-RIVER.water);
-  const wetEast = riverLine(RIVER.water);
   b.ribbon(west, country, wetWest, RIVER.level, COLORS.sand);
-  b.ribbon(wetEast, RIVER.level, east, country, COLORS.sand);
-  b.ribbon(wetWest, RIVER.level, wetEast, RIVER.level, COLORS.water);
-  for (const side of [-1, 1])
+  const foam = (rows: readonly number[], side: -1 | 1) =>
     b.ribbon(
-      riverLine(side * RIVER.water),
+      riverLine(side * RIVER.water, rows),
       RIVER.level + 0.012,
-      riverLine(side * (RIVER.water - 0.3)),
+      riverLine(side * (RIVER.water - 0.3), rows),
       RIVER.level + 0.012,
       COLORS.foam,
     );
-  for (let i = 0; i < 60; i++) {
-    const z = -34 + i * 1.15 + random();
-    const x = riverX(z) + (random() - 0.5) * 2.2;
+  foam(ROWS, -1);
+  for (const rows of EAST_ROWS) {
+    b.ribbon(
+      riverLine(RIVER.water, rows),
+      RIVER.level,
+      riverLine(RIVER.bank, rows),
+      country,
+      COLORS.sand,
+    );
+    foam(rows, 1);
+  }
+  const wet = [minZ, ...ROWS.filter((z) => z > minZ && z < maxZ), maxZ];
+  b.ribbon(
+    [
+      ...riverLine(RIVER.water, EAST_ROWS[0]),
+      ...wet.map((z) => ({ x: maxX, z })),
+      ...riverLine(RIVER.water, EAST_ROWS[1]),
+    ],
+    RIVER.level,
+    [EAST_ROWS[0], wet, EAST_ROWS[1]].flatMap((rows) => riverLine(-RIVER.water, rows)),
+    RIVER.level,
+    COLORS.water,
+  );
+  // The quay walls around the basin.
+  const wall = [north.at(-1)!, { x: maxX, z: minZ }, { x: maxX, z: maxZ }, south[0]!];
+  b.ribbon(wall, country, wall, RIVER.level, 0xcdb898);
+  for (let i = 0; i < 95; i++) {
+    const basin = i > 78;
+    const z = basin ? minZ + 1 + random() * (maxZ - minZ - 2) : -58 + i * 1.18 + random();
+    const x = basin ? 11 + random() * 14 : riverX(z) + (random() - 0.5) * 2.2;
     b.box(0.07, 0.01, 0.4 + random() * 0.5, COLORS.foam, x, RIVER.level + 0.006, z);
   }
 }
@@ -135,8 +192,10 @@ function besideRiver(outline: readonly Vec[], side: -1 | 1): Vec[] {
 export function addStreets(b: Builder, network: Network): void {
   // Asphalt.
   const half = PLAN.roadHalfWidth + 0.02;
+  const into = (p: Vec) => b.world(p.x, p.z);
   for (const centre of network.centrelines) {
     const line = simplify(centre);
+    into(line[line.length >> 1]!);
     // A little overlap with the junctions hides the seams.
     const [first, last] = [line[0]!, line[line.length - 1]!];
     line.unshift({ ...first, x: first.x - first.tx * 0.06, z: first.z - first.tz * 0.06 });
@@ -144,33 +203,55 @@ export function addStreets(b: Builder, network: Network): void {
     b.ribbon(shifted(line, -half), 0, shifted(line, half), 0, COLORS.road);
   }
   NODES.forEach((node, i) => {
-    if (node.kind !== 'tunnel') b.polygon(simplify(junctionOutline(i)), COLORS.road, 0);
+    if (node.kind !== 'tunnel') into(node).polygon(simplify(junctionOutline(i)), COLORS.road, 0);
   });
 
-  // Sidewalks with their kerbs, and the grass inside.
-  const walk = (middle: readonly PathPoint[], closed: boolean) => {
-    const kerb = shifted(middle, -HALF_WALK);
-    const inner = shifted(middle, HALF_WALK);
-    b.ribbon(kerb, HEIGHT.sidewalk, inner, HEIGHT.sidewalk, COLORS.sidewalk, closed);
-    b.ribbon(kerb, -0.02, kerb, HEIGHT.sidewalk, COLORS.sidewalk, closed);
-    return inner;
+  // Sidewalks with their kerbs, open where the light rail passes.
+  const crossings = NODES.filter((n) => n.kind === 'rails');
+  const walk = (middle: readonly PathPoint[], closed: boolean, sunk: boolean) => {
+    for (const { line, whole } of cutAt(middle, crossings, closed)) {
+      into(line[line.length >> 1]!);
+      const kerb = shifted(line, -HALF_WALK);
+      const inner = shifted(line, HALF_WALK);
+      b.ribbon(kerb, HEIGHT.sidewalk, inner, HEIGHT.sidewalk, COLORS.sidewalk, whole);
+      b.ribbon(kerb, -0.02, kerb, HEIGHT.sidewalk, COLORS.sidewalk, whole);
+      if (sunk) b.ribbon(inner, HEIGHT.sidewalk, inner, HEIGHT.country, COLORS.sidewalk, whole);
+    }
+    return shifted(middle, HALF_WALK);
   };
-  const edge = walk(
+  walk(
     outside.filter((p) => p.x > PLAN.tunnelX || p.z > 9),
     false,
+    true,
   );
-  b.ribbon(edge, HEIGHT.sidewalk, edge, HEIGHT.country, COLORS.sidewalk);
-  for (const block of blocks) {
-    const inner = walk(block, true);
+  for (const block of lowBlocks) walk(block, true, true);
+  for (const block of raisedBlocks) {
+    const inner = walk(block, true, false);
     const xs = inner.map((p) => p.x);
     const middle = riverX(inner[0]!.z);
     const wet = Math.min(...xs) < middle && middle < Math.max(...xs);
     const parts = wet ? [besideRiver(inner, -1), besideRiver(inner, 1)] : [inner];
     for (const part of parts) b.polygon(part, COLORS.grassLight, HEIGHT.block, 0.17);
   }
+  // Footpaths; where one follows a sidewalk it lies just below it.
+  for (const path of footpaths) {
+    into(path[0]!);
+    const y = HEIGHT.sidewalk - 0.004;
+    const [left, right] = [shifted(path, -HALF_WALK), shifted(path, HALF_WALK)];
+    b.ribbon(left, y, right, y, COLORS.sidewalk, true);
+    for (const edge of [left, right])
+      b.ribbon(edge, y, edge, HEIGHT.country, COLORS.sidewalk, true);
+  }
+  // Smooth panels for the rails to lie in, all the way across.
+  for (const { x, z, turn } of LAYOUT.crossings) {
+    b.place(x, 0, z, turn);
+    b.box(2 * (PLAN.roadHalfWidth + PLAN.sidewalk), 0.08, 1.9, 0x9b9fb0, 0, -0.074, 0);
+    for (const s of [-1, 1])
+      b.box(2 * PLAN.roadHalfWidth, 0.004, 0.1, COLORS.yellow, 0, 0.006, s * 0.86);
+  }
 
   const paint = (p: Vec, tx: number, tz: number, along: number, across: number, y = 0.012) =>
-    b.box(along, 0.004, across, COLORS.marking, p.x, y - 0.004, p.z, Math.atan2(-tz, tx));
+    into(p).box(along, 0.004, across, COLORS.marking, p.x, y - 0.004, p.z, Math.atan2(-tz, tx));
   for (const line of network.centrelines) {
     // Dashes of 0.6 every 1.2, centred on the stretch.
     const n = Math.max(1, Math.floor((line.length - 1) / 12));
@@ -245,5 +326,46 @@ function addDuck(b: Builder, x: number, y: number, z: number, size: number, turn
   }
 }
 
+/** Leaves gaps in a sidewalk where one of these places is on its street. */
+function cutAt(
+  middle: readonly PathPoint[],
+  places: readonly Vec[],
+  closed: boolean,
+): { line: PathPoint[]; whole: boolean }[] {
+  const near = PLAN.roadHalfWidth + PLAN.sidewalk;
+  const isCut = (p: Vec) =>
+    places.some((q) => {
+      const [u, v] = [Math.abs(p.x - q.x), Math.abs(p.z - q.z)];
+      return (u < 0.95 && v < near) || (v < 0.95 && u < near);
+    });
+  const dense: PathPoint[] = [];
+  middle.forEach((a, i) => {
+    dense.push(a);
+    const c = middle[(i + 1) % middle.length]!;
+    const length = Math.hypot(c.x - a.x, c.z - a.z);
+    if (length < 0.4 || (!closed && i === middle.length - 1)) return;
+    const [tx, tz] = [(c.x - a.x) / length, (c.z - a.z) / length];
+    for (let d = 0.1; d < length; d += 0.1)
+      dense.push({ x: a.x + tx * d, z: a.z + tz * d, tx, tz });
+  });
+  if (!dense.some(isCut)) return [{ line: [...middle], whole: closed }];
+  // A closed line is cut open at its first gap.
+  const first = closed ? dense.findIndex(isCut) : 0;
+  const out: { line: PathPoint[]; whole: boolean }[] = [];
+  let line: PathPoint[] = [];
+  const finish = () => {
+    if (line.length > 1) out.push({ line: simplify(line), whole: false });
+    line = [];
+  };
+  for (let i = 0; i < dense.length; i++) {
+    const p = dense[(first + i) % dense.length]!;
+    if (isCut(p)) finish();
+    else line.push(p);
+  }
+  finish();
+  return out;
+}
+
+/** Whether the ground here is raised a little. */
 export const insideBlock = (x: number, z: number): boolean =>
-  blocks.some((block) => insidePolygon(block, x, z));
+  raisedBlocks.some((block) => insidePolygon(block, x, z));

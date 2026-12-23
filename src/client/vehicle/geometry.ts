@@ -28,9 +28,12 @@ const BEVEL_STEPS = 3;
 const PROP_BEVEL = 2.5;
 const PROP_BEVEL_STEPS = 2;
 const ROUND_SEGMENTS = 14;
+const BARREL_SEGMENTS = 18;
 /** How much narrower the vehicle gets from axle height to the top of the drawing area. */
 const DEFAULT_TAPER = 0.2;
 const WHEEL_SEGMENTS = 24;
+/** Trains are long and have more parts, so their small wheels have to do with less. */
+const RAIL_WHEEL_SEGMENTS = 18;
 const AXLE_SIDES = 6;
 /** Defaults: tire width as a fraction of the vehicle width, and how far it sticks out in mm. */
 const TIRE_WIDTH = 0.2;
@@ -57,7 +60,11 @@ export function vehicleFrame(def: VehicleDef, outline: readonly Point[]): Frame 
   );
   return {
     scale: def.worldLength / (right - left),
-    originX: axles.length ? (Math.min(...axles) + Math.max(...axles)) / 2 : (left + right) / 2,
+    // Cars of a train are lined up by their middles.
+    originX:
+      axles.length && !def.rail
+        ? (Math.min(...axles) + Math.max(...axles)) / 2
+        : (left + right) / 2,
     groundY: Math.max(box.y + box.height, ...def.wheels.map((w) => w.y + w.radius)),
   };
 }
@@ -213,7 +220,7 @@ export function bodyGeometry(
 ): BufferGeometry {
   const { outline, normals, arcs } = silhouette;
   const bed = bedSpan(def, silhouette);
-  const kept = simplifyIndices(outline, 0.25, 16, bed ? [bed.from, bed.to] : []);
+  const kept = simplifyIndices(outline, 0.25, def.rail ? 40 : 16, bed ? [bed.from, bed.to] : []);
   const total = arcs[outline.length]!;
   const along = [...kept.map((i) => arcs[i]! / total), 1];
   const width = shellWidth(def);
@@ -250,9 +257,10 @@ export function bodyGeometry(
     );
     addBed(mesh, frame, rim, def.bed.depth, width / 2 - 1, across);
   }
-  for (const wheel of def.wheels) addWheelWell(mesh, frame, def, wheel, bounds(outline));
+  if (def.arches !== false)
+    for (const wheel of def.wheels) addWheelWell(mesh, frame, def, wheel, bounds(outline));
   def.props?.forEach((prop, i) => {
-    if (!prop.lamp) addProp(mesh, frame, def, prop, i);
+    if (!prop.lamp && !prop.crank) addProp(mesh, frame, def, prop, i);
   });
   return mesh.build();
 }
@@ -263,6 +271,16 @@ export function lampGeometry(def: VehicleDef, frame: Frame): BufferGeometry | nu
   const mesh = new MeshBuilder();
   def.props.forEach((prop, i) => {
     if (prop.lamp) addProp(mesh, frame, def, prop, i);
+  });
+  return mesh.build();
+}
+
+/** The rods between the wheels, which go around with them. */
+export function rodGeometry(def: VehicleDef, frame: Frame): BufferGeometry | null {
+  if (!def.props?.some((prop) => prop.crank)) return null;
+  const mesh = new MeshBuilder();
+  def.props.forEach((prop, i) => {
+    if (prop.crank) addProp(mesh, frame, def, prop, i);
   });
   return mesh.build();
 }
@@ -338,6 +356,11 @@ function addProp(
         addRound(mesh, frame, outline, normals, middle, sideUv);
         return;
       }
+      if (prop.shape === 'barrel') {
+        const lie = ({ x, y }: Point): Point => ({ x: -y, y: x });
+        addRound(mesh, frame, outline.map(lie), normals.map(lie), middle, sideUv, true);
+        return;
+      }
       const flare = (prop.flare ?? 0) * Math.sign(middle);
       extrude(mesh, frame, {
         outline: kept.map((i) => outline[i]!),
@@ -355,7 +378,10 @@ function addProp(
   }
 }
 
-/** Spins the right half of an outline around its vertical middle. The drawing is projected on it. */
+/**
+ * Spins the right half of an outline around its vertical middle. The drawing is projected on it.
+ * With `lying` the outline has been turned a quarter to the right, and the solid is turned back.
+ */
 function addRound(
   mesh: MeshBuilder,
   frame: Frame,
@@ -363,8 +389,11 @@ function addRound(
   normals: readonly Point[],
   middle: number,
   uv: (p: Point) => [number, number],
+  lying = false,
 ): void {
   const box = bounds(outline);
+  // Big boilers need more sides than small buffers.
+  const segments = lying ? (box.width > 25 ? BARREL_SEGMENTS : 7) : ROUND_SEGMENTS;
   const center = box.x + box.width / 2;
   const top = outline.reduce((best, p, i) => {
     const q = outline[best]!;
@@ -374,19 +403,27 @@ function addRound(
   const end = ordered.findIndex((i, k) => k > 2 && outline[i]!.x < center);
   const half = end < 0 ? ordered : ordered.slice(0, end);
   const points = half.map((i) => outline[i]!);
-  const kept = [...new Set([...simplifyIndices(points, 0.3, 9), half.length - 1])];
+  const kept = [...new Set([...simplifyIndices(points, 0.3, lying ? 300 : 9), half.length - 1])];
+  // The ends of a barrel are flat: a rim of its own next to each pole.
+  if (lying) {
+    kept.unshift(kept[0]!);
+    kept.push(kept.at(-1)!);
+  }
   const rows = kept.map((k, row) => {
     const p = points[k]!;
     // Closed at the top and the bottom.
     const pole = row === 0 || row === kept.length - 1;
     const n = pole ? { x: 0, y: row === 0 ? -1 : 1 } : normals[half[k]!]!;
     const radius = pole ? 0 : Math.max(0, p.x - center);
-    return Array.from({ length: ROUND_SEGMENTS + 1 }, (_, s) => {
-      const t = (s / ROUND_SEGMENTS) * Math.PI * 2;
-      const at = { x: center + radius * Math.cos(t), y: p.y };
+    return Array.from({ length: segments + 1 }, (_, s) => {
+      const t = (s / segments) * Math.PI * 2;
+      const upright = { x: center + radius * Math.cos(t), y: p.y };
+      const at = lying ? { x: p.y, y: -upright.x } : upright;
       return mesh.vertex(
         place(frame, at, middle + radius * Math.sin(t)),
-        [n.x * Math.cos(t), -n.y, n.x * Math.sin(t)],
+        lying
+          ? [n.y, n.x * Math.cos(t), n.x * Math.sin(t)]
+          : [n.x * Math.cos(t), -n.y, n.x * Math.sin(t)],
         uv(at),
       );
     });
@@ -500,6 +537,7 @@ function place(frame: Frame, p: Point, z: number): [number, number, number] {
 export function axleGeometry(def: VehicleDef, wheel: WheelDef, scale: number): BufferGeometry {
   const mesh = new MeshBuilder();
   const r = wheel.radius;
+  const segments = def.rail ? RAIL_WHEEL_SEGMENTS : WHEEL_SEGMENTS;
   const { outer, inner } = wheelFaces(def, wheel);
   const round = r * 0.14;
   const hub = r * HUB_RATIO;
@@ -510,10 +548,7 @@ export function axleGeometry(def: VehicleDef, wheel: WheelDef, scale: number): B
     [r - round * 0.3, outer - round * 0.3, 0.5],
     [r, outer - round, 1],
   ];
-  const angles = Array.from(
-    { length: WHEEL_SEGMENTS + 1 },
-    (_, i) => (i / WHEEL_SEGMENTS) * Math.PI * 2,
-  );
+  const angles = Array.from({ length: segments + 1 }, (_, i) => (i / segments) * Math.PI * 2);
   for (const side of [1, -1]) {
     const row = (radius: number, z: number, tilt: number, uv?: [number, number]) =>
       angles.map((t) => {
@@ -528,14 +563,14 @@ export function axleGeometry(def: VehicleDef, wheel: WheelDef, scale: number): B
       });
     const rows = profile.map(([radius, z, tilt]) => row(radius, z, tilt));
     const center = mesh.vertex([0, 0, side * (outer + 1) * scale], [0, 0, side], drawingUv(wheel));
-    for (let i = 0; i < WHEEL_SEGMENTS; i++)
+    for (let i = 0; i < segments; i++)
       mesh.triangle(center, rows[0]![i]!, rows[0]![i + 1]!, side < 0);
     for (let k = 0; k + 1 < rows.length; k++) mesh.strip(rows[k]!, rows[k + 1]!, side < 0);
     mesh.strip(row(r, outer - round, 1, TREAD_UV), row(r, inner, 1, TREAD_UV), side < 0);
     // Plain back, visible under high vehicles.
     const back = mesh.vertex([0, 0, side * inner * scale], [0, 0, -side], TREAD_UV);
     const rim = row(r, inner, 2, TREAD_UV);
-    for (let i = 0; i < WHEEL_SEGMENTS; i++) mesh.triangle(back, rim[i]!, rim[i + 1]!, side > 0);
+    for (let i = 0; i < segments; i++) mesh.triangle(back, rim[i]!, rim[i + 1]!, side > 0);
   }
   const axle = [1, -1].map((side) =>
     Array.from({ length: AXLE_SIDES + 1 }, (_, i) => {

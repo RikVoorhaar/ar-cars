@@ -1,6 +1,6 @@
 # AR Cars
 
-Color a car on paper, scan it, and watch it drive around a toy town.
+Color a car or a train on paper, scan it, and watch it drive around a toy town.
 
 AR Cars is a small web app made for a 3-year-old with an iPad or iPhone. Every printed page has
 markers in its corners, so the camera knows which vehicle it sees. The drawing becomes the paint
@@ -12,8 +12,14 @@ of a 3D vehicle with spinning wheels, and it shows up live on every device that 
    choose Print. Photocopies work too.
 2. **Color** the vehicle. Keep the four corner markers clean and visible.
 3. **Scan** it: tap the big camera button and hold the page in view. The picture is taken by itself.
-4. **Tap** the car. Honk! People, animals, buildings, the train and more react too.
-5. **Explore** the city: drag to move around, pinch to zoom.
+4. **Tap** the car. Honk! People, animals, buildings, trains and more react too.
+5. **Explore** the city: drag to move around, pinch to zoom. Tap a train and the view follows it
+   until you drag. There are four railways, a rail yard and a zoo with 20 kinds of animals.
+6. **Find the butterflies** hiding around town. Ten make a full collection. Stuck? Tap the
+   butterfly counter for a hint.
+
+Trains can be colored too. A steam engine picks up the carriages and wagons you scan. The red
+train, the metro and the tram each drive on their own line.
 
 Every scan adds a new car. When the town gets busy, the oldest cars park in the garage.
 

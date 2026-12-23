@@ -10,3 +10,9 @@ export const STARTERS: readonly { id: string; vehicleType: VehicleType; drawingU
   },
   { id: 'starter-icecream', vehicleType: 'icecream', drawingUrl: '/starters/starter-icecream.png' },
 ];
+
+/** The city's own buses. They always drive around, next to the starters and the children's cars. */
+export const TOWN_BUSES: readonly { id: string; vehicleType: VehicleType; drawingUrl: string }[] = [
+  { id: 'town-bus-1', vehicleType: 'citybus', drawingUrl: '/starters/town-citybus.png' },
+  { id: 'town-bus-2', vehicleType: 'citybus', drawingUrl: '/starters/town-citybus.png' },
+];

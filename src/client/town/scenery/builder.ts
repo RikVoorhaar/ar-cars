@@ -107,6 +107,13 @@ export class Builder {
     return this;
   }
 
+  /** Everything after this is in world coordinates, in the mesh of this part of the city. */
+  world(x: number, z: number): this {
+    this.frame.identity();
+    this.chunk = this.chunkOf(x, z);
+    return this;
+  }
+
   private add(template: Template, matrix: THREE.Matrix4, color: number): void {
     let chunk = this.chunks.get(this.chunk);
     if (!chunk) this.chunks.set(this.chunk, (chunk = new Chunk()));
@@ -269,6 +276,49 @@ export class Builder {
     }
     const up = new THREE.Vector3(0, 1, 0);
     this.add({ points, normals: points.map(() => up), indices }, this.part.identity(), color);
+  }
+
+  /**
+   * A profile of [sideways, up] pairs swept along a line in world coordinates; `floor` stretches
+   * its lowest corners down to that height. Long lines are spread over the parts of the city.
+   */
+  sweep(
+    line: readonly { x: number; y: number; z: number }[],
+    profile: readonly (readonly [number, number])[],
+    color: number,
+    closed = false,
+    floor?: number,
+  ): void {
+    const m = profile.length;
+    const lowest = Math.min(...profile.map(([, up]) => up));
+    const PIECE = 12;
+    const up = new THREE.Vector3(0, 1, 0);
+    for (let from = 0; from < line.length - 1; from += PIECE) {
+      const to = Math.min(line.length - 1, from + PIECE);
+      const points: THREE.Vector3[] = [];
+      for (let i = from; i <= to; i++) {
+        const a = line[Math.max(0, i - 1)]!;
+        const c = line[Math.min(line.length - 1, i + 1)]!;
+        const p = line[i]!;
+        const d = Math.hypot(c.x - a.x, c.z - a.z);
+        const tx = (c.x - a.x) / d;
+        const tz = (c.z - a.z) / d;
+        for (const [side, high] of profile) {
+          const y = floor !== undefined && high === lowest ? floor : p.y + high;
+          points.push(new THREE.Vector3(p.x - tz * side, y, p.z + tx * side));
+        }
+      }
+      const indices: number[] = [];
+      for (let i = 0; i < to - from; i++)
+        for (let k = 0; k < (closed ? m : m - 1); k++) {
+          const a = i * m + k;
+          const b = i * m + ((k + 1) % m);
+          indices.push(a, b, a + m, b, b + m, a + m);
+        }
+      const middle = line[(from + to) >> 1]!;
+      this.world(middle.x, middle.z);
+      this.add({ points, normals: points.map(() => up), indices }, this.part.identity(), color);
+    }
   }
 
   build(): Map<string, THREE.BufferGeometry> {

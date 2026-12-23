@@ -1,17 +1,18 @@
 import { BUILDINGS, LAYOUT } from '../layout.ts';
 import type { FlatPoint } from '../layoutTypes.ts';
 import { trace } from '../path.ts';
-import { isRiver, NODES, PLAN, ROUNDABOUT, streets } from '../plan.ts';
+import { footpaths, isRiver, NODES, PLAN, ROUNDABOUT, streets } from '../plan.ts';
 
 /** What is on the ground where, as a coarse map of the city. */
 export type Surface = 'grass' | 'sidewalk' | 'road';
 
 const CELL = 0.2;
-const MIN = { x: -36, z: -22 };
-const SIZE = { x: 340, z: 220 };
-const map = (() => {
+const MIN = { x: -46, z: -50 };
+const SIZE = { x: 540, z: 400 };
+type Mark = (x: number, z: number, radius: number, value: number) => void;
+const drawMap = (draw: (mark: Mark) => void): Uint8Array => {
   const cells = new Uint8Array(SIZE.x * SIZE.z);
-  const mark = (x: number, z: number, radius: number, value: number) => {
+  draw((x, z, radius, value) => {
     const reach = Math.ceil(radius / CELL);
     const cx = Math.round((x - MIN.x) / CELL);
     const cz = Math.round((z - MIN.z) / CELL);
@@ -21,7 +22,16 @@ const map = (() => {
         const at = j * SIZE.x + i;
         if (cells[at]! < value) cells[at] = value;
       }
-  };
+  });
+  return cells;
+};
+const look = (map: Uint8Array, x: number, z: number): number => {
+  const i = Math.round((x - MIN.x) / CELL);
+  const j = Math.round((z - MIN.z) / CELL);
+  return i < 0 || j < 0 || i >= SIZE.x || j >= SIZE.z ? 0 : map[j * SIZE.x + i]!;
+};
+
+const map = drawMap((mark) => {
   const along = (p: FlatPoint) => {
     mark(p.x, p.z, PLAN.roadHalfWidth + PLAN.sidewalk, 1);
     mark(p.x, p.z, PLAN.roadHalfWidth, 2);
@@ -41,18 +51,41 @@ const map = (() => {
           along({ x: node.x + (end.x - node.x) * t, z: node.z + (end.z - node.z) * t });
     }
   }
-  return cells;
-})();
+  for (const path of footpaths)
+    path.forEach((a, i) => {
+      const b = path[(i + 1) % path.length]!;
+      const n = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / CELL);
+      for (let k = 0; k < n; k++)
+        mark(a.x + ((b.x - a.x) * k) / n, a.z + ((b.z - a.z) * k) / n, PLAN.sidewalk / 2, 1);
+    });
+});
+
+/** Tracks on the ground (2), and the strip under the viaduct (1). */
+const RAIL_HALF_WIDTH = 0.8;
+const tracks = drawMap((mark) => {
+  const { railway, rails, railYard } = LAYOUT;
+  const hidden = new Set(
+    Object.values(rails).flatMap(({ points, tunnels }) =>
+      tunnels.flatMap(([a, b]) => points.slice(a, b + 1)),
+    ),
+  );
+  for (const line of [
+    railway,
+    rails.sTrain.points,
+    rails.metro.points,
+    rails.lightRail.points,
+    ...railYard.tracks,
+  ])
+    for (const p of line) if (!hidden.has(p)) mark(p.x, p.z, RAIL_HALF_WIDTH, p.y > 1.8 ? 1 : 2);
+});
+export const isTrack = (x: number, z: number): boolean => look(tracks, x, z) > 0;
 
 export function surfaceAt(x: number, z: number): Surface {
-  const i = Math.round((x - MIN.x) / CELL);
-  const j = Math.round((z - MIN.z) / CELL);
-  if (i < 0 || j < 0 || i >= SIZE.x || j >= SIZE.z) return 'grass';
   const island = NODES.some(
     (n) => n.kind === 'roundabout' && Math.hypot(n.x - x, n.z - z) < ROUNDABOUT.island,
   );
   if (island) return 'grass';
-  return (['grass', 'sidewalk', 'road'] as const)[map[j * SIZE.x + i]!]!;
+  return (['grass', 'sidewalk', 'road'] as const)[look(map, x, z)]!;
 }
 
 /** Whether a rectangle grown by `margin` contains a point. */
@@ -69,7 +102,6 @@ export function covers(
   return along < r.width / 2 + margin && across < r.depth / 2 + margin;
 }
 
-const RAILWAY_HALF_WIDTH = 0.8;
 const SITES = Object.values(LAYOUT.sites);
 
 /** Nothing of the layout is within `margin`: no street, building, site, railway or river. */
@@ -77,22 +109,24 @@ export function isFree(x: number, z: number, margin: number): boolean {
   for (let a = 0; a < 8; a++) {
     const u = x + Math.cos((a * Math.PI) / 4) * margin;
     const v = z + Math.sin((a * Math.PI) / 4) * margin;
-    if (surfaceAt(u, v) !== 'grass') return false;
+    if (surfaceAt(u, v) !== 'grass' || isTrack(u, v)) return false;
   }
   return (
     !isRiver(x, z, margin) &&
     !SITES.some((s) => covers(s, x, z, margin)) &&
-    !BUILDINGS.some((s) => covers(s, x, z, margin + 0.15)) &&
-    !LAYOUT.railway.some((p) => Math.hypot(p.x - x, p.z - z) < RAILWAY_HALF_WIDTH + margin)
+    !BUILDINGS.some((s) => covers(s, x, z, margin + 0.15))
   );
 }
 
-/** Whether something this tall would stand between the camera and a car on the street. */
+/** Whether something this tall would stand between the camera and a car or a train. */
 export function hidesStreet(x: number, z: number, height: number): boolean {
   // The lower part of a car may be covered; the camera looks down at about 40 degrees.
   const reach = (height - 0.5) * 1.2;
   for (const azimuth of [0.65, 0.79, 0.92])
-    for (let d = 0.3; d <= reach; d += 0.3)
-      if (surfaceAt(x - Math.cos(azimuth) * d, z - Math.sin(azimuth) * d) === 'road') return true;
+    for (let d = 0.3; d <= reach; d += 0.3) {
+      const u = x - Math.cos(azimuth) * d;
+      const v = z - Math.sin(azimuth) * d;
+      if (surfaceAt(u, v) === 'road' || look(tracks, u, v) === 2) return true;
+    }
   return false;
 }

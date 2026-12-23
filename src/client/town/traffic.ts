@@ -1,3 +1,4 @@
+import type { CrossingControl } from './layoutTypes.ts';
 import { carPose, type Lane, type Network, type Pose } from './network.ts';
 import { createRandom, type Random } from './random.ts';
 
@@ -6,6 +7,9 @@ import { createRandom, type Random } from './random.ts';
  * enter a junction after reserving their turn. A turn is granted when the whole car fits on the
  * road behind the junction. Inside, a car waits just before the path of every car whose turn was
  * granted earlier; as nobody waits for a later one, junctions always clear.
+ *
+ * Where the light rail crosses a street works like a junction with a single way through. So cars
+ * only start to cross when there is room for them on the other side.
  */
 const CRUISE = 3;
 const ACCELERATION = 3;
@@ -14,6 +18,8 @@ const GAP = 0.5;
 /** Behind a car that is still turning, whose tail swings out. */
 const BEND_GAP = 1;
 const STOP_LINE_MARGIN = 0.45;
+/** How sharply a car may brake for barriers that close when it had already been let through. */
+const HARD_BRAKING = 6;
 /** Sideways acceleration that sets the speed in bends. */
 const CORNERING = 2.6;
 const MAX_FRAME = 0.1;
@@ -51,9 +57,10 @@ interface Waiting {
   entrance: boolean;
 }
 
-export class Traffic {
+export class Traffic implements CrossingControl {
   private readonly cars = new Map<string, Car>();
   private waiting: Waiting[] = [];
+  private readonly barred = new Set<number>();
   private time = 0;
   private granted = 0;
   private readonly random: Random;
@@ -101,6 +108,27 @@ export class Traffic {
       this.grantTurns();
       for (const car of this.cars.values()) this.drive(car, h);
     }
+  }
+
+  /** Cars that can still stop do; the others drive on. */
+  setCrossingClosed(id: number, closed: boolean): void {
+    if (!closed) {
+      this.barred.delete(id);
+      return;
+    }
+    this.barred.add(id);
+    for (const car of this.cars.values()) {
+      if (car.turn?.crossing !== id) continue;
+      const room = -this.frontOnTurn(car) - STOP_LINE_MARGIN;
+      if (room < car.speed ** 2 / (2 * HARD_BRAKING)) continue;
+      car.turn = null;
+    }
+  }
+
+  /** A car that can no longer stop before the crossing counts as being on it. */
+  isCrossingOccupied(id: number): boolean {
+    for (const { turn } of this.cars.values()) if (turn?.crossing === id) return true;
+    return false;
   }
 
   private behind(car: Car, distance: number) {
@@ -254,6 +282,9 @@ export class Traffic {
     const heldRoads = new Set<number>();
     for (const car of requests) {
       const options = car.lane.next.map((id) => this.network.lanes[id]!);
+      if (options.every((turn) => turn.crossing !== undefined && this.barred.has(turn.crossing))) {
+        continue;
+      }
       const open = options.filter(
         (turn) =>
           !heldRoads.has(turn.next[0]!) &&

@@ -18,17 +18,36 @@ let master: GainNode | null = null;
 let muted = false;
 let voices: Voice[] = [];
 
+/** The app was in the background since the context was made, so it can not be trusted. */
+let stale = false;
+let listening = false;
+/** When the context's clock was last looked at, to notice that it stands still. */
+let checked = { at: 0, clock: 0 };
+
 /** Call inside a user gesture; calling it again is harmless and revives interrupted audio. */
 export function unlockAudio(): void {
-  if (context) {
-    resume();
-    return;
-  }
   if (typeof AudioContext === 'undefined') return;
+  if (!listening) {
+    listening = true;
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') stale = true;
+    });
+    // Safari only accepts the end of a touch as a gesture that may start audio. These run before
+    // anything reacts to the tap, so that its own sound is already heard.
+    for (const type of ['pointerup', 'touchend', 'click'])
+      window.addEventListener(type, revive, true);
+  }
+  if (!context) build();
+  else if (context.state !== 'running') void context.resume().catch(() => {});
+}
+
+function build(): void {
   // Without this, the iPhone's silent switch mutes Web Audio.
   const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
   if (session) session.type = 'playback';
 
+  const old = context;
+  voices = [];
   context = new AudioContext();
   master = context.createGain();
   master.gain.value = muted ? 0 : MASTER_VOLUME;
@@ -39,18 +58,26 @@ export function unlockAudio(): void {
   limiter.attack.value = 0.002;
   limiter.release.value = 0.15;
   master.connect(limiter).connect(context.destination);
-
-  // Phone calls, Siri and the lock screen interrupt audio; the next chance brings it back.
-  document.addEventListener('visibilitychange', resume);
-  window.addEventListener('pointerdown', resume, true);
-  window.addEventListener('touchend', resume, true);
-  resume();
+  stale = false;
+  checked = { at: performance.now(), clock: context.currentTime };
+  if (old && old.state !== 'closed') void old.close().catch(() => {});
+  if (context.state !== 'running') void context.resume().catch(() => {});
 }
 
-function resume(): void {
-  if (!context || document.visibilityState !== 'visible') return;
-  if (context.state !== 'running' && context.state !== 'closed')
-    void context.resume().catch(() => {});
+/**
+ * Phone calls, Siri, the camera and leaving the app interrupt audio. Afterwards iOS can report a
+ * context as running while its clock stands still, and resuming does nothing. Only a new one helps.
+ */
+function revive(): void {
+  if (!context) return;
+  const now = performance.now();
+  const frozen =
+    context.state === 'running' && now - checked.at > 300 && context.currentTime === checked.clock;
+  if (stale || frozen || context.state === 'closed') build();
+  else {
+    if (now - checked.at > 300) checked = { at: now, clock: context.currentTime };
+    if (context.state !== 'running') void context.resume().catch(() => {});
+  }
 }
 
 export function setMuted(value: boolean): void {
@@ -71,7 +98,7 @@ function openVoice(
 ): { ctx: AudioContext; out: GainNode; t: number } | null {
   if (!context || !master || muted) return null;
   if (context.state !== 'running') {
-    resume();
+    void context.resume().catch(() => {});
     // Sounds scheduled while suspended would all play at once later. The first tap may still be waking it.
     if (context.currentTime > 0) return null;
   }
@@ -94,7 +121,7 @@ function openVoice(
   return { ctx: context, out, t };
 }
 
-interface Note {
+export interface Note {
   /** Seconds after the start of the sound. */
   at: number;
   length: number;
@@ -134,13 +161,38 @@ function play(ctx: BaseAudioContext, out: AudioNode, t: number, note: Note): voi
   oscillator.stop(start + length + 0.02);
 }
 
+/**
+ * For sounds that are described elsewhere: plays any list of notes as one sound, within the shared
+ * limit on how many sounds there are at once. The same `key` restarts its sound. A `volume` of 0.6
+ * with note gains that add up to about 0.6 at any moment is as loud as everything else.
+ * Call it only from a tap; `pitch` turns semitones above middle C into a frequency.
+ *
+ *   playNotes('zoo:owl', [{ at: 0, length: 0.4, frequency: pitch(4), gain: 0.5 }]);
+ */
+export function playNotes(key: string, notes: readonly Note[], volume = 0.6): void {
+  const length = notes.reduce((end, n) => Math.max(end, n.at + n.length), 0);
+  const voice = notes.length > 0 ? openVoice(key, volume, length) : null;
+  if (voice) for (const note of notes) play(voice.ctx, voice.out, voice.t, note);
+}
+
 /** Semitones above middle C. */
-const pitch = (semitones: number) => 261.63 * 2 ** (semitones / 12);
+export const pitch = (semitones: number) => 261.63 * 2 ** (semitones / 12);
+
+const TRAIN_SOUNDS = {
+  whistle: 'whistle',
+  horn: 'sTrain',
+  metro: 'metro',
+  bell: 'tram',
+} as const satisfies Partial<Record<SoundKind, LifeSound>>;
 
 export function playVehicleSound(kind: SoundKind, seed: string): void {
   const hash = hashString(seed);
   // Every car has its own voice: up to four semitones higher or lower.
   const tune = 2 ** (((hash % 9) - 4) / 12);
+  if (kind in TRAIN_SOUNDS) {
+    playLifeSound(TRAIN_SOUNDS[kind as keyof typeof TRAIN_SOUNDS], seed);
+    return;
+  }
   if (kind === 'siren') siren(seed, tune);
   else if (kind === 'jingle') jingle(seed, tune);
   else honk(seed, tune, (hash >>> 8) % 3);
@@ -390,7 +442,16 @@ export type LifeSound =
   | 'twinkle'
   | 'tower'
   | 'shop'
-  | 'station';
+  | 'station'
+  | 'sTrain'
+  | 'metro'
+  | 'tram'
+  | 'barrier'
+  | 'diesel'
+  | 'whistle'
+  | 'clank'
+  | 'plough'
+  | 'wash';
 
 interface Say {
   at?: number;
@@ -1262,6 +1323,228 @@ const LIFE: Record<LifeSound, readonly [number, number, Performance]> = {
           [3, 19],
         ],
         { length: 0.75, gain: 0.38, attack: 0.004, pluck: true },
+      );
+    },
+  ],
+  // A friendly two-tone horn, low then high.
+  sTrain: [
+    0.7,
+    1.15,
+    (ctx, out, t, tune) => {
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = 1500;
+      filter.connect(out);
+      for (const [at, length, n] of [
+        [0, 0.36, 2],
+        [0.38, 0.7, 7],
+      ] as const)
+        for (const [up, gain] of [
+          [0, 0.3],
+          [4, 0.22],
+          [-12, 0.2],
+        ] as const)
+          play(ctx, filter, t, {
+            at,
+            length,
+            frequency: pitch(n + up) * tune,
+            type: 'sawtooth',
+            gain,
+            attack: 0.03,
+          });
+    },
+  ],
+  // An electric motor that speeds up in soft steps and glides away.
+  metro: [
+    0.75,
+    1.9,
+    (ctx, out, t, tune) => {
+      const steps = [-5, 0, 4, 7];
+      steps.forEach((n, i) => {
+        const f = pitch(n) * tune;
+        const last = i === steps.length - 1;
+        const note = { at: i * 0.24, length: last ? 1.1 : 0.27, attack: 0.07 };
+        play(ctx, out, t, { ...note, frequency: f, to: f * 1.06, type: 'triangle', gain: 0.4 });
+        play(ctx, out, t, { ...note, frequency: f * 2.01, to: f * 2.14, gain: 0.14 });
+      });
+      rush(ctx, out, t, { length: 1.8, frequency: 500, to: 1500, q: 0.8, gain: 0.2, attack: 0.5 });
+    },
+  ],
+  // Ding ding, a real bell with a bit of brass in it.
+  tram: [
+    0.7,
+    1.25,
+    (ctx, out, t, tune, turn) => {
+      const times = turn % 2 ? [0, 0.17, 0.34] : [0, 0.22];
+      for (const at of times)
+        for (const [ratio, gain, length] of [
+          [1, 0.36, 0.8],
+          [2.76, 0.14, 0.4],
+          [5.4, 0.06, 0.16],
+        ] as const)
+          play(ctx, out, t, {
+            at,
+            length,
+            frequency: pitch(17) * tune * ratio,
+            gain,
+            attack: 0.002,
+            pluck: true,
+          });
+    },
+  ],
+  barrier: [
+    0.6,
+    1.3,
+    (ctx, out, t) => {
+      for (let i = 0; i < 4; i++)
+        for (const [ratio, gain] of [
+          [1, 0.36],
+          [2.4, 0.1],
+        ] as const)
+          play(ctx, out, t, {
+            at: i * 0.27,
+            length: 0.4,
+            frequency: pitch(i % 2 ? 12 : 16) * ratio,
+            type: 'triangle',
+            gain,
+            attack: 0.002,
+            pluck: true,
+          });
+    },
+  ],
+  // A small engine that coughs, and a cheerful toot.
+  diesel: [
+    0.7,
+    1.35,
+    (ctx, out, t, tune) => {
+      for (let i = 0; i < 7; i++)
+        play(ctx, out, t, {
+          at: i * 0.085,
+          length: 0.08,
+          frequency: (105 + i * 9) * tune,
+          to: (75 + i * 9) * tune,
+          type: 'square',
+          gain: 0.3,
+          attack: 0.004,
+          pluck: true,
+        });
+      for (const [at, length] of [
+        [0.66, 0.14],
+        [0.86, 0.42],
+      ] as const)
+        for (const n of [4, 9])
+          play(ctx, out, t, {
+            at,
+            length,
+            frequency: pitch(n) * tune,
+            type: 'triangle',
+            gain: 0.36,
+            attack: 0.02,
+          });
+    },
+  ],
+  // The old engine: one long breathy note that slides up and down.
+  whistle: [
+    0.7,
+    1.7,
+    (ctx, out, t, tune) => {
+      for (const [n, gain] of [
+        [12, 0.3],
+        [15.8, 0.22],
+        [19, 0.16],
+      ] as const) {
+        const f = pitch(n) * tune;
+        const note = { type: 'triangle' as const, gain };
+        play(ctx, out, t, { ...note, at: 0, length: 0.2, frequency: f * 0.86, to: f });
+        play(ctx, out, t, { ...note, at: 0.18, length: 0.75, frequency: f, attack: 0.02 });
+        play(ctx, out, t, { ...note, at: 0.91, length: 0.32, frequency: f, to: f * 0.8 });
+      }
+      rush(ctx, out, t, {
+        length: 1.6,
+        frequency: 3000,
+        to: 1800,
+        q: 0.6,
+        gain: 0.2,
+        attack: 0.08,
+      });
+    },
+  ],
+  // Buffers bumping into each other, all along a row of wagons.
+  clank: [
+    0.7,
+    1.1,
+    (ctx, out, t, tune) => {
+      for (let i = 0; i < 4; i++) {
+        const at = i * 0.17;
+        for (const [ratio, gain] of [
+          [1, 0.4],
+          [1.52, 0.22],
+          [2.63, 0.12],
+        ] as const)
+          play(ctx, out, t, {
+            at,
+            length: 0.32,
+            frequency: 330 * tune * ratio * (1 - i * 0.05),
+            type: 'triangle',
+            gain: gain * (1 - i * 0.15),
+            attack: 0.002,
+            pluck: true,
+          });
+        rush(ctx, out, t, { at, length: 0.07, frequency: 1900, gain: 0.4 });
+      }
+    },
+  ],
+  // Whirr, and a big soft heap of snow.
+  plough: [
+    0.75,
+    1.5,
+    (ctx, out, t, tune) => {
+      const f = 150 * tune;
+      play(ctx, out, t, {
+        at: 0,
+        length: 0.7,
+        frequency: f,
+        to: f * 2.6,
+        type: 'triangle',
+        gain: 0.4,
+      });
+      play(ctx, out, t, {
+        at: 0.65,
+        length: 0.7,
+        frequency: f * 2.6,
+        to: f,
+        type: 'triangle',
+        gain: 0.4,
+      });
+      rush(ctx, out, t, { length: 0.9, frequency: 700, to: 2600, q: 0.6, gain: 0.45, attack: 0.3 });
+      rush(ctx, out, t, { at: 0.75, length: 0.7, frequency: 1600, to: 400, q: 0.6, gain: 0.5 });
+    },
+  ],
+  // Water, brushes and rising bubbles.
+  wash: [
+    0.7,
+    1.7,
+    (ctx, out, t) => {
+      for (let i = 0; i < 4; i++)
+        rush(ctx, out, t, {
+          at: i * 0.3,
+          length: 0.36,
+          frequency: i % 2 ? 1300 : 2100,
+          to: i % 2 ? 2100 : 1300,
+          q: 0.7,
+          gain: 0.4,
+          attack: 0.12,
+        });
+      [0, 5, 3, 9, 7, 14, 12].forEach((n, i) =>
+        play(ctx, out, t, {
+          at: 0.2 + i * 0.19,
+          length: 0.13,
+          frequency: pitch(n + 2),
+          to: pitch(n + 9),
+          gain: 0.36,
+          attack: 0.004,
+          pluck: true,
+        }),
       );
     },
   ],

@@ -1,5 +1,5 @@
 import aruco from 'js-aruco2';
-import { HUB_RATIO, bodyOutline } from './outline.ts';
+import { HUB_RATIO, SPOKES, bodyOutline } from './outline.ts';
 import { DRAWING, MARKER_DICTIONARY, MARKER_ORIGINS, MARKER_SIZE, PAGE, markerId } from './page.ts';
 import type { VehicleDef } from './vehicles/index.ts';
 
@@ -98,6 +98,16 @@ function drawingShapes(def: VehicleDef): PageShape[] {
       { d: circle(x, y, hub), stroke: OUTLINE },
       { d: circle(x, y, hub * 0.28), stroke: FINE },
     );
+    if (def.rail) {
+      for (const t of SPOKES) {
+        const [dx, dy] = [Math.cos(t) * hub, Math.sin(t) * hub];
+        shapes.push({
+          d: `M${num(x + dx * 0.28)} ${num(y + dy * 0.28)}L${num(x + dx)} ${num(y + dy)}`,
+          stroke: FINE,
+        });
+      }
+      continue;
+    }
     // Wheel nuts, so that even an uncolored wheel visibly turns.
     for (let i = 0; i < 5; i++) {
       const t = ((i * 72 - 90) * Math.PI) / 180;

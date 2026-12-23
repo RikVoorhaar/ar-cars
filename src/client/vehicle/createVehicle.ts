@@ -17,6 +17,7 @@ import {
   eyeGeometry,
   eyePoint,
   lampGeometry,
+  rodGeometry,
   shellWidth,
   vehicleFrame,
 } from './geometry.ts';
@@ -67,12 +68,25 @@ export function createVehicle(def: VehicleDef, drawing: TexImageSource | null): 
     eyes.position.set((x - frame.originX) * frame.scale, (frame.groundY - y) * frame.scale, 0);
     body.add(eyes);
   }
-  const meshes = [body, ...axles.map((a) => a.mesh), ...(eyes ? [eyes] : [])];
+  const rodShape = rodGeometry(def, frame);
+  const rod = rodShape && new Mesh(rodShape, material);
+  const crank = (def.props?.find((prop) => prop.crank)?.crank ?? 0) * frame.scale;
+  const placeRod = () => {
+    const turn = axles[0]?.mesh.rotation.z ?? 0;
+    rod?.position.set(Math.cos(turn) * crank, Math.sin(turn) * crank, 0);
+  };
+  placeRod();
+  const meshes = [
+    body,
+    ...axles.map((a) => a.mesh),
+    ...(eyes ? [eyes] : []),
+    ...(rod ? [rod] : []),
+  ];
   for (const mesh of meshes) {
     mesh.castShadow = true;
     mesh.receiveShadow = true;
   }
-  rig.add(body, ...axles.map((a) => a.mesh));
+  rig.add(body, ...axles.map((a) => a.mesh), ...(rod ? [rod] : []));
 
   let hopTime = -1;
   let phase = Math.random() * Math.PI * 2;
@@ -85,6 +99,7 @@ export function createVehicle(def: VehicleDef, drawing: TexImageSource | null): 
     update(dt, distance) {
       for (const { mesh, radius } of axles)
         mesh.rotation.z = (mesh.rotation.z - distance / radius) % (Math.PI * 2);
+      placeRod();
 
       if (dt > 0) {
         const speed = Math.min(1, Math.abs(distance) / dt / def.worldLength);

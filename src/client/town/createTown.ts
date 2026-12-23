@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { playFanfare, playPop } from '../audio.ts';
+import { playFanfare, playLifeSound, playPop } from '../audio.ts';
 import type { Vehicle } from '../vehicle/types.ts';
+import { Butterflies } from './butterflies.ts';
 import { Clouds } from './clouds.ts';
 import { Effects } from './effects.ts';
 import { Gestures } from './gestures.ts';
@@ -8,16 +9,20 @@ import { LAYOUT } from './layout.ts';
 import type { TapTarget } from './layoutTypes.ts';
 import { createLife } from './life/createLife.ts';
 import { createNetwork } from './network.ts';
+import { Quality } from './quality.ts';
 import { createScenery, GROUND_COLOR, isPaved } from './scenery.ts';
 import { Traffic } from './traffic.ts';
 import type { Town, TownCallbacks } from './types.ts';
 import { AZIMUTH, ELEVATION, View } from './view.ts';
 
-const MAX_PIXEL_RATIO = 2;
 /** A touch this close to a car or something else that reacts, in CSS pixels, still hits it. */
 const TOUCH_RADIUS = 36;
 /** How long the camera stays with a new car once it has left the tunnel, in seconds. */
 const FOLLOW_SECONDS = 6;
+/** The same for a new train, from the moment it was scanned. */
+const ARRIVAL_SECONDS = 20;
+/** Trains in a tunnel are deeper than this; boats and the whale are not. */
+const UNDERGROUND = -1.6;
 const CAMERA_DISTANCE = 70;
 const MAX_SHADOWS = 64;
 
@@ -50,8 +55,14 @@ export function createTown(canvas: HTMLCanvasElement, callbacks: TownCallbacks):
   const scenery = createScenery(network);
   const effects = new Effects();
   const clouds = new Clouds(LAYOUT.bounds);
-  const life = createLife(LAYOUT, effects);
+  const life = createLife(LAYOUT, effects, traffic);
   const shadows = createCarShadows();
+  const butterflies = new Butterflies(LAYOUT.perches, (at, color) => {
+    effects.sparkle(at);
+    playLifeSound('twinkle', String(color));
+    callbacks.onButterfly(color);
+  });
+  scene.add(butterflies.object);
   scene.add(scenery.object, effects.object, clouds.object, life.object, shadows);
 
   scene.add(new THREE.HemisphereLight(0xffffff, 0xd8ecc8, 1.9));
@@ -71,11 +82,13 @@ export function createTown(canvas: HTMLCanvasElement, callbacks: TownCallbacks):
     Math.sin(AZIMUTH) * Math.cos(ELEVATION),
   );
   let pixelRatio = 0;
+  const quality = new Quality();
+  let frames = 0;
 
   function resize(): void {
     const width = canvas.clientWidth || window.innerWidth;
     const height = canvas.clientHeight || window.innerHeight;
-    const ratio = Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO);
+    const ratio = Math.min(window.devicePixelRatio || 1, quality.pixelRatio);
     if (width === view.width && height === view.height && ratio === pixelRatio) return;
     pixelRatio = ratio;
     renderer.setPixelRatio(ratio);
@@ -164,16 +177,19 @@ export function createTown(canvas: HTMLCanvasElement, callbacks: TownCallbacks):
     let nearest: { target: TapTarget; distance: number } | null = null;
     let best = TOUCH_RADIUS;
     let bestMiddle = Infinity;
-    for (const target of life.targets) {
+    const consider = (target: TapTarget) => {
       const { position, radius } = target;
+      if (position.y < UNDERGROUND) return;
       const p = view.toScreen(position.x, position.y, position.z);
       const middle = Math.hypot(p.x - x, p.y - y);
       const distance = Math.max(0, middle - radius * view.scale);
-      if (distance > best || (distance === best && middle >= bestMiddle)) continue;
+      if (distance > best || (distance === best && middle >= bestMiddle)) return;
       best = distance;
       bestMiddle = middle;
       nearest = { target, distance };
-    }
+    };
+    butterflies.targets.forEach(consider);
+    life.targets.forEach(consider);
     return nearest;
   }
 
@@ -190,7 +206,9 @@ export function createTown(canvas: HTMLCanvasElement, callbacks: TownCallbacks):
       return;
     }
     if (other) {
-      other.target.tap();
+      const { target } = other;
+      target.tap();
+      if (target.follow) gestures.travel(() => target.position);
       return;
     }
     const ground = view.groundAt(x, y);
@@ -221,6 +239,8 @@ export function createTown(canvas: HTMLCanvasElement, callbacks: TownCallbacks):
 
   function render(now: number): void {
     frame = requestAnimationFrame(render);
+    quality.sample(now - last);
+    renderer.shadowMap.autoUpdate = quality.shadowsDue(frames++);
     const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
     last = now;
     resize();
@@ -229,6 +249,7 @@ export function createTown(canvas: HTMLCanvasElement, callbacks: TownCallbacks):
     scenery.update(dt);
     effects.update(dt);
     life.update(dt);
+    butterflies.update(dt);
     gestures.update(dt);
     placeCamera();
     clouds.update(dt, camera);
@@ -275,10 +296,12 @@ export function createTown(canvas: HTMLCanvasElement, callbacks: TownCallbacks):
   function start(): void {
     cancelAnimationFrame(frame);
     last = performance.now();
+    quality.settle();
     frame = requestAnimationFrame(render);
   }
 
   function removeCar(id: string): void {
+    life.trains.remove(id);
     const resident = residents.get(id);
     if (!resident) return;
     residents.delete(id);
@@ -333,7 +356,18 @@ export function createTown(canvas: HTMLCanvasElement, callbacks: TownCallbacks):
       traffic.add(id, vehicle.length, { entrance });
       if (entrance) watchArrival(id);
     },
+    addTrain(id, cars, rail, { entrance = false } = {}) {
+      if (disposed) return;
+      removeCar(id);
+      life.trains.add(id, cars, rail, { entrance, onTap: () => callbacks.onCarTap(id) });
+      if (entrance) gestures.watch(() => life.trains.locate(id), ARRIVAL_SECONDS);
+    },
     removeCar,
+    showButterfly() {
+      const { x, z } = view.target;
+      const spot = butterflies.nearest(x, z)?.clone();
+      if (spot) gestures.travel(() => spot, 2.5);
+    },
     setPaused(value) {
       if (disposed || value === paused) return;
       paused = value;
@@ -352,6 +386,7 @@ export function createTown(canvas: HTMLCanvasElement, callbacks: TownCallbacks):
       effects.dispose();
       clouds.dispose();
       life.dispose();
+      butterflies.dispose();
       shadows.geometry.dispose();
       (shadows.material as THREE.Material).dispose();
       shadows.dispose();

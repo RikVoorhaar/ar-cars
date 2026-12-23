@@ -9,6 +9,8 @@ import type { VehicleDef, WheelDef } from './vehicles/index.ts';
 export const ARCH_GAP = 4;
 /** Hub radius as a fraction of the wheel radius. */
 export const HUB_RATIO = 0.6;
+/** Directions of the spokes of a train wheel. */
+export const SPOKES = [0, 1, 2, 3, 4, 5].map((i) => ((i * 60 - 90) * Math.PI) / 180);
 
 const TOKEN = /[a-df-z]|[-+]?(?:\d*\.\d+|\d+)(?:e[-+]?\d+)?/gi;
 const ARG_COUNT: Record<string, number> = {
@@ -166,7 +168,7 @@ function arcCurve(from: Point, a: number[], to: Point) {
 export function bodyOutline(def: VehicleDef, step = 1): Point[] {
   let outline = flattenPath(def.body, step)[0] ?? [];
   if (signedArea(outline) < 0) outline.reverse();
-  for (const wheel of def.wheels) outline = cutArch(outline, wheel, step);
+  if (def.arches !== false) for (const wheel of def.wheels) outline = cutArch(outline, wheel, step);
   let lowest = 0;
   outline.forEach((p, i) => {
     if (p.y > outline[lowest]!.y + 1e-6) lowest = i;

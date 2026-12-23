@@ -50,3 +50,15 @@ Public access, multiple towns, offline use, day and night, special vehicle anima
 
 ## Stack
 TypeScript, Three.js, Svelte 5 + Vite, js-aruco2, Bun + SQLite + WebSockets.
+
+## Added after the MVP
+- **More vehicles:** a second race car, a yellow city bus, and six rail vehicles: steam engine,
+  carriage, freight wagon, red train, metro and tram.
+- **Scanned trains** run on the railway that suits them, never on the road. Carriages and wagons
+  couple to a scanned engine; without one they wait in the rail yard. A red train, metro or tram
+  is one drawing used for both halves.
+- **Bigger city:** harbor, modern quarter, zoo and rail yard, and four lines: steam railway,
+  red city train, raised metro with a tunnel, and light rail with level crossings.
+- **Following:** tapping a train makes the view follow it until a one-finger drag.
+- **Butterflies:** they hide at random places and come back elsewhere. Ten make a collection.
+- Page numbers of printed pages never change, so old printouts keep working.

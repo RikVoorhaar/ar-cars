@@ -15,6 +15,7 @@ import { createHelipad } from './helipad.ts';
 import { createPlayground } from './playground.ts';
 import { createPond } from './pond.ts';
 import { createRiver } from './river.ts';
+import { RailGuests, sharedTunnels } from './railGuests.ts';
 import { createRailYard } from './railYard.ts';
 import { createRails } from './rails.ts';
 import { createSky } from './sky.ts';
@@ -28,11 +29,7 @@ import { createZoo } from './zoo.ts';
 const LONGEST_STEP = 0.1;
 
 /** Everything that moves by itself, except for the cars. */
-export function createLife(
-  layout: CityLayout,
-  effects: Effects,
-  crossings: CrossingControl,
-): Life {
+export function createLife(layout: CityLayout, effects: Effects, crossings: CrossingControl): Life {
   const stage = new Stage();
   const random = createRandom(7);
   const bits = new Bits(stage, random);
@@ -54,6 +51,9 @@ export function createLife(
     play: playLifeSound,
   };
 
+  const train = createTrain(world);
+  const rails = createRails(world);
+  const yard = createRailYard(world);
   const actors: Actor[] = [
     createWalkers,
     createPlayground,
@@ -64,16 +64,25 @@ export function createLife(
     createFootball,
     createHelipad,
     createPond,
-    createTrain,
     createRiver,
     createSky,
     createDino,
     createBuildings,
-    createRails,
-    createRailYard,
     createZoo,
   ].map((create) => create(world));
+  const guests = new RailGuests(
+    world,
+    {
+      railway: { run: train.line, tunnels: sharedTunnels(train.line.track, rails.lines) },
+      ...rails.lines,
+    },
+    yard.siding,
+    targets,
+  );
+  // Guests come last: they follow the lines once these have moved.
+  actors.push(train, rails, yard, guests);
   stage.build();
+  stage.object.add(guests.object);
 
   let time = 0;
   function update(dt: number): void {
@@ -89,5 +98,14 @@ export function createLife(
   }
   update(0);
 
-  return { object: stage.object, update, targets, dispose: () => stage.dispose() };
+  return {
+    object: stage.object,
+    update,
+    targets,
+    trains: guests,
+    dispose() {
+      guests.dispose();
+      stage.dispose();
+    },
+  };
 }

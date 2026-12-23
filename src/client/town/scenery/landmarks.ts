@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { LAYOUT, PLATFORM } from '../layout.ts';
-import { HEIGHT, NODES, PLAN, RIVER, riverX } from '../plan.ts';
+import { HEIGHT, NODES, PLAN, QUAY_Z, RIVER, riverX } from '../plan.ts';
 import type { Random } from '../random.ts';
 import type { Builder } from './builder.ts';
 import { COLORS, FLOWERS, nth } from './colors.ts';
@@ -8,14 +8,23 @@ import { addBench, addBin } from './props.ts';
 import { addTree } from './plants.ts';
 
 /** The hill in the west that both the road and the railway disappear into. */
-export const HILL = { x: -34.6, z: PLAN.tunnelZ, width: 4.9, depth: 6.5, height: 4.4 } as const;
-/** Where the railway enters the hill. */
+export const HILL = { x: -34.6, z: PLAN.tunnelZ, width: 4.9, depth: 6.1, height: 4.4 } as const;
+/** Its western shoulder, over the S-train. */
+const SHOULDER = { x: -38.7, z: PLAN.tunnelZ, width: 3.7, depth: 4.7, height: 3.5 } as const;
+/** The metro dives into this one in the new quarter. */
+export const METRO_HILL = { x: 38.9, z: -13, width: 4.2, depth: 3.1, height: 3.3 } as const;
+/** Where the railway and the S-train enter the hill. */
 const RAIL_PORTALS = [PLAN.tunnelZ + 6.7, PLAN.tunnelZ - 6.7] as const;
+const S_PORTALS = [PLAN.tunnelZ + 5.7, PLAN.tunnelZ - 5.9] as const;
 const MILL = { x: -35.6, z: 3.4, turn: 0.75 } as const;
 
 export function hillHeight(x: number, z: number): number {
-  const d = ((x - HILL.x) / HILL.width) ** 2 + ((z - HILL.z) / HILL.depth) ** 2;
-  return d >= 1 ? 0 : HILL.height * Math.sqrt(1 - d);
+  return Math.max(
+    ...[HILL, SHOULDER, METRO_HILL].map((h) => {
+      const d = ((x - h.x) / h.width) ** 2 + ((z - h.z) / h.depth) ** 2;
+      return d >= 1 ? 0 : h.height * Math.sqrt(1 - d);
+    }),
+  );
 }
 
 /** An arch-shaped wall, `r` wide on each side and straight up to `y`. */
@@ -35,7 +44,7 @@ function filledArch(r: number, y: number): THREE.Shape {
 }
 
 /** The mouth is a stone arch around a dark curtain, in front of a grassy barrel. */
-function addTunnel(b: Builder, r: number, y: number, barrel: number): void {
+export function addTunnel(b: Builder, r: number, y: number, barrel: number): void {
   b.shape(arch(r + 0.1, y, 0.6, 0.45), 0xd9a77a, 0, 0, -0.45);
   b.shape(arch(r - 0.1, y, 0.22, 0.6), COLORS.cream, 0, 0, -0.45);
   b.shape(new THREE.ShapeGeometry(filledArch(r, y), 12), COLORS.dark, 0, 0, -0.4);
@@ -56,11 +65,15 @@ export function addHill(b: Builder, random: Random): void {
   b.place(HILL.x, HEIGHT.country, HILL.z);
   const mound = new THREE.SphereGeometry(1, 20, 8, 0, Math.PI * 2, 0, Math.PI / 2);
   b.shape(mound.scale(HILL.width, HILL.height, HILL.depth), COLORS.grassDark);
+  const shoulder = new THREE.SphereGeometry(1, 18, 7, 0, Math.PI * 2, 0, Math.PI / 2);
+  b.place(SHOULDER.x, HEIGHT.country, SHOULDER.z).shape(
+    shoulder.scale(SHOULDER.width, SHOULDER.height, SHOULDER.depth),
+    COLORS.grassDark,
+  );
   // Lower hills behind it.
   for (const [x, z, r, h] of [
-    [-39.3, -0.5, 4.2, 2.6],
-    [-40, 7.5, 4, 2.1],
-    [-41.5, 2, 4.6, 1.6],
+    [-44.6, 6.5, 4.4, 2.4],
+    [-45.5, 0.5, 3.8, 1.7],
   ] as const) {
     const low = new THREE.SphereGeometry(1, 16, 6, 0, Math.PI * 2, 0, Math.PI / 2);
     b.place(x, HEIGHT.country, z).shape(low.scale(r, h, r * 1.1), COLORS.hill);
@@ -71,6 +84,11 @@ export function addHill(b: Builder, random: Random): void {
   b.place(railX, 0, RAIL_PORTALS[0]);
   addTunnel(b, 0.95, 1.05, 1.8);
   b.place(railX, 0, RAIL_PORTALS[1], Math.PI);
+  addTunnel(b, 0.95, 1.05, 1.8);
+  const outerX = LAYOUT.rails.sTrain.points[0]!.x;
+  b.place(outerX, 0, S_PORTALS[0]);
+  addTunnel(b, 0.95, 1.05, 1.8);
+  b.place(outerX, 0, S_PORTALS[1], Math.PI);
   addTunnel(b, 0.95, 1.05, 1.8);
 
   for (const [x, z, size] of [
@@ -129,8 +147,7 @@ const SPAN = RIVER.bank + 0.35;
 
 export function addBridges(b: Builder): void {
   const edge = PLAN.roadHalfWidth + PLAN.sidewalk;
-  for (const node of [4, 6, 7]) {
-    const { z } = NODES[node]!;
+  for (const z of [...[4, 6, 7].map((node) => NODES[node]!.z), QUAY_Z]) {
     b.place(riverX(z), 0, z);
     for (const s of [-1, 1]) {
       // The side of the deck and a parapet on top of it.
@@ -157,7 +174,7 @@ export function addBridges(b: Builder): void {
   }
 
   // Railway bridges, ready for the rails.
-  for (const z of [-23.7, 22.9]) {
+  for (const z of [-46.8, -44, 22.9, 25.9]) {
     b.place(riverX(z), 0, z);
     const top = HEIGHT.country;
     b.box(2 * SPAN, 0.2, 1.9, 0xb9724a, 0, top - 0.21, 0);

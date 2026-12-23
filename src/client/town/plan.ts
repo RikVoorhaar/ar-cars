@@ -15,6 +15,8 @@ export const PLAN = {
   tunnelX: -29.3,
   tunnelZ: 5.3,
   tunnelDepth: 5,
+  /** Distance from the light rail to the stop lines in front of it. */
+  railCrossing: 1.3,
 } as const;
 
 /** Measures of the roundabout. */
@@ -32,7 +34,8 @@ export const ROUNDABOUT = {
 export const HEIGHT = { country: -0.05, sidewalk: 0.07, block: 0.11 } as const;
 
 export interface PlanNode extends Vec {
-  kind: 'cross' | 'roundabout' | 'tunnel';
+  /** At 'rails' the light rail crosses a street; cars go straight on, one way or the other. */
+  kind: 'cross' | 'roundabout' | 'tunnel' | 'rails';
 }
 export const NODES: readonly PlanNode[] = [
   { x: -25, z: 5.3, kind: 'cross' }, // 0, where the tunnel road arrives
@@ -48,8 +51,18 @@ export const NODES: readonly PlanNode[] = [
   { x: 14, z: 16.8, kind: 'cross' }, // 10
   { x: 26, z: 5.3, kind: 'cross' }, // 11
   { x: PLAN.tunnelX - PLAN.tunnelDepth, z: PLAN.tunnelZ, kind: 'tunnel' }, // 12
+  { x: -12.5, z: -16, kind: 'cross' }, // 13, to the zoo and the harbor
+  { x: 26, z: -6.5, kind: 'cross' }, // 14
+  { x: 26, z: 16.8, kind: 'cross' }, // 15
+  { x: 34.6, z: -6.5, kind: 'rails' }, // 16
+  { x: 48, z: 5.15, kind: 'rails' }, // 17
+  { x: 43, z: 16.8, kind: 'rails' }, // 18
+  { x: 34.6, z: 16.8, kind: 'rails' }, // 19
 ];
 const TUNNEL_NODE = 12;
+
+/** The street along the harbor. */
+export const QUAY_Z = -35.5;
 
 /** Streets as [from, to, rounded corners on the way]. */
 const STREETS: readonly (readonly [
@@ -62,7 +75,8 @@ const STREETS: readonly (readonly [
   [0, 3, [{ x: -25, z: 16.8, r: 5 }]],
   [1, 2, []],
   [2, 3, []],
-  [1, 4, [{ x: -12.5, z: -16, r: 3.8 }]],
+  [1, 13, []],
+  [13, 4, []],
   [1, 5, []],
   [2, 6, []],
   [3, 7, []],
@@ -74,9 +88,28 @@ const STREETS: readonly (readonly [
   [7, 10, []],
   [8, 9, []],
   [9, 10, []],
-  [8, 11, [{ x: 26, z: -6.5, r: 4 }]],
+  [8, 14, []],
+  [14, 11, []],
   [9, 11, []],
-  [10, 11, [{ x: 26, z: 16.8, r: 6 }]],
+  [10, 15, []],
+  [11, 15, []],
+  // Along the harbor and back past the farm.
+  [
+    13,
+    14,
+    [
+      { x: -12.5, z: QUAY_Z, r: 5 },
+      { x: 29.4, z: QUAY_Z, r: 4 },
+      { x: 29.4, z: -14.9, r: 4 },
+      { x: 26, z: -11.5, r: 4 },
+    ],
+  ],
+  // Around the new quarter.
+  [14, 16, []],
+  [16, 17, [{ x: 48, z: -6.5, r: 4 }]],
+  [17, 18, [{ x: 48, z: 16.8, r: 3.5 }]],
+  [18, 19, []],
+  [19, 15, []],
   [TUNNEL_NODE, 0, []],
 ];
 
@@ -90,7 +123,12 @@ export interface Street {
 }
 
 const reachOf = (node: PlanNode) =>
-  node.kind === 'roundabout' ? ROUNDABOUT.reach : node.kind === 'cross' ? PLAN.junction : 0;
+  ({
+    roundabout: ROUNDABOUT.reach,
+    cross: PLAN.junction,
+    rails: PLAN.railCrossing,
+    tunnel: 0,
+  })[node.kind];
 
 export function roundedRoute(
   points: readonly { x: number; z: number; r?: number }[],
@@ -264,6 +302,43 @@ export const { blocks, outside } = ((): { blocks: PathPoint[][]; outside: PathPo
   return { blocks: closed, outside: open };
 })();
 
+/** The old town's blocks are raised a little; around the harbor and in the new quarter they are not. */
+const isRaised = (block: readonly Vec[]) => block.every((p) => p.z > -20 && p.x < 40);
+export const raisedBlocks = blocks.filter(isRaised);
+export const lowBlocks = blocks.filter((block) => !isRaised(block));
+
+/** Footpaths between the new buildings; each closes a round together with some sidewalks. */
+const rounds: readonly (readonly { x: number; z: number; r: number }[])[] = [
+  [
+    { x: 27.775, z: -4.725, r: 0.725 },
+    { x: 32.7, z: -4.725, r: 0.8 },
+    { x: 32.7, z: 15.025, r: 0.8 },
+    { x: 27.775, z: 15.025, r: 0.725 },
+  ],
+  [
+    { x: 36.4, z: -4.725, r: 0.8 },
+    { x: 46.225, z: -4.725, r: 2.225 },
+    { x: 46.225, z: 3.3, r: 0.8 },
+    { x: 41.2, z: 3.3, r: 0.8 },
+    { x: 41.2, z: 15.025, r: 0.8 },
+    { x: 36.4, z: 15.025, r: 0.8 },
+  ],
+  // The square by the metro.
+  [
+    { x: 35.6, z: -22.2, r: 0.8 },
+    { x: 48.6, z: -22.2, r: 0.8 },
+    { x: 48.6, z: -16.9, r: 0.8 },
+    { x: 35.6, z: -16.9, r: 0.8 },
+  ],
+];
+/** Rounds for walkers in the new quarter, where the sidewalks are cut by the light rail. */
+export const footpaths: readonly PathPoint[][] = rounds.map((corners) => {
+  const [a, b] = [corners[0]!, corners[1]!];
+  const middle = { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 };
+  const { start, heading, pieces } = roundedRoute([middle, ...corners.slice(1), a, middle], 0, 0);
+  return simplify(trace(start, heading, pieces)).slice(0, -1);
+});
+
 /** Drops points on straights and most of those in bends. */
 export function simplify(points: readonly PathPoint[], bend = 0.16): PathPoint[] {
   const out = [points[0]!];
@@ -294,11 +369,15 @@ export const RIVER = {
 } as const;
 export function riverX(z: number): number {
   // Beyond the town it wanders off a little more.
-  const away = Math.max(0, Math.abs(z) - 26);
+  const away = Math.max(0, z - 26, -z - 47);
   return 7 + (1.2 + away * 0.06) * Math.cos((2 * Math.PI * (z + 5.1)) / 21) + away * 0.12;
 }
+/** The harbor basin opens onto the east side of the river; its other sides are quay walls. */
+export const HARBOR = { maxX: 26, minZ: -33.35, maxZ: -26.4 } as const;
+export const isHarbor = (x: number, z: number, margin = 0) =>
+  x > riverX(z) && x < HARBOR.maxX + margin && z > HARBOR.minZ - margin && z < HARBOR.maxZ + margin;
 export const isRiver = (x: number, z: number, margin = 0) =>
-  Math.abs(x - riverX(z)) < RIVER.bank + margin;
+  Math.abs(x - riverX(z)) < RIVER.bank + margin || isHarbor(x, z, margin);
 
 export function insidePolygon(points: readonly Vec[], x: number, z: number): boolean {
   let inside = false;

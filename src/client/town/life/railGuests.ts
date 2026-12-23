@@ -1,0 +1,490 @@
+import * as THREE from 'three';
+import type { RailRole } from '../../../shared/vehicles/types.ts';
+import type { Vehicle } from '../../vehicle/types.ts';
+import type { GuestTrains, TapTarget } from '../layoutTypes.ts';
+import { clamp, ease, type Actor, type World } from './common.ts';
+import type { RailRun, RailTrain } from './railRun.ts';
+import { isInside, RAIL_TOP } from './railTrack.ts';
+import { newSpot, type Spot, type Track } from './track.ts';
+
+export interface GuestLine {
+  run: RailRun;
+  /** Out of sight between these distances. */
+  tunnels: readonly (readonly [number, number])[];
+}
+export type GuestLines = Partial<Record<RailRole['line'], GuestLine>>;
+/** A stretch of siding in the rail yard that is kept free for guests. */
+export interface GuestSiding {
+  track: Track;
+  from: number;
+  to: number;
+}
+
+/** Wagons behind one engine. */
+export const MOST_WAGONS = 5;
+/** Scanned trains on one line at once; the oldest ones rest in the rail yard. */
+const MOST_TRAINS = 4;
+const GAP = 0.16;
+/** Between two trains on the siding. */
+const BETWEEN = 0.6;
+/** Seconds between two attempts to find room, and for how long the tunnel is preferred. */
+const RETRY = 0.4;
+const PATIENCE = 15;
+
+interface Car {
+  vehicle: Vehicle;
+  /** The rear car of a unit looks backwards. */
+  way: 1 | -1;
+  /** From the nose of its train to its own middle; glides when a wagon before it is taken away. */
+  offset: number;
+  /** 0 to 1 while it pops up. */
+  size: number;
+  target: TapTarget;
+  /** Seconds until it hops, when a wave runs along the train. */
+  delay: number;
+}
+
+interface Guest {
+  id: string;
+  rail: RailRole;
+  cars: Car[];
+  onTap: () => void;
+  /** Counts up in the order in which they were scanned. */
+  order: number;
+  entrance: boolean;
+}
+
+/** What moves as one: a unit, an engine with its wagons, or wagons waiting for an engine. */
+interface Train {
+  members: Guest[];
+  line: RailRole['line'];
+  /** On the line; null while it waits for room, or rests in the yard. */
+  running: RailTrain | null;
+  /** Its nose in the yard; null when it is not there. */
+  parked: number | null;
+  /** Seconds that it has been waiting for a place on the line. */
+  waited: number;
+}
+
+const a = newSpot();
+const b = newSpot();
+
+/** Trains from drawings: engines that pull scanned wagons, and short trains on the city lines. */
+export class RailGuests implements GuestTrains, Actor {
+  readonly object = new THREE.Group();
+  private readonly guests = new Map<string, Guest>();
+  private trains: Train[] = [];
+  private next = 0;
+  private retry = 0;
+
+  constructor(
+    private readonly world: Pick<World, 'bits' | 'effects'>,
+    private readonly lines: GuestLines,
+    private readonly siding: GuestSiding | null,
+    /** Shared with the rest of the life in the city. */
+    private readonly targets: TapTarget[],
+  ) {}
+
+  add(
+    id: string,
+    vehicles: Vehicle[],
+    rail: RailRole,
+    { entrance, onTap }: { entrance: boolean; onTap: () => void },
+  ): void {
+    this.remove(id);
+    if (vehicles.length === 0) return;
+    const guest: Guest = { id, rail, cars: [], onTap, order: this.next++, entrance };
+    guest.cars = vehicles.map((vehicle, i) => {
+      vehicle.object.rotation.order = 'YZX';
+      vehicle.object.visible = false;
+      this.object.add(vehicle.object);
+      const car: Car = {
+        vehicle,
+        way: rail.role === 'unit' && i > 0 ? -1 : 1,
+        offset: 0,
+        size: 0,
+        delay: -1,
+        target: {
+          position: new THREE.Vector3(),
+          radius: 0.95,
+          follow: true,
+          tap: () => this.tap(guest, car),
+        },
+      };
+      this.targets.push(car.target);
+      return car;
+    });
+    this.guests.set(id, guest);
+    if (rail.role !== 'wagon') {
+      const train: Train = {
+        members: [guest],
+        line: rail.line,
+        running: null,
+        parked: null,
+        waited: entrance ? 0 : PATIENCE,
+      };
+      this.trains.push(train);
+      layOut(train);
+    } else this.trains.push(waiting(guest));
+    this.arrange();
+    this.settle();
+    this.place(0, 0);
+  }
+
+  remove(id: string): void {
+    const guest = this.guests.get(id);
+    if (!guest) return;
+    this.guests.delete(id);
+    const train = this.trains.find((t) => t.members.includes(guest));
+    for (const { vehicle, target } of guest.cars) {
+      const i = this.targets.indexOf(target);
+      if (i >= 0) this.targets.splice(i, 1);
+      vehicle.object.removeFromParent();
+      vehicle.dispose();
+    }
+    if (train) {
+      train.members = train.members.filter((m) => m !== guest);
+      // Without its engine a train falls apart, and its wagons look for another one.
+      if (guest.rail.role !== 'wagon' || train.members.length === 0) this.drop(train);
+    }
+    this.arrange();
+    this.settle();
+    this.place(0, 0);
+  }
+
+  locate(id: string): THREE.Vector3 | null {
+    return this.guests.get(id)?.cars[0]!.target.position ?? null;
+  }
+
+  /** Where everybody is, for tests: the ids per train, engine first. */
+  get overview(): { ids: string[]; line: RailRole['line']; state: 'line' | 'yard' | 'away' }[] {
+    return this.trains.map((t) => ({
+      ids: t.members.map((m) => m.id),
+      line: t.line,
+      state: t.running ? 'line' : t.parked === null ? 'away' : 'yard',
+    }));
+  }
+
+  /** After the lines themselves have moved their trains. */
+  update(dt: number): void {
+    if (this.guests.size === 0) return;
+    this.retry -= dt;
+    if (this.retry <= 0) {
+      this.retry = RETRY;
+      for (const train of this.trains) if (!train.running) train.waited += RETRY;
+      this.arrange();
+      this.settle();
+    }
+    this.place(dt, dt);
+  }
+
+  dispose(): void {
+    for (const id of [...this.guests.keys()]) this.remove(id);
+  }
+
+  private tap(guest: Guest, from: Car): void {
+    guest.onTap();
+    const train = this.trains.find((t) => t.members.includes(guest));
+    if (!train) return;
+    if (train.running) this.lines[train.line]?.run.rush(train.running);
+    const cars = carsOf(train);
+    const at = cars.indexOf(from);
+    cars.forEach((car, i) => {
+      if (car.delay < 0) car.delay = Math.abs(i - at) * 0.09;
+    });
+    const { x, y, z } = from.target.position;
+    const { bits } = this.world;
+    if (train.line === 'railway') for (let i = 0; i < 3; i++) bits.puff(x, y + 0.8, z, 0.36);
+    else if (train.line === 'lightRail') bits.note(x, y + 0.8, z, 3);
+    else bits.heart(x, y + 0.8, z, 3);
+  }
+
+  /** Wagons that lost their engine wait on their own again. */
+  private drop(train: Train): void {
+    if (train.running) this.lines[train.line]?.run.leave(train.running);
+    this.trains = this.trains.filter((t) => t !== train);
+    for (const wagon of train.members) {
+      wagon.entrance = false;
+      this.trains.push(waiting(wagon));
+    }
+  }
+
+  /** Couples waiting wagons, and decides which trains run and which ones rest. */
+  private arrange(): void {
+    const engines = this.trains
+      .filter((t) => t.members[0]!.rail.role === 'engine')
+      .sort((p, q) => q.members[0]!.order - p.members[0]!.order);
+    const wagons = this.trains
+      .filter((t) => t.members[0]!.rail.role === 'wagon')
+      .sort((p, q) => p.members[0]!.order - q.members[0]!.order);
+    for (const wagon of wagons) {
+      const engine = engines.find((e) => e.members.length <= MOST_WAGONS);
+      if (!engine) break;
+      const guest = wagon.members[0]!;
+      if (engine.running) {
+        // A running train takes it on as soon as there is room behind.
+        const { run } = this.lines[engine.line]!;
+        if (run.roomBehind(engine.running) < guest.cars[0]!.vehicle.length + GAP) break;
+      }
+      this.trains = this.trains.filter((t) => t !== wagon);
+      engine.members.push(guest);
+      for (const car of guest.cars) {
+        car.size = 0;
+        car.offset = endOf(engine, guest) + GAP + car.vehicle.length / 2;
+      }
+      if (engine.running) engine.running.length = lengthOf(engine);
+    }
+
+    for (const [name, line] of Object.entries(this.lines) as [RailRole['line'], GuestLine][]) {
+      const { run, tunnels } = line;
+      // The newest ones run.
+      const here = this.trains
+        .filter((t) => t.line === name && t.members[0]!.rail.role !== 'wagon')
+        .sort((p, q) => q.members[0]!.order - p.members[0]!.order);
+      const own = run.trains.filter((r) => !here.some((t) => t.running === r));
+      let taken = own.reduce((sum, r) => sum + r.length + SPACE, 0);
+      let full = false;
+      const wanted = here.filter((train, i) => {
+        taken += lengthOf(train) + SPACE;
+        full ||= i >= MOST_TRAINS || taken > run.track.length * 0.85;
+        return !full;
+      });
+      for (const train of here)
+        if (train.running && !wanted.includes(train)) {
+          this.puffs(train);
+          run.leave(train.running);
+          train.running = null;
+        }
+      for (const train of wanted) {
+        if (train.running) continue;
+        const length = lengthOf(train);
+        const nose = this.entry(run, tunnels, name, length, train.waited >= PATIENCE);
+        if (nose === null) continue;
+        train.running = run.join(nose, length);
+        if (!train.running) continue;
+        train.parked = null;
+        const hidden = isInside(tunnels, run.track.length, nose - length * 0.8, nose);
+        for (const car of carsOf(train)) car.size = hidden ? 1 : 0;
+        if (!train.members[0]!.entrance) continue;
+        train.members[0]!.entrance = false;
+        run.track.sample(nose, a);
+        this.world.effects.confetti(new THREE.Vector3(a.x, a.y + 1.5, a.z));
+      }
+    }
+  }
+
+  /** A place to join the line: just inside the end of a tunnel, or else beside the rail yard. */
+  private entry(
+    run: RailRun,
+    tunnels: GuestLine['tunnels'],
+    name: RailRole['line'],
+    length: number,
+    anywhere: boolean,
+  ): number | null {
+    for (const [, to] of tunnels) if (run.clearance(to - 0.3, length) >= 0) return to - 0.3;
+    if (tunnels.length === 0 && name === 'lightRail' && this.siding) {
+      const { track, from, to } = this.siding;
+      track.sample((from + to) / 2, a);
+      const near = run.track.nearest(a.x, a.z) + length / 2;
+      for (let d = 0; d < 12; d += 0.5) if (run.clearance(near + d, length) >= 0) return near + d;
+    } else if (tunnels.length > 0 && !anywhere) return null;
+    if (!anywhere && name === 'lightRail') return null;
+    // As far as possible from all others.
+    let best = 0;
+    let at: number | null = null;
+    for (let s = 0; s < run.track.length; s += 1) {
+      const spare = run.clearance(s, length);
+      if (spare > best) {
+        best = spare;
+        at = s;
+      }
+    }
+    return at;
+  }
+
+  /** Gives everyone without a line a place on the siding, engines first; the rest stays away. */
+  private settle(): void {
+    const resting = this.trains.filter((t) => !t.running);
+    if (resting.length === 0) return;
+    const rank = (t: Train) => (t.members[0]!.rail.role === 'wagon' ? 1 : 0);
+    resting.sort((p, q) => rank(p) - rank(q) || p.members[0]!.order - q.members[0]!.order);
+    const { siding } = this;
+    let at = siding ? siding.to : 0;
+    for (const train of resting) {
+      // Something that is about to appear on the line does not show up in the yard first.
+      const arriving = rank(train) === 0 && train.waited < PATIENCE && train.members[0]!.entrance;
+      const length = lengthOf(train);
+      if (!siding || arriving || at - length < siding.from) {
+        train.parked = null;
+        continue;
+      }
+      if (train.parked === null) {
+        for (const car of carsOf(train)) car.size = 0;
+        train.parked = at;
+      }
+      this.wishes.set(train, at);
+      at -= length + BETWEEN;
+    }
+  }
+  /** Where on the siding a parked train rolls to. */
+  private readonly wishes = new WeakMap<Train, number>();
+
+  private puffs(train: Train): void {
+    for (const { target } of carsOf(train)) {
+      const { x, y, z } = target.position;
+      this.world.bits.puff(x, y + 0.3, z, 0.5);
+    }
+  }
+
+  private place(dt: number, move: number): void {
+    for (const train of this.trains) {
+      this.close(train, dt);
+      const { running } = train;
+      if (running) {
+        const { run, tunnels } = this.lines[train.line]!;
+        this.follow(train, run.track, running.s, running.moved, dt, tunnels);
+      } else if (train.parked !== null && this.siding) {
+        const to = this.wishes.get(train) ?? train.parked;
+        const step = clamp(to - train.parked, -1.2 * move, 1.2 * move);
+        train.parked += step;
+        this.follow(train, this.siding.track, train.parked, step, dt, null);
+      } else this.away(train);
+    }
+  }
+
+  /** Lets wagons roll up to the ones before them after one was taken away. */
+  private close(train: Train, dt: number): void {
+    let at = 0;
+    let moving = false;
+    for (const car of carsOf(train)) {
+      const wish = at + car.vehicle.length / 2;
+      if (Math.abs(car.offset - wish) > 0.005) {
+        car.offset = ease(car.offset, wish, 3, dt);
+        moving = true;
+      } else car.offset = wish;
+      at = wish + car.vehicle.length / 2 + GAP;
+    }
+    if (train.running && (moving || train.running.length !== at - GAP))
+      train.running.length = lengthOf(train);
+  }
+
+  private follow(
+    train: Train,
+    track: Track,
+    nose: number,
+    moved: number,
+    dt: number,
+    tunnels: GuestLine['tunnels'] | null,
+  ): void {
+    for (const car of carsOf(train)) {
+      const { vehicle, target, way } = car;
+      const middle = nose - car.offset;
+      const reach = vehicle.length * 0.3;
+      track.sample(middle + reach, a);
+      track.sample(middle - reach, b);
+      pose(vehicle.object, a, b, way);
+      const { position } = vehicle.object;
+      target.position.set(position.x, position.y + 0.7, position.z);
+      target.follow = tunnels !== null;
+      target.radius = 0.95;
+      car.size = Math.min(1, car.size + dt * 3);
+      // Pops up a little too large, and then settles.
+      const grown = car.size < 1 ? Math.sin(car.size * 2.2) * 1.12 : 1;
+      vehicle.object.scale.setScalar(Math.max(0.01, grown));
+      vehicle.object.visible = !(
+        tunnels && isInside(tunnels, track.length, middle - reach * 1.8, middle + reach * 1.8)
+      );
+      if (car.delay >= 0) {
+        car.delay -= dt;
+        if (car.delay < 0) vehicle.hop();
+      }
+      vehicle.update(dt, moved * way);
+    }
+  }
+
+  /** Not to be seen, but the camera may still ask where it is: at the place where it will appear. */
+  private away(train: Train): void {
+    const line = this.lines[train.line];
+    const tunnel = line?.tunnels[0];
+    if (line && tunnel) line.run.track.sample(tunnel[1], a);
+    else if (this.siding) this.siding.track.sample((this.siding.from + this.siding.to) / 2, a);
+    for (const { vehicle, target } of carsOf(train)) {
+      vehicle.object.visible = false;
+      vehicle.object.position.set(a.x, a.y + RAIL_TOP, a.z);
+      target.position.set(a.x, a.y + 0.8, a.z);
+      target.follow = false;
+      target.radius = 0.01;
+    }
+  }
+}
+
+/** Length of track that a train needs for itself when a line fills up. */
+const SPACE = 9;
+
+const carsOf = (train: Train): Car[] => train.members.flatMap((m) => m.cars);
+
+const lengthOf = (train: Train): number =>
+  carsOf(train).reduce((end, c) => Math.max(end, c.offset + c.vehicle.length / 2), 0);
+
+/** Tail of the last car, not counting one guest. */
+const endOf = (train: Train, except: Guest): number =>
+  train.members
+    .filter((m) => m !== except)
+    .flatMap((m) => m.cars)
+    .reduce((end, c) => Math.max(end, c.offset + c.vehicle.length / 2), 0);
+
+function layOut(train: Train): void {
+  let at = 0;
+  for (const car of carsOf(train)) {
+    car.offset = at + car.vehicle.length / 2;
+    at += car.vehicle.length + GAP;
+  }
+}
+
+function waiting(wagon: Guest): Train {
+  const train: Train = {
+    members: [wagon],
+    line: wagon.rail.line,
+    running: null,
+    parked: null,
+    waited: 0,
+  };
+  layOut(train);
+  return train;
+}
+
+/** Puts a vehicle, which looks along +x, on the rails between two places. */
+function pose(object: THREE.Object3D, front: Spot, back: Spot, way: 1 | -1): void {
+  const dx = front.x - back.x;
+  const dz = front.z - back.z;
+  object.position.set(
+    (front.x + back.x) / 2,
+    (front.y + back.y) / 2 + RAIL_TOP,
+    (front.z + back.z) / 2,
+  );
+  object.rotation.set(
+    0,
+    Math.atan2(-dz * way, dx * way),
+    way * Math.atan2(front.y - back.y, Math.hypot(dx, dz)),
+  );
+}
+
+/** The part of the steam railway that lies in the same hill as another line's tunnel. */
+export function sharedTunnels(railway: Track, lines: GuestLines): [number, number][] {
+  for (const line of [lines.sTrain, lines.metro])
+    for (const [from, to] of line?.tunnels ?? []) {
+      const { track } = line!.run;
+      track.sample(from, a);
+      track.sample(to, b);
+      const near = (p: Spot) => {
+        const s = railway.nearest(p.x, p.z);
+        const spot = railway.sample(s, newSpot());
+        return Math.hypot(spot.x - p.x, spot.z - p.z) < 5.5 ? s : null;
+      };
+      const [start, end] = [near(a), near(b)];
+      const long =
+        start === null || end === null ? 0 : (end - start + railway.length) % railway.length;
+      if (long > 3 && long < 20) return [[start!, end!]];
+    }
+  return [];
+}

@@ -1,4 +1,7 @@
-/** Writes public/starters/<id>.png: pages as a cheerful child with crayons might color them. */
+/**
+ * Writes public/starters/<id>.png, pages as a cheerful child with crayons might color them, and
+ * town-<type>.png, neatly painted ones.
+ */
 import { mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { deflateSync } from 'node:zlib';
@@ -6,7 +9,7 @@ import { Resvg } from '@resvg/resvg-js';
 import { HUB_RATIO, bodyOutline, bounds, flattenPath } from '../src/shared/outline.ts';
 import { DRAWING, TEXTURE, type Point } from '../src/shared/page.ts';
 import { pageSvg } from '../src/shared/pageSvg.ts';
-import { STARTERS } from '../src/shared/starters.ts';
+import { STARTERS, TOWN_BUSES } from '../src/shared/starters.ts';
 import { vehicleById, type VehicleDef, type VehicleType } from '../src/shared/vehicles/index.ts';
 
 interface Crayons {
@@ -144,10 +147,44 @@ function rasterize(svg: string): Uint8Array {
   return image.pixels;
 }
 
-function drawStarter(def: VehicleDef, crayons: Crayons): Uint8Array {
-  const random = createRandom(def.pageIndex + 1);
-  const colored = rasterize(crayonSvg(def, crayons, random));
-  const printed = rasterize(
+/** Every part evenly in its toy color. */
+function paintedSvg(def: VehicleDef): string {
+  const fill = (path: string, color: string) => `<path d="${path}" fill="${color}"/>`;
+  const wheel = (x: number, y: number, r: number, color: string) =>
+    `<circle cx="${x}" cy="${y}" r="${r}" fill="${color}"/>`;
+  const props = (front: boolean) =>
+    (def.props ?? [])
+      .filter((prop) => prop.page !== 'none' && (prop.page === 'front') === front)
+      .map(({ path, color }) => fill(path, typeof color === 'string' ? color : color[0]!));
+  return [
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${DRAWING.width} ${DRAWING.height}">`,
+    fill(`M0 0H${DRAWING.width}V${DRAWING.height}H0Z`, 'white'),
+    ...props(false),
+    fill(toPath(bodyOutline(def, 1)), def.color),
+    ...def.windows.map((path) => fill(path, 'white')),
+    ...props(true),
+    ...(def.accents ?? []).map(({ path, color }) => fill(path, color)),
+    ...def.wheels.flatMap(({ x, y, radius }) => [
+      wheel(x, y, radius, '#5b5f6b'),
+      wheel(x, y, radius * HUB_RATIO, '#e4e6ea'),
+      wheel(x, y, radius * HUB_RATIO * 0.28, '#9a9fab'),
+    ]),
+    '</svg>',
+  ].join('');
+}
+
+function drawPainted(def: VehicleDef): Uint8Array {
+  const painted = rasterize(paintedSvg(def));
+  const printed = printedLines(def);
+  return Uint8Array.from({ length: TEXTURE.width * TEXTURE.height * 3 }, (_, i) => {
+    const o = Math.floor(i / 3) * 4 + (i % 3);
+    return Math.round((painted[o]! * printed[o]!) / 255);
+  });
+}
+
+/** What the printer puts in the drawing area. */
+function printedLines(def: VehicleDef): Uint8Array {
+  return rasterize(
     pageSvg(def)
       .replace(/ width="[^"]*" height="[^"]*"/, '')
       .replace(
@@ -155,6 +192,12 @@ function drawStarter(def: VehicleDef, crayons: Crayons): Uint8Array {
         `viewBox="${DRAWING.x} ${DRAWING.y} ${DRAWING.width} ${DRAWING.height}"`,
       ),
   );
+}
+
+function drawStarter(def: VehicleDef, crayons: Crayons): Uint8Array {
+  const random = createRandom(def.pageIndex + 1);
+  const colored = rasterize(crayonSvg(def, crayons, random));
+  const printed = printedLines(def);
   // Wax skips the small pits in the paper.
   const pits = Float32Array.from({ length: (TEXTURE.width * TEXTURE.height) / 4 }, random);
   const rgb = new Uint8Array(TEXTURE.width * TEXTURE.height * 3);
@@ -228,11 +271,16 @@ function encodePng(rgb: Uint8Array, width: number, height: number): Uint8Array {
 
 const folder = fileURLToPath(new URL('../public/starters/', import.meta.url));
 await mkdir(folder, { recursive: true });
+const write = async (file: string, rgb: Uint8Array) => {
+  const png = encodePng(rgb, TEXTURE.width, TEXTURE.height);
+  await Bun.write(`${folder}${file}`, png);
+  console.log(`public/starters/${file} ${Math.round(png.length / 1024)} KB`);
+};
 for (const { id, vehicleType } of STARTERS) {
   const def = vehicleById(vehicleType);
   const crayons = CRAYONS[vehicleType];
   if (!def || !crayons) throw new Error(`No crayons for ${vehicleType}`);
-  const png = encodePng(drawStarter(def, crayons), TEXTURE.width, TEXTURE.height);
-  await Bun.write(`${folder}${id}.png`, png);
-  console.log(`public/starters/${id}.png ${Math.round(png.length / 1024)} KB`);
+  await write(`${id}.png`, drawStarter(def, crayons));
 }
+for (const type of new Set(TOWN_BUSES.map((bus) => bus.vehicleType)))
+  await write(`town-${type}.png`, drawPainted(vehicleById(type)!));
