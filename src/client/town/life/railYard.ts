@@ -32,11 +32,12 @@ export class Shuttle {
   at = 0;
   speed = 0;
   private way: 1 | -1 = -1;
-  private rest = 4;
 
   constructor(
-    readonly reach: number,
+    /** May change on the way; it then drives back if it has gone too far. */
+    public reach: number,
     private readonly pause = 9,
+    private rest = 4,
   ) {}
 
   /** Sets off right away, or turns the rest of this trip into a short one. */
@@ -49,6 +50,11 @@ export class Shuttle {
   }
 
   private step(dt: number): void {
+    if (this.at > this.reach) {
+      this.at = Math.max(this.reach, this.at - SPEED * dt);
+      this.speed = 0;
+      return;
+    }
     if (this.reach < 0.5) return;
     if (this.rest > 0) {
       this.rest -= dt;
@@ -78,13 +84,14 @@ const row = (lengths: readonly number[]) => lengths.reduce((total, l) => total +
 
 /**
  * Finds a place for every train, given as [preferred siding, length]; null if there is none. The
- * siding with most room left is for the shunter, from `start`; on the others trains are spread out.
+ * siding with most room left is for the shunter, from `start`; on the others the trains share the
+ * free track: each can drive `reach` ahead from its `nose` without meeting another one.
  */
 export function arrange(
   sidings: readonly number[],
   trains: readonly (readonly [number, number])[],
 ): {
-  noses: ({ track: number; nose: number } | null)[];
+  noses: ({ track: number; nose: number; reach: number } | null)[];
   own: number;
   start: number;
   guests: number | null;
@@ -95,7 +102,7 @@ export function arrange(
       const track = (wish + k) % sidings.length;
       if (used[track]! + length > sidings[track]! - END) continue;
       used[track] = used[track]! + length + BETWEEN;
-      return { track, nose: used[track]! - BETWEEN };
+      return { track, nose: used[track]! - BETWEEN, reach: 0 };
     }
     return null;
   });
@@ -108,7 +115,9 @@ export function arrange(
     const here = noses.filter((n) => n?.track === i);
     if (i !== own)
       here.forEach((n, k) => {
-        n!.nose += ((left[i]! + BETWEEN) * (k + 0.5)) / here.length;
+        // `left` lacks the gap that is kept behind the last one.
+        n!.reach = (left[i]! + BETWEEN) / here.length;
+        n!.nose += n!.reach * k;
       });
   });
   return { noses, own, start: used[own]!, guests };
@@ -116,7 +125,7 @@ export function arrange(
 
 const single = (length: number, body: CarPlan['body']): CarPlan => ({ length, body });
 
-/** Resting trains of all kinds; each does its own trick, and a small engine shunts about. */
+/** Resting trains of all kinds; each does its own trick and drives to and fro. */
 export function createRailYard(world: World): Actor & { siding: GuestSiding | null } {
   const { stage, layout, bits, effects } = world;
   const tracks = layout.railYard.tracks
@@ -160,8 +169,12 @@ export function createRailYard(world: World): Actor & { siding: GuestSiding | nu
   let next = 0;
   const free = () => {
     const found = spots.noses[next++];
-    return found ? { track: tracks[found.track]!, nose: found.nose } : null;
+    return found ? { track: tracks[found.track]!, nose: found.nose, reach: found.reach } : null;
   };
+
+  /** Everyone sets off at another moment. */
+  const stroll = (reach: number) =>
+    new Shuttle(reach, 6 + ((actors.length * 3) % 7), 2 + actors.length * 2.5);
 
   interface Trick {
     sound: LifeSound | ((car: number) => LifeSound);
@@ -173,7 +186,9 @@ export function createRailYard(world: World): Actor & { siding: GuestSiding | nu
     if (!place) return null;
     const consist = new Consist(world, plans(), GAP);
     const key = `yard${actors.length}`;
-    consist.tappable(world, false, (car) => {
+    const shuttle = stroll(place.reach);
+    consist.tappable(world, true, (car) => {
+      shuttle.go();
       const { sound } = trick;
       world.play(typeof sound === 'string' ? sound : sound(car), key);
       consist.ripple(car);
@@ -181,7 +196,8 @@ export function createRailYard(world: World): Actor & { siding: GuestSiding | nu
     });
     actors.push({
       update(dt, time) {
-        consist.update(dt, time, place.track, place.nose, 0);
+        shuttle.update(dt);
+        consist.update(dt, time, place.track, place.nose + shuttle.at, shuttle.speed / SPEED);
         trick.update?.(dt, time, consist);
       },
     });
@@ -340,7 +356,9 @@ export function createRailYard(world: World): Actor & { siding: GuestSiding | nu
       world.play('wash', 'yard');
       metro.waving = 2.6;
     };
-    metro.tappable(world, false, (car) => {
+    const shuttle = stroll(ROLL + site.reach);
+    metro.tappable(world, true, (car) => {
+      shuttle.go();
       metro.ripple(car);
       metro.party = 1.6;
       scrub();
@@ -359,9 +377,10 @@ export function createRailYard(world: World): Actor & { siding: GuestSiding | nu
           arch.locate(spot, (world.random() - 0.5) * 1.5, 0.5 + world.random(), WASH / 2);
           bits.puff(spot.x, spot.y, spot.z, 0.2, world.random() < 0.5 ? 0xffffff : 0xbfeaff, 0.5);
         }
-        // It rolls slowly through and back.
-        const roll = 0.5 - 0.5 * Math.cos(time * 0.25);
-        metro.update(dt, time, site.track, site.nose - ROLL * (1 - roll), 0);
+        // It drives through and back.
+        shuttle.update(dt);
+        const nose = site.nose - ROLL + shuttle.at;
+        metro.update(dt, time, site.track, nose, shuttle.speed / SPEED);
       },
     });
   }

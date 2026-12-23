@@ -1,3 +1,4 @@
+import { Shuttle } from './railYard.ts';
 import * as THREE from 'three';
 import type { RailRole } from '../../../shared/vehicles/types.ts';
 import type { Vehicle } from '../../vehicle/types.ts';
@@ -187,6 +188,7 @@ export class RailGuests implements GuestTrains, Actor {
     const train = this.trains.find((t) => t.members.includes(guest));
     if (!train) return;
     if (train.running) this.lines[train.line]?.run.rush(train.running);
+    else this.shuttle.go();
     const cars = carsOf(train);
     const at = cars.indexOf(from);
     cars.forEach((car, i) => {
@@ -319,13 +321,21 @@ export class RailGuests implements GuestTrains, Actor {
         continue;
       }
       if (train.parked === null) {
+        // Its place may still be out of reach while the others are at the far end.
+        if (at - length - this.shuttle.at < siding.from) {
+          at -= length + BETWEEN;
+          continue;
+        }
         for (const car of carsOf(train)) car.size = 0;
         train.parked = at;
       }
       this.wishes.set(train, at);
       at -= length + BETWEEN;
     }
+    this.shuttle.reach = siding ? Math.max(0, at + BETWEEN - siding.from) : 0;
   }
+  /** Those in the yard drive to and fro together, over what is left of the siding. */
+  private readonly shuttle = new Shuttle(0, 7);
   /** Where on the siding a parked train rolls to. */
   private readonly wishes = new WeakMap<Train, number>();
 
@@ -337,6 +347,9 @@ export class RailGuests implements GuestTrains, Actor {
   }
 
   private place(dt: number, move: number): void {
+    const before = this.shuttle.at;
+    this.shuttle.update(move);
+    const rolled = this.shuttle.at - before;
     for (const train of this.trains) {
       this.close(train, dt);
       const { running } = train;
@@ -347,7 +360,8 @@ export class RailGuests implements GuestTrains, Actor {
         const to = this.wishes.get(train) ?? train.parked;
         const step = clamp(to - train.parked, -1.2 * move, 1.2 * move);
         train.parked += step;
-        this.follow(train, this.siding.track, train.parked, step, dt, null);
+        const nose = train.parked - this.shuttle.at;
+        this.follow(train, this.siding.track, nose, step - rolled, dt, null);
       } else this.away(train);
     }
   }
@@ -385,7 +399,7 @@ export class RailGuests implements GuestTrains, Actor {
       pose(vehicle.object, a, b, way);
       const { position } = vehicle.object;
       target.position.set(position.x, position.y + 0.7, position.z);
-      target.follow = tunnels !== null;
+      target.follow = true;
       target.radius = 0.95;
       car.size = Math.min(1, car.size + dt * 3);
       // Pops up a little too large, and then settles.

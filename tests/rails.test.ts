@@ -226,10 +226,12 @@ describe('the rail yard', () => {
     const taken = noses.map((n, i) => ({ ...n!, tail: n!.nose - lengths[i]! }));
     for (const [i, a] of taken.entries()) {
       expect(a.tail).toBeGreaterThan(0.4);
-      expect(a.nose).toBeLessThan(sidings[a.track]! - 0.4);
+      expect(a.nose + a.reach).toBeLessThan(sidings[a.track]! - 0.4);
+      if (a.track !== own) expect(a.reach).toBeGreaterThan(1);
       if (a.track === own) expect(a.nose).toBeLessThan(start);
       for (const b of taken.slice(i + 1))
-        if (a.track === b.track) expect(a.tail > b.nose + 0.5 || b.tail > a.nose + 0.5).toBe(true);
+        if (a.track === b.track)
+          expect(a.tail > b.nose + b.reach + 0.5 || b.tail > a.nose + a.reach + 0.5).toBe(true);
     }
     expect(arrange([1], [[0, 5]]).noses).toEqual([null]);
   });
