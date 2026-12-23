@@ -27,6 +27,7 @@ const ARRIVAL_SECONDS = 20;
 const UNDERGROUND = -1.6;
 const CAMERA_DISTANCE = 70;
 const MAX_SHADOWS = 64;
+const TRAIL_EVERY = 0.12;
 
 interface Resident {
   vehicle: Vehicle;
@@ -265,9 +266,27 @@ export function createTown(canvas: HTMLCanvasElement, callbacks: TownCallbacks):
 
   /** The first view is of a car, not of an empty street. */
   let greeted = false;
+  /** Seconds left of a celebration, and until all cars drop their next confetti. */
+  let party = 0;
+  let nextTrail = 0;
   const matrix = new THREE.Matrix4();
+  /** Confetti behind any car, the race cars included. */
+  function leaveTrail(id: string): void {
+    const pose = traffic.pose(id);
+    if (!pose) return;
+    const tail = traffic.get(id)!.length * 0.45;
+    const x = pose.x - pose.hx * tail;
+    const z = pose.z - pose.hz * tail;
+    effects.trail(new THREE.Vector3(x, roadHeight(x, z) + 0.8, z));
+  }
   function moveCars(dt: number): void {
     let shadow = 0;
+    party = Math.max(0, party - dt);
+    nextTrail = Math.max(0, nextTrail - dt);
+    if (party > 0 && nextTrail === 0) {
+      nextTrail = TRAIL_EVERY;
+      for (const { id } of traffic.driving) leaveTrail(id);
+    }
     for (const [id, resident] of residents) {
       const { vehicle } = resident;
       const car = traffic.get(id);
@@ -386,6 +405,15 @@ export function createTown(canvas: HTMLCanvasElement, callbacks: TownCallbacks):
       const { x, z } = view.target;
       const spot = butterflies.nearest(x, z)?.clone();
       if (spot) gestures.travel(() => spot, 2.5);
+    },
+    celebrate(seconds) {
+      party = seconds;
+      traffic.rush(seconds);
+      for (const { vehicle, height } of residents.values()) {
+        if (!vehicle.object.parent) continue;
+        vehicle.hop();
+        effects.sparkle(vehicle.object.position.clone().setY(vehicle.object.position.y + height));
+      }
     },
     setPaused(value) {
       if (disposed || value === paused) return;

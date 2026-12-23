@@ -5,6 +5,7 @@ import type { CityLayout, CrossingControl, Life, TapTarget } from '../layoutType
 import { createRandom } from '../random.ts';
 import { Bits } from './bits.ts';
 import { createBuildings } from './buildings.ts';
+import { createChurch } from './church.ts';
 import type { Actor, World } from './common.ts';
 import { createConstruction } from './construction.ts';
 import { createDino } from './dino.ts';
@@ -77,6 +78,7 @@ export function createLife(layout: CityLayout, effects: Effects, crossings: Cros
     createSky,
     createDino,
     createBuildings,
+    createChurch,
     createDolphin,
   ].map((create) => create(world));
   // The other half of the zoo, the racing area and the Halloween neighborhood each have a stage of their own, as

@@ -4,14 +4,14 @@
   import { vehicleById } from '../shared/vehicles/index.ts';
   import ButterflyCounter from './ButterflyCounter.svelte';
   import { getConfig, uploadCar } from './api.ts';
-  import { playFanfare, playVehicleSound, unlockAudio } from './audio.ts';
+  import { playCelebration, playVehicleSound, unlockAudio } from './audio.ts';
   import { Garage } from './garage.ts';
   import { connectLive } from './live.ts';
   import ParentMenu from './ParentMenu.svelte';
   import PrintView from './PrintView.svelte';
   import ScanView from './ScanView.svelte';
   import type { ScanResult } from './scan/types.ts';
-  import { COLLECTION } from './town/butterflies.ts';
+  import { CELEBRATION, COLLECTION } from './town/butterflies.ts';
   import { createTown } from './town/createTown.ts';
   import type { Town } from './town/types.ts';
 
@@ -40,10 +40,11 @@
         // The next one after a full collection starts a new one.
         butterflies = butterflies.length >= COLLECTION ? [color] : [...butterflies, color];
         if (butterflies.length === COLLECTION) {
-          playFanfare();
+          playCelebration();
+          t.celebrate(CELEBRATION);
           setTimeout(() => {
             if (butterflies.length >= COLLECTION) butterflies = [];
-          }, 6000);
+          }, CELEBRATION * 1000);
         }
       },
     });

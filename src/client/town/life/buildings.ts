@@ -159,6 +159,7 @@ export function createBuildings(world: World): Actor {
 
   layout.buildings.forEach((building, i) => {
     const { kind, x, z, width, depth, height } = building;
+    if (kind === 'church') return; // has its own bell
     // A handle in the middle, so that the target sits on the walls rather than on the doorstep.
     const handle = stage.part(null).at(x, 0, z).fix();
     const hearts = () => bits.heart(x, height + 0.5, z, 2);

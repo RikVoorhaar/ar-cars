@@ -235,6 +235,21 @@ describe('traffic', () => {
     expect(a.get('car3')!.travelled - before).toBeLessThan(0.5);
   });
 
+  it('goes twice as fast during a celebration, and not a moment longer', () => {
+    const distance = (rush: boolean, steps: number) => {
+      const t = new Traffic(network, 5);
+      t.add('car', 2);
+      for (let i = 0; i < 60; i++) t.step(1 / 60);
+      if (rush) t.rush(10);
+      for (let i = 0; i < steps; i++) t.step(1 / 60);
+      return t.get('car')!.travelled;
+    };
+    // Alone in town, 10 s of rushing get it as far as almost 20 s of ordinary driving.
+    expect(distance(true, 600)).toBeGreaterThan(distance(false, 1150));
+    expect(distance(true, 600)).toBeLessThan(distance(false, 1200));
+    expect(distance(true, 1200)).toBeLessThan(distance(false, 1800));
+  });
+
   it('forgets removed cars and gives their place away', () => {
     const traffic = new Traffic(network, 1);
     lengths(200).forEach((length, i) => traffic.add(`car${i}`, length));

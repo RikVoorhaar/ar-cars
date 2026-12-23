@@ -30,6 +30,7 @@ export function addBuilding(b: Builder, building: Building): void {
   else if (style === 'petrol') addPetrolKiosk(b, building);
   else if (style === 'boathouse') addBoathouse(b, building);
   else if (style === 'castle') addCastle(b, building);
+  else if (style === 'church') addChurch(b, building);
   else if (style === 'warehouse') addWarehouse(b, building);
   else if (style === 'shed') addShed(b, building);
   else if (style === 'glasshouse') addGlasshouse(b, building);
@@ -531,6 +532,158 @@ function addBoathouse(b: Builder, building: Building): void {
   b.box(0.9, 0.78, 0.07, COLORS.cream, 0, 0, d / 2);
   b.box(0.04, 0.78, 0.1, 0x3d8bfd, 0, 0, d / 2);
   pane(b, building, -1, 0, 0.35, 0.3, 0.3);
+}
+
+/** A neo-Gothic brick church: a slender tower with a tall spire, a high nave, transepts, an apse. */
+function addChurch(b: Builder, { width: w, depth: d, height: h }: Building): void {
+  const brick = 0xc4694c;
+  const stone = 0xf6e3c4;
+  const slate = 0x5d6f91;
+  const gold = 0xffc83d;
+  const glass = [0x55b8ff, 0xffd23f, 0xff6f91, 0x6fdc8c] as const;
+
+  /** A pointed window with a stone frame, facing +z or +x. */
+  const arch = (
+    side: 'z' | 'x',
+    at: number,
+    y: number,
+    out: number,
+    width: number,
+    high: number,
+    color: number,
+  ) => {
+    for (const [grow, up] of [
+      [0.05, 0.012],
+      [0, 0.024],
+    ] as const) {
+      const half = width / 2 + grow;
+      const shoulder = high - width * 0.85;
+      const s = new THREE.Shape()
+        .moveTo(-half, -grow)
+        .lineTo(half, -grow)
+        .lineTo(half, shoulder)
+        .quadraticCurveTo(half, shoulder + width * 0.55, 0, high + grow * 1.5)
+        .quadraticCurveTo(-half, shoulder + width * 0.55, -half, shoulder)
+        .closePath();
+      const g = new THREE.ShapeGeometry(s, 3);
+      const fill = grow ? stone : color;
+      if (side === 'z') b.shape(g, fill, at, y, out + up);
+      else b.shape(g.rotateY(Math.PI / 2), fill, out + up, y, at);
+    }
+  };
+  const disc = (side: 'z' | 'x', r: number, color: number, x: number, y: number, z: number) => {
+    const g = new THREE.CircleGeometry(r, 14);
+    b.shape(side === 'z' ? g : g.rotateY(Math.PI / 2), color, x, y, z);
+  };
+
+  // Nave and side aisles.
+  const west = -w / 2 + 1;
+  const east = w / 2 - 0.68;
+  const middle = (west + east) / 2;
+  const long = east - west;
+  b.box(long, 0.85, 2.3, brick, middle, 0, 0);
+  b.gable(long + 0.06, 0.95, 2.44, slate, middle, 0.85, 0);
+  b.box(long, 1.65, 1.3, brick, middle, 0, 0);
+  b.box(long + 0.03, 0.07, 1.36, stone, middle, 1.6, 0);
+  b.gable(long + 0.08, 1.05, 1.46, slate, middle, 1.66, 0);
+  // The apse at the end.
+  b.cone(0.67, 0.67, 1.45, brick, east, 0, 0, 10);
+  b.cone(0.71, 0.71, 0.07, stone, east, 1.42, 0, 10);
+  b.cone(0.74, 0, 0.95, slate, east, 1.49, 0, 10);
+  b.ball(0.05, gold, east, 2.44, 0, 0);
+
+  // Transepts, with a door and a round window towards the camera.
+  const cross = 1;
+  const span = 1.3;
+  b.box(span, 1.65, d, brick, cross, 0, 0);
+  const roof = new THREE.Shape()
+    .moveTo(-span / 2 - 0.07, 0)
+    .lineTo(span / 2 + 0.07, 0)
+    .lineTo(0, 1.05)
+    .closePath();
+  b.shape(
+    new THREE.ExtrudeGeometry(roof, { depth: d - 0.12, bevelEnabled: false }).translate(
+      0,
+      0,
+      -d / 2 + 0.06,
+    ),
+    slate,
+    cross,
+    1.66,
+    0,
+  );
+  const front = new THREE.Shape()
+    .moveTo(-span / 2, 0)
+    .lineTo(span / 2, 0)
+    .lineTo(0, 0.98)
+    .closePath();
+  b.shape(
+    new THREE.ExtrudeGeometry(front, { depth: 0.08, bevelEnabled: false }),
+    brick,
+    cross,
+    1.65,
+    d / 2 - 0.08,
+  );
+  disc('z', 0.31, stone, cross, 1.52, d / 2 + 0.012);
+  disc('z', 0.25, glass[0], cross, 1.52, d / 2 + 0.022);
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    disc(
+      'z',
+      0.075,
+      nth(glass, i + 1),
+      cross + Math.cos(a) * 0.15,
+      1.52 + Math.sin(a) * 0.15,
+      d / 2 + 0.032,
+    );
+  }
+  arch('z', cross, 0, d / 2, 0.52, 0.95, COLORS.wood);
+  b.box(0.8, 0.06, 0.24, stone, cross, 0, d / 2 + 0.05);
+  for (const s of [-1, 1]) {
+    b.box(0.16, 1.75, 0.16, brick, cross + (s * span) / 2, 0, d / 2 - 0.08);
+    b.cone(0.13, 0, 0.4, slate, cross + (s * span) / 2, 1.75, d / 2 - 0.08, 4);
+  }
+  arch('x', 1.12, 0.6, cross + span / 2, 0.24, 0.8, glass[1]);
+  // A little turret where the roofs meet.
+  b.cone(0.13, 0.13, 0.35, stone, cross, 2.6, 0, 6);
+  b.cone(0.19, 0, 0.75, slate, cross, 2.95, 0, 6);
+
+  // Windows between buttresses.
+  [-1.62, -0.95, -0.28].forEach((x, i) => {
+    arch('z', x, 0.2, 1.15, 0.26, 0.55, nth(glass, i));
+    arch('z', x, 1.2, 0.65, 0.2, 0.36, nth(glass, i + 2));
+    b.box(0.1, 0.8, 0.14, stone, x + 0.33, 0, 1.17);
+  });
+  arch('z', 2.05, 0.2, 1.15, 0.26, 0.55, glass[3]);
+  arch('x', 0, 0.45, east + 0.64, 0.26, 0.8, glass[2]);
+
+  // The tower: a brick shaft, an open belfry for the bell, and the spire.
+  const t = -w / 2 + 0.6;
+  const shaft = 2.4;
+  const belfry = 3.4;
+  b.box(1.06, shaft, 1.06, brick, t, 0, 0);
+  for (const x of [-1, 1])
+    for (const z of [-1, 1]) {
+      b.box(0.24, 1.9, 0.24, brick, t + x * 0.48, 0, z * 0.48);
+      b.cone(0.17, 0, 0.3, stone, t + x * 0.48, 1.9, z * 0.48, 4);
+      // The post in front of the bell, as seen by the camera, is the thinnest.
+      const post = x + z === 2 ? 0.07 : 0.15;
+      b.box(post, belfry - shaft, post, brick, t + x * 0.43, shaft, z * 0.43);
+      b.cone(0.12, 0, 0.5, slate, t + x * 0.42, belfry + 0.1, z * 0.42, 4);
+    }
+  for (const y of [0.75, 1.5]) b.box(1.1, 0.06, 1.1, stone, t, y, 0);
+  b.box(1.16, 0.09, 1.16, stone, t, shaft - 0.04, 0);
+  b.box(1.08, 0.11, 1.08, stone, t, belfry, 0);
+  arch('z', t, 0, 0.53, 0.42, 0.7, COLORS.wood);
+  arch('z', t, 0.92, 0.53, 0.2, 0.48, glass[0]);
+  disc('z', 0.27, gold, t, 1.98, 0.545);
+  disc('z', 0.22, COLORS.white, t, 1.98, 0.555);
+  b.box(0.035, 0.17, 0.02, COLORS.dark, t, 1.98, 0.555);
+  b.box(0.13, 0.035, 0.02, COLORS.dark, t + 0.05, 1.965, 0.555);
+  b.cone(0.52, 0, h - 0.2 - belfry - 0.11, slate, t, belfry + 0.11, 0, 8);
+  // A golden cross on top.
+  b.box(0.05, 0.42, 0.05, gold, t, h - 0.42, 0);
+  b.box(0.24, 0.05, 0.05, gold, t, h - 0.19, 0);
 }
 
 function addCastle(b: Builder, building: Building): void {

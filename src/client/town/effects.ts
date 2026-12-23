@@ -25,7 +25,8 @@ interface Flower {
   turn: number;
 }
 
-const BITS = 260;
+/** Enough for 30 cars that all leave a trail. */
+const BITS = 800;
 const FLOWERS = 24;
 const FLOWER_LIFE = 9;
 
@@ -121,6 +122,11 @@ export class Effects {
   /** Little stars of a tapped car. */
   sparkle(at: THREE.Vector3): void {
     this.burst(at, 12, CONFETTI, { out: 2.4, up: 3.6, life: 0.8, size: 0.2, gravity: 6 });
+  }
+
+  /** A few bits behind a car that is celebrating. */
+  trail(at: THREE.Vector3): void {
+    this.burst(at, 3, CONFETTI, { out: 1.3, up: 4, life: 1, size: 0.3, gravity: 5 });
   }
 
   puff(at: THREE.Vector3): void {

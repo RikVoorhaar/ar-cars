@@ -6,6 +6,8 @@ import { hashString } from './town/random.ts';
  */
 const MASTER_VOLUME = 0.5;
 const MAX_VOICES = 6;
+/** The long jingle, which other sounds do not push out. */
+const CELEBRATION_KEY = 'celebration';
 
 interface Voice {
   key: string;
@@ -107,7 +109,7 @@ function openVoice(
   const same = voices.filter((v) => v.key === key);
   const surplus =
     voices.length - same.length >= MAX_VOICES
-      ? voices.filter((v) => v.key !== key).slice(0, 1)
+      ? voices.filter((v) => v.key !== key && v.key !== CELEBRATION_KEY).slice(0, 1)
       : [];
   for (const old of [...same, ...surplus]) {
     old.out.gain.setTargetAtTime(0, t, 0.012);
@@ -403,6 +405,92 @@ export function playFanfare(): void {
       pluck: true,
     });
   });
+}
+
+/** All butterflies were found: a merry tune of 32 beats that lasts exactly ten seconds. */
+export function playCelebration(): void {
+  const beat = 10 / 32;
+  const notes: Note[] = [];
+  const add = (at: number, beats: number, n: number, gain: number, type: OscillatorType) =>
+    notes.push({
+      at: at * beat,
+      length: beats * beat,
+      frequency: pitch(n),
+      type,
+      gain,
+      attack: 0.01,
+      pluck: true,
+    });
+  // [semitones above middle C, beats]
+  const tune = [
+    [12, 1],
+    [12, 0.5],
+    [14, 0.5],
+    [16, 1],
+    [19, 1],
+    [17, 1],
+    [14, 0.5],
+    [17, 0.5],
+    [21, 2],
+    [19, 1],
+    [16, 0.5],
+    [19, 0.5],
+    [24, 1],
+    [19, 1],
+    [17, 0.5],
+    [16, 0.5],
+    [14, 0.5],
+    [16, 0.5],
+    [14, 2],
+    [12, 1],
+    [12, 0.5],
+    [14, 0.5],
+    [16, 1],
+    [19, 1],
+    [21, 1],
+    [17, 0.5],
+    [21, 0.5],
+    [24, 2],
+    [23, 0.5],
+    [21, 0.5],
+    [19, 0.5],
+    [17, 0.5],
+    [16, 1],
+    [14, 1],
+    [19, 0.5],
+    [23, 0.5],
+    [24, 3],
+  ] as const;
+  let at = 0;
+  for (const [n, beats] of tune) {
+    add(at, beats * 1.05, n, 0.2, 'triangle');
+    add(at, beats * 0.9, n + 12, 0.05, 'square');
+    at += beats;
+  }
+  // Oom-pah underneath, one chord for each bar.
+  const chords = [
+    [0, 4, 7],
+    [5, 9, 12],
+    [0, 4, 7],
+    [-5, 2, 5],
+    [0, 4, 7],
+    [5, 9, 12],
+    [-5, 2, 5],
+    [0, 4, 7],
+  ];
+  chords.forEach(([root, third, fifth], bar) => {
+    for (const half of [0, 2]) {
+      if (bar === 7 && half) break;
+      add(bar * 4 + half, 0.9, root! - 12 + (half ? 7 : 0), 0.24, 'triangle');
+      for (const n of [third!, fifth!]) add(bar * 4 + half + 1, 0.5, n, 0.07, 'triangle');
+    }
+    // Twinkles on the way up at the end of every other bar.
+    if (bar % 2)
+      [third!, fifth!, third! + 12, fifth! + 12].forEach((n, i) =>
+        add(bar * 4 + 2 + i / 2, 0.5, n + 12, 0.06, 'sine'),
+      );
+  });
+  playNotes(CELEBRATION_KEY, notes, 0.7);
 }
 
 let popCount = 0;

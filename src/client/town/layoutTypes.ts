@@ -128,7 +128,7 @@ export interface CityLayout {
     depth: number;
     height: number;
     turn: number;
-    kind: 'house' | 'shop' | 'tower' | 'station' | 'other';
+    kind: 'house' | 'shop' | 'tower' | 'station' | 'church' | 'other';
   }[];
 }
 

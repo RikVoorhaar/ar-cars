@@ -4,6 +4,8 @@ import type { SolidPoint, TapTarget } from './layoutTypes.ts';
 /** How many hide at once, and how many make a full collection. */
 const HIDING = 9;
 export const COLLECTION = 10;
+/** A full collection makes all cars race around this long, in seconds. */
+export const CELEBRATION = 10;
 /** A found butterfly hides somewhere else after this many seconds. */
 const BACK_AFTER = 4;
 /** New ones hide at least this far from the others and from where the last one was found. */

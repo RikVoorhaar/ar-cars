@@ -81,4 +81,7 @@ TypeScript, Three.js, Svelte 5 + Vite, js-aruco2, Bun + SQLite + WebSockets.
   feeds both halves.
 - **Following:** tapping a train makes the view follow it until a one-finger drag.
 - **Butterflies:** they hide at random places and come back elsewhere. Ten make a collection.
+  Then all cars go twice as fast for 10 s and leave trails of confetti, to a jingle that lasts as long.
+- **Church:** beside the Ferris wheel and about as tall. Every tap rings the next note of Frère
+  Jacques. Notes that are tapped too early wait for their turn, so hammering plays it in rhythm.
 - Page numbers of printed pages never change, so old printouts keep working.

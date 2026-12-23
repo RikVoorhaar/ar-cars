@@ -45,7 +45,8 @@ export type BuildingStyle =
   | 'market'
   | 'museum'
   | 'cafe'
-  | 'greenroof';
+  | 'greenroof'
+  | 'church';
 export type Building = CityLayout['buildings'][number] & {
   style: BuildingStyle;
   /** Height of the ground here. */
@@ -64,6 +65,7 @@ const KIND: Partial<Record<BuildingStyle, Building['kind']>> = {
   petrol: 'other',
   boathouse: 'other',
   castle: 'other',
+  church: 'church',
   warehouse: 'other',
   shed: 'other',
   glasshouse: 'tower',
@@ -105,6 +107,7 @@ export const BUILDINGS: readonly Building[] = [
   // Next to the fair.
   building('toys', -16.1, -9, [2.4, 1.6, 1.4], 1, EAST),
   building('icecream', -16.1, -11.9, [2.4, 1.6, 1.4], 0, EAST),
+  building('church', -20, -17, [6.2, 3, 5.7], 0),
   // On the square.
   building('bakery', -9.45, -1.5, [2.4, 1.6, 1.3], 4, EAST, IN),
   building('flowers', -9.45, 1.5, [2.4, 1.6, 1.3], 2, EAST, IN),

@@ -17,7 +17,8 @@ of a 3D vehicle with spinning wheels, and it shows up live on every device that 
    until you drag. There are five railways, a rail yard, a sea port, a zoo with over 40 kinds of
    animals, a Halloween neighborhood where it is always evening, and a racing circuit where cars and
    trains go 2.5 times as fast.
-6. **Find the butterflies** hiding around town. Ten make a full collection. Stuck? Tap the
+6. **Find the butterflies** hiding around town. Ten make a full collection, and then all
+   cars race around at double speed in a cloud of confetti. Stuck? Tap the
    butterfly counter for a hint.
 
 Trains can be colored too. A steam engine picks up the carriages and wagons you scan. The red

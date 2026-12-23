@@ -19,6 +19,9 @@ const GAP = 0.5;
 const BOOST = 1.75;
 const BOOST_CORNERING = 1.7;
 const BOOST_SECONDS = 6;
+/** How much faster everybody goes during a celebration, and how long it takes to get there. */
+const RUSH = 2;
+const RUSH_RAMP = 0.5;
 /** Behind a car that is still turning, whose tail swings out. */
 const BEND_GAP = 1;
 const STOP_LINE_MARGIN = 0.45;
@@ -72,6 +75,8 @@ export class Traffic implements CrossingControl {
   private waiting: Waiting[] = [];
   private readonly barred = new Set<number>();
   private time = 0;
+  /** Seconds left in which everybody goes faster. */
+  private rushing = 0;
   private granted = 0;
   private readonly random: Random;
   readonly network: Network;
@@ -105,6 +110,11 @@ export class Traffic implements CrossingControl {
     if (car) car.boost = BOOST_SECONDS;
   }
 
+  /** Everybody goes twice as fast for this many seconds. */
+  rush(seconds: number): void {
+    this.rushing = seconds;
+  }
+
   get driving(): Iterable<TrafficCar> {
     return this.cars.values();
   }
@@ -117,6 +127,12 @@ export class Traffic implements CrossingControl {
   /** Long pauses, such as a tab in the background, are skipped rather than caught up. */
   step(dt: number): void {
     let left = Math.min(Math.max(dt, 0), MAX_FRAME);
+    if (this.rushing > 0) {
+      // Time itself runs faster, so that everybody still brakes and turns as well as before.
+      const pace = 1 + (RUSH - 1) * Math.min(1, this.rushing / RUSH_RAMP);
+      this.rushing -= left;
+      left *= pace;
+    }
     while (left > 1e-9) {
       const h = Math.min(left, MAX_STEP);
       left -= h;

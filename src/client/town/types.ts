@@ -13,6 +13,8 @@ export interface Town {
   removeCar(id: string): void;
   /** Glide to a butterfly that is still hiding. */
   showButterfly(): void;
+  /** All cars go twice as fast for a while, in a cloud of confetti. */
+  celebrate(seconds: number): void;
   /** Pause rendering, e.g. while the camera is open. */
   setPaused(paused: boolean): void;
   dispose(): void;
