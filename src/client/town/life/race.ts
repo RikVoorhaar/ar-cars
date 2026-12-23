@@ -66,7 +66,7 @@ function createBullet(world: World, race: RaceTown): Update {
     effects.sparkle(consist.cars[car]!.root.locate(spot, 0, 1.6, 0));
   });
   return (dt, time) => {
-    run.update(dt);
+    run.update(dt * world.pace());
     consist.update(dt, time, run.track, train.s, train.speed / CRUISE);
     // It leans from side to side, as if it slaloms.
     lean = Math.max(0, lean - dt / 2);
@@ -92,7 +92,7 @@ function createRacers(world: World): Update {
   const spot = newVector();
   const updates = LIVERIES.map((livery, i): Update => {
     const id = `racer ${i}`;
-    traffic.add(id, RACER, { race: i % 2 ? 'outer' : 'inner' });
+    traffic.add(id, RACER, { home: i % 2 ? 'outer' : 'inner' });
     const root = stage.part(null);
     const body = stage.part(racerBody(livery), { parent: root, shadow: true });
     const wheels = RACER_WHEELS.flatMap(([x, z, r]) =>

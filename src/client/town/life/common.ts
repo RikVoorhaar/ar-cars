@@ -5,6 +5,7 @@ import type { CityLayout, CrossingControl, Site, TapTarget } from '../layoutType
 import type { Random } from '../random.ts';
 import type { Bits } from './bits.ts';
 import { sculpt } from './sculpt.ts';
+import type { SharedCrossing } from './overpass.ts';
 import type { Lock } from './railRun.ts';
 import type { Part, Stage } from './stage.ts';
 
@@ -15,6 +16,10 @@ export interface World {
   effects: Effects;
   layout: CityLayout;
   crossings: CrossingControl;
+  /** The street that both the railway and the S-train cross. */
+  overpass: SharedCrossing | null;
+  /** How many times faster everything on rails and on water goes at this moment. */
+  pace(): number;
   /** For each place where the railway and the S-train cross. */
   locks: readonly Lock[];
   random: Random;

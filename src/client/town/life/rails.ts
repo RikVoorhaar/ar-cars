@@ -5,7 +5,7 @@ import { createCrossings } from './railCrossings.ts';
 import type { GuestLines } from './railGuests.ts';
 import { METRO, metroCar, S_TRAIN, sTrainCar, TRAM, tramCar, WIRE } from './railModels.ts';
 import { RailRun, type RailRunOptions } from './railRun.ts';
-import { isInside, RAIL_TOP, trackShape, tunnelRanges } from './railTrack.ts';
+import { isInside, onStreet, RAIL_TOP, trackShape, tunnelRanges } from './railTrack.ts';
 import { sculpt } from './sculpt.ts';
 import { newSpot } from './track.ts';
 
@@ -44,12 +44,20 @@ function createLine(world: World, id: RailLineId) {
   const { trains: count, ...rest } = RUNS[id];
   const shapes = row(count, (i) => plans[id](i * 3 + 1));
   const length = shapes[0]!.reduce((sum, p) => sum + p.length + GAPS[id], -GAPS[id]);
+  const { overpass } = layout;
+  const streets =
+    id === 'lightRail'
+      ? layout.crossings
+      : id === 'sTrain' && overpass
+        ? [{ ...overpass, ...overpass.on.sTrain, index: 0 }]
+        : [];
   const run = new RailRun(line, {
     ...rest,
     trains: count,
     length,
     ...(id === 'lightRail' && { crossings: layout.crossings, control: world.crossings }),
     ...(id === 'sTrain' && {
+      ...(world.overpass && { crossings: streets, control: world.overpass.join() }),
       diamonds: (layout.race?.diamonds ?? []).map((d, i) => ({ ...d, lock: world.locks[i]! })),
     }),
   });
@@ -57,22 +65,17 @@ function createLine(world: World, id: RailLineId) {
   const ranges = tunnelRanges(track, line);
   const inside = (from: number, to = from) => isInside(ranges, track.length, from, to);
 
-  const streets = id === 'lightRail' ? layout.crossings : [];
-  const street = (s: number, margin: number) => {
-    const spot = track.sample(s, newSpot());
-    return streets.some((c) => Math.hypot(spot.x - c.x, spot.z - c.z) < c.roadWidth / 2 + margin);
-  };
   stage
     .part(
       trackShape(track, {
         hidden: (s) => inside(s),
-        flush: (s) => street(s, 0.6),
+        flush: onStreet(track, streets),
         ...(id === 'metro' && { sleeper: 0x8f97a6, bed: null }),
         ...(id === 'lightRail' && { bed: 0xb7dd8b }),
       }),
     )
     .fix();
-  if (id === 'lightRail') stage.part(wires(world, track, (s) => street(s, 1))).fix();
+  if (id === 'lightRail') stage.part(wires(world, track, onStreet(track, streets, 1))).fix();
 
   const spot = newVector();
   const trains = run.trains.map((state, index) => {
@@ -155,12 +158,22 @@ export function createRails(world: World): Actor & { lines: GuestLines } {
     .filter((id) => rails[id].points.length > 2)
     .map((id) => ({ id, ...createLine(world, id) }));
   const tram = lines.find(({ id }) => id === 'lightRail');
-  const crossings = tram && createCrossings(world, tram.run);
+  const members = tram?.run.gates.flatMap((g) => g.members) ?? [];
+  const { overpass } = world;
+  const crossings = createCrossings(world, [
+    ...(tram ? world.layout.crossings : []).map((crossing) => {
+      const street = members.find((m) => m.id === crossing.id);
+      return { crossing, closed: () => street?.closed ?? false };
+    }),
+    ...(overpass && world.layout.overpass
+      ? [{ crossing: world.layout.overpass, closed: () => overpass.closed, lights: true }]
+      : []),
+  ]);
   return {
     lines: Object.fromEntries(lines.map(({ id, run, tunnels }) => [id, { run, tunnels }])),
     update(dt, time) {
       for (let i = 0; i < lines.length; i++) lines[i]!.update(dt, time);
-      crossings?.update(dt, time);
+      crossings.update(dt, time);
     },
   };
 }

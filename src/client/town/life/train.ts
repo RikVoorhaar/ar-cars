@@ -3,7 +3,7 @@ import type { CityLayout } from '../layoutTypes.ts';
 import { BRIGHT, clamp, Hop, newVector, PALETTE } from './common.ts';
 import type { Actor, World } from './common.ts';
 import type { Mover } from './railDepot.ts';
-import { RailRun, type Lock, type RailTrain } from './railRun.ts';
+import { RailRun, type Lock, type RailRunOptions, type RailTrain } from './railRun.ts';
 import { RAIL_TOP } from './railTrack.ts';
 import { sculpt, type Sculpt } from './sculpt.ts';
 import { newSpot, type Track } from './track.ts';
@@ -33,7 +33,11 @@ export class TrainRun {
   readonly line: RailRun;
   private readonly train: RailTrain;
 
-  constructor(layout: Pick<CityLayout, 'railway' | 'station' | 'race'>, locks?: readonly Lock[]) {
+  constructor(
+    layout: Pick<CityLayout, 'railway' | 'station' | 'race'>,
+    locks?: readonly Lock[],
+    streets?: Pick<RailRunOptions, 'crossings' | 'control'>,
+  ) {
     const { railway, station, race } = layout;
     this.line = new RailRun(
       { points: railway, stations: [railway[station] ? station : 0], tunnels: [] },
@@ -44,6 +48,7 @@ export class TrainRun {
         dwell: STOP,
         accelerate: 1.1,
         ...raceOptions(race, locks),
+        ...streets,
       },
     );
     this.train = this.line.trains[0]!;

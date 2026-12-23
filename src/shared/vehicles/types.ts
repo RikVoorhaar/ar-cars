@@ -69,7 +69,17 @@ export interface FaceDef {
 }
 
 export type SoundKind =
-  'honk' | 'siren' | 'jingle' | 'whistle' | 'horn' | 'metro' | 'bell' | 'toot' | 'sonar';
+  | 'backup'
+  | 'digger'
+  | 'honk'
+  | 'siren'
+  | 'jingle'
+  | 'whistle'
+  | 'horn'
+  | 'metro'
+  | 'bell'
+  | 'toot'
+  | 'sonar';
 
 /**
  * A vehicle that runs on rails instead of streets.
@@ -160,5 +170,8 @@ export const VEHICLE_TYPES = [
   'submarine',
   'pirateship',
   'containership',
+  'dumptruck',
+  'garbagetruck',
+  'excavator',
 ] as const;
 export type VehicleType = (typeof VEHICLE_TYPES)[number];

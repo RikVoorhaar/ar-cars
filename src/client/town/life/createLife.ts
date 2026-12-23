@@ -21,7 +21,10 @@ import { RailGuests, sharedTunnels } from './railGuests.ts';
 import { createRace } from './race.ts';
 import { createRailYard } from './railYard.ts';
 import { createRails } from './rails.ts';
+import { createSite } from './site.ts';
 import { createSky } from './sky.ts';
+import { SharedCrossing } from './overpass.ts';
+import { rushPace } from '../traffic.ts';
 import { createSpooky } from './spooky.ts';
 import { createSquare } from './square.ts';
 import { Stage, type Part } from './stage.ts';
@@ -45,6 +48,9 @@ export function createLife(layout: CityLayout, effects: Effects, crossings: Cros
   const bits = new Bits(stage, random);
   const targets: TapTarget[] = [];
   const followed: { target: TapTarget; part: Part; height: number }[] = [];
+  /** Seconds left of a celebration, and how fast trains and boats go in it. */
+  let rushing = 0;
+  let pace = 1;
   const world: World = {
     stage,
     bits,
@@ -52,6 +58,8 @@ export function createLife(layout: CityLayout, effects: Effects, crossings: Cros
     layout,
     crossings,
     locks: (layout.race?.diamonds ?? []).map(() => ({ owner: null })),
+    overpass: layout.overpass && new SharedCrossing(crossings),
+    pace: () => pace,
     random,
     tappable(part, height, radius, tap) {
       const target: TapTarget = { position: new THREE.Vector3(), radius, tap };
@@ -81,13 +89,15 @@ export function createLife(layout: CityLayout, effects: Effects, crossings: Cros
     createChurch,
     createDolphin,
   ].map((create) => create(world));
-  // The other half of the zoo, the racing area and the Halloween neighborhood each have a stage of their own, as
-  // they are out of view most of the time.
+  // The other half of the zoo, the racing area, the construction site and the Halloween neighborhood
+  // each have a stage of their own, as they are out of view most of the time.
   const annex = new Stage();
   const beyond = new Stage();
   actors.push(createZoo(world, beyond));
   const circuit = new Stage();
   if (layout.race) actors.push(createRace({ ...world, stage: circuit }, layout.race));
+  const works = new Stage();
+  if (layout.site) actors.push(createSite({ ...world, stage: works }, layout.site));
   const spooky = layout.spooky && createSpooky({ ...world, stage: annex }, layout.spooky);
   if (spooky) actors.push(spooky);
   const guests = new RailGuests(
@@ -101,7 +111,7 @@ export function createLife(layout: CityLayout, effects: Effects, crossings: Cros
   );
   // Guests come last: they follow the lines once these have moved.
   const boats = new Port(world, targets);
-  actors.push(rails, yard, guests, boats);
+  const travellers: Actor[] = [rails, yard, guests, boats];
   stage.build();
   if (layout.zooWest) {
     beyond.build(sphereOf(boundsOf(layout.zooWest)));
@@ -111,6 +121,10 @@ export function createLife(layout: CityLayout, effects: Effects, crossings: Cros
     circuit.build(sphereOf(layout.race.bounds));
     stage.object.add(circuit.object);
   }
+  if (layout.site) {
+    works.build(sphereOf(layout.site.bounds));
+    stage.object.add(works.object);
+  }
   if (layout.spooky) annex.build(sphereOf(layout.spooky.bounds));
   stage.object.add(guests.object, boats.object);
   if (spooky) stage.object.add(annex.object, spooky.object);
@@ -119,11 +133,15 @@ export function createLife(layout: CityLayout, effects: Effects, crossings: Cros
   function update(dt: number): void {
     const step = Number.isFinite(dt) ? Math.min(LONGEST_STEP, Math.max(0, dt)) : 0;
     time += step;
+    pace = rushPace(rushing);
+    rushing = Math.max(0, rushing - step);
     for (let i = 0; i < actors.length; i++) actors[i]!.update(step, time);
+    for (const traveller of travellers) traveller.update(step * pace, time);
     bits.update(step);
     stage.update();
     if (layout.zooWest) beyond.update();
     if (layout.race) circuit.update();
+    if (layout.site) works.update();
     annex.update();
     for (let i = 0; i < followed.length; i++) {
       const { target, part, height } = followed[i]!;
@@ -138,6 +156,9 @@ export function createLife(layout: CityLayout, effects: Effects, crossings: Cros
     targets,
     trains: guests,
     boats,
+    rush(seconds) {
+      rushing = seconds;
+    },
     dispose() {
       guests.dispose();
       boats.dispose();
@@ -145,6 +166,7 @@ export function createLife(layout: CityLayout, effects: Effects, crossings: Cros
       annex.dispose();
       beyond.dispose();
       circuit.dispose();
+      works.dispose();
       stage.dispose();
     },
   };

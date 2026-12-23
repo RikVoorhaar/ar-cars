@@ -10,8 +10,9 @@ export const boundsOf = ({ x, z, width, depth }: Site): Bounds => ({
 });
 
 /** The parts of the map outside the bounds of the city. */
-export const annexes = ({ zooWest, spooky, race }: CityLayout): Bounds[] => [
+export const annexes = ({ zooWest, spooky, race, site }: CityLayout): Bounds[] => [
   ...(zooWest ? [boundsOf(zooWest)] : []),
   ...(spooky ? [spooky.bounds] : []),
   ...(race ? [race.bounds] : []),
+  ...(site ? [site.bounds] : []),
 ];

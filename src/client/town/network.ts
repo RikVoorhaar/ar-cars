@@ -1,5 +1,12 @@
 import { Path, reversed, trace, type PathPoint, type Piece, type Vec } from './path.ts';
-import { PLAN, ROUNDABOUT, roundaboutPieces, type PlanNode, type Street } from './plan.ts';
+import {
+  PLAN,
+  ROUNDABOUT,
+  roundaboutPieces,
+  SITE_NODES,
+  type PlanNode,
+  type Street,
+} from './plan.ts';
 import { ALL_NODES, ALL_STREETS, RACE_PACE, racePace } from './race.ts';
 
 /** Widest vehicle that fits everywhere without touching oncoming traffic. */
@@ -20,10 +27,12 @@ export interface Lane {
   path: Path;
   /** Lanes that can follow this one. Turns always have exactly one. */
   next: number[];
-  /** For the short lanes across the light rail: the id of that crossing. */
+  /** For the short lanes across the tracks: the id of that crossing. */
   crossing?: number;
   /** In the racing area. Only race cars use the inner lane of the circuit. */
   race?: 'bridge' | 'inner' | 'outer';
+  /** On the construction site, whose own vehicles never leave it. */
+  site?: boolean;
   /** How many times faster cars go here than elsewhere. */
   pace?: (s: number) => number;
   /** Turn lanes that share space with this one. */
@@ -145,6 +154,8 @@ export function createNetwork(
           return racePace(x, z);
         };
       }
+    if (!race && nodes === ALL_NODES && SITE_NODES.includes(from) && SITE_NODES.includes(to))
+      lanes[there]!.site = lanes[back]!.site = true;
     leaving[to]!.push(back);
     arriving[from]!.push(back);
   }

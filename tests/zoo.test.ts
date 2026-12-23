@@ -33,6 +33,8 @@ function openGates(site: Site, half: Half = 'east') {
     },
     locks: [],
     crossings: { setCrossingClosed() {}, isCrossingOccupied: () => false },
+    overpass: null,
+    pace: () => 1,
     random,
     tappable(part, height, radius, tap) {
       const target = { position: new Vector3(0, height, 0), radius, tap, part };
@@ -278,6 +280,8 @@ it('lets the visitors walk around both halves', () => {
     layout: LAYOUT,
     locks: [],
     crossings: { setCrossingClosed() {}, isCrossingOccupied: () => false },
+    overpass: null,
+    pace: () => 1,
     random,
     tappable(part, height, radius, tap) {
       if (height === 0.5 && radius === 0.32) roots.push(part);

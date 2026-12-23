@@ -286,6 +286,9 @@ export function createTown(canvas: HTMLCanvasElement, callbacks: TownCallbacks):
     if (party > 0 && nextTrail === 0) {
       nextTrail = TRAIL_EVERY;
       for (const { id } of traffic.driving) leaveTrail(id);
+      // Everything the camera can travel along with: the trains and the boats.
+      for (const { follow, position } of life.targets)
+        if (follow && position.y > UNDERGROUND && Math.random() < 0.35) effects.trail(position);
     }
     for (const [id, resident] of residents) {
       const { vehicle } = resident;
@@ -409,6 +412,7 @@ export function createTown(canvas: HTMLCanvasElement, callbacks: TownCallbacks):
     celebrate(seconds) {
       party = seconds;
       traffic.rush(seconds);
+      life.rush(seconds);
       for (const { vehicle, height } of residents.values()) {
         if (!vehicle.object.parent) continue;
         vehicle.hop();

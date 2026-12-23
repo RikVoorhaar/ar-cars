@@ -1,6 +1,7 @@
 import type { FlatPoint, RailLine } from './layoutTypes.ts';
 import { trace } from './path.ts';
 import {
+  BRIDGE_NODE,
   HEIGHT,
   layStreets,
   NODES,
@@ -23,7 +24,7 @@ import type { Bounds } from './view.ts';
 export const RACE_PACE = 2.5;
 
 /** The bridge goes straight north from the corner of the street along the harbor. */
-const CORNER = NODES.length - 1;
+const CORNER = BRIDGE_NODE;
 export const BRIDGE = {
   x: NODES[CORNER]!.x,
   /** The straight slopes; the deck lies in between. */

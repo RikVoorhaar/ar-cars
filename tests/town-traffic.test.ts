@@ -102,7 +102,8 @@ describe('traffic', () => {
       const visited = new Map<string, Set<number>>(cars.map((c) => [c.id, new Set()]));
       const atWindow = new Map<string, number>();
       // Trams come by all the time, and a little out of step at every crossing.
-      const gates = LAYOUT.crossings.map(({ id }) => ({
+      const streets = [...LAYOUT.crossings, LAYOUT.overpass!];
+      const gates = streets.map(({ id }) => ({
         id,
         closed: false,
         left: 4 + id * 5,
@@ -111,9 +112,9 @@ describe('traffic', () => {
       let trams = 0;
       let latestOnCrossing = 0;
       const nearCrossing = (pose: Pose, length: number, id: number) => {
-        const { x, z, turn, roadWidth } = LAYOUT.crossings[id]!;
+        const { x, z, turn, roadWidth, half } = streets[id]!;
         const track = { x, z, hx: Math.cos(turn), hz: -Math.sin(turn) };
-        return overlapDepth(pose, length, MAX_CAR_WIDTH, track, roadWidth, 1.3) > 0;
+        return overlapDepth(pose, length, MAX_CAR_WIDTH, track, roadWidth, 2 * half - 0.6) > 0;
       };
       const dt = 1 / 30;
       const window = 180 / dt;
@@ -198,7 +199,8 @@ describe('traffic', () => {
         expect(new Set([...lanes].map(area)).size).toBe(9);
       }
       expect(latestOnCrossing).toBeGreaterThan(0.5);
-      expect(latestOnCrossing).toBeLessThan(3.1);
+      // The one with two lines is wide.
+      expect(latestOnCrossing).toBeLessThan(4.5);
     },
     120_000,
   );

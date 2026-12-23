@@ -20,7 +20,7 @@ import {
   washArch,
   type Load,
 } from './railStock.ts';
-import { RAIL_TOP, trackShape } from './railTrack.ts';
+import { onStreet, RAIL_TOP, trackShape } from './railTrack.ts';
 import { newSpot } from './track.ts';
 import { CRUISE, createRedTrain, TrainRun } from './train.ts';
 
@@ -45,10 +45,16 @@ export function createRailYard(
   world: World,
 ): Actor & { line: RailRun; siding: GuestSiding | null; depot: RailDepot } {
   const { stage, layout, bits, effects } = world;
-  const run = new TrainRun(layout, world.locks);
+  const { overpass } = layout;
+  const street = overpass && { ...overpass, ...overpass.on.railway, index: 0 };
+  const run = new TrainRun(
+    layout,
+    world.locks,
+    street && world.overpass ? { crossings: [street], control: world.overpass.join() } : undefined,
+  );
   const { line } = run;
   const sidings = makeSidings(line.track, layout.railYard);
-  stage.part(trackShape(line.track)).fix();
+  stage.part(trackShape(line.track, { flush: onStreet(line.track, street ? [street] : []) })).fix();
   const guests: Siding | undefined = sidings[GUESTS];
   if (guests) guests.reserved = true;
   if (sidings[WASHING]) sidings[WASHING].low = true;

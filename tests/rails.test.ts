@@ -43,6 +43,7 @@ const crossing = (id: number, x: number, z: number): Crossing => ({
   turn: 0,
   index: 0,
   roadWidth: 3,
+  half: 0.95,
 });
 
 const TRAM: RailRunOptions = { length: 7.08, trains: 2, cruise: 2.5 };

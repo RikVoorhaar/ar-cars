@@ -18,7 +18,9 @@ import {
   riverX,
   coastX,
   SEA,
+  type PlanNode,
   ROUNDABOUT,
+  SINGLE_TRACK,
   shifted,
   simplify,
 } from '../plan.ts';
@@ -260,7 +262,7 @@ export function addStreets(b: Builder, network: Network): void {
     if (node.kind !== 'tunnel') into(node).polygon(simplify(junctionOutline(i)), COLORS.road, 0);
   });
 
-  // Sidewalks with their kerbs, open where the light rail passes.
+  // Sidewalks with their kerbs, open where trains pass.
   const crossings = NODES.filter((n) => n.kind === 'rails');
   // The bridge to the racing area starts on the corner of the street along the harbor.
   const mouth = (p: Vec) =>
@@ -300,11 +302,14 @@ export function addStreets(b: Builder, network: Network): void {
       b.ribbon(edge, y, edge, HEIGHT.country, COLORS.sidewalk, true);
   }
   // Smooth panels for the rails to lie in, all the way across.
-  for (const { x, z, turn } of LAYOUT.crossings) {
+  for (const { x, z, turn, half } of [
+    ...LAYOUT.crossings,
+    ...(LAYOUT.overpass ? [LAYOUT.overpass] : []),
+  ]) {
     b.place(x, 0, z, turn);
-    b.box(2 * (PLAN.roadHalfWidth + PLAN.sidewalk), 0.08, 1.9, 0x9b9fb0, 0, -0.074, 0);
+    b.box(2 * (PLAN.roadHalfWidth + PLAN.sidewalk), 0.08, 2 * half, 0x9b9fb0, 0, -0.074, 0);
     for (const s of [-1, 1])
-      b.box(2 * PLAN.roadHalfWidth, 0.004, 0.1, COLORS.yellow, 0, 0.006, s * 0.86);
+      b.box(2 * PLAN.roadHalfWidth, 0.004, 0.1, COLORS.yellow, 0, 0.006, s * (half - 0.09));
   }
 
   const paint = (p: Vec, tx: number, tz: number, along: number, across: number, y = 0.012) =>
@@ -386,7 +391,7 @@ function addDuck(b: Builder, x: number, y: number, z: number, size: number, turn
 /** Leaves gaps in a sidewalk where one of these places is on its street. */
 function cutAt(
   middle: readonly PathPoint[],
-  places: readonly Vec[],
+  places: readonly PlanNode[],
   closed: boolean,
   also: (p: Vec) => boolean,
 ): { line: PathPoint[]; whole: boolean }[] {
@@ -395,7 +400,8 @@ function cutAt(
     also(p) ||
     places.some((q) => {
       const [u, v] = [Math.abs(p.x - q.x), Math.abs(p.z - q.z)];
-      return (u < 0.95 && v < near) || (v < 0.95 && u < near);
+      const half = q.half ?? SINGLE_TRACK;
+      return (u < half && v < near) || (v < half && u < near);
     });
   const dense: PathPoint[] = [];
   middle.forEach((a, i) => {

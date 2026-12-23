@@ -126,7 +126,7 @@ function createTrains(world: World, { line }: SpookyTown): Update {
     };
   });
   return (dt, time) => {
-    run.update(dt);
+    run.update(dt * world.pace());
     for (const { state, consist, puff } of trains) {
       consist.station(dt, state.wait);
       consist.update(dt, time, run.track, state.s, state.speed / CRUISE);

@@ -25,8 +25,8 @@ interface Flower {
   turn: number;
 }
 
-/** Enough for 30 cars that all leave a trail. */
-const BITS = 800;
+/** Enough for 30 cars, all trains and all boats to leave a trail. */
+const BITS = 1500;
 const FLOWERS = 24;
 const FLOWER_LIFE = 9;
 

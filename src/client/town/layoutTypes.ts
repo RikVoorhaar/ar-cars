@@ -2,6 +2,7 @@ import type { Object3D, Vector3 } from 'three';
 import type { RailRole } from '../../shared/vehicles/types.ts';
 import type { Vehicle } from '../vehicle/types.ts';
 import type { RaceTown } from './race.ts';
+import type { SiteTown } from './site.ts';
 import type { SpookyTown } from './spooky.ts';
 
 /**
@@ -55,7 +56,7 @@ export interface RailLine {
 }
 export type RailLineId = 'sTrain' | 'metro' | 'lightRail';
 
-/** Where the light rail crosses a street at the same level. */
+/** Where trains cross a street at the same level. */
 export interface Crossing {
   id: number;
   /** Middle of the crossing, on the track. */
@@ -67,9 +68,16 @@ export interface Crossing {
   index: number;
   /** Width of the street, without sidewalks. */
   roadWidth: number;
+  /** How far the tracks reach along the street, from the middle. */
+  half: number;
+}
+/** A crossing of several tracks, which belong to different lines. */
+export interface WideCrossing extends Omit<Crossing, 'index'> {
+  /** Where each line crosses the middle of the street. */
+  on: { railway: FlatPoint; sTrain: FlatPoint };
 }
 
-/** Lets the light rail stop the traffic. Implemented by Traffic. */
+/** Lets trains stop the traffic. Implemented by Traffic. */
 export interface CrossingControl {
   /** Cars stop before a closed crossing; cars already on it drive off. */
   setCrossingClosed(id: number, closed: boolean): void;
@@ -97,6 +105,8 @@ export interface CityLayout {
    */
   rails: Record<RailLineId, RailLine>;
   crossings: Crossing[];
+  /** On the way to the construction site, across the railway and the S-train; null leaves it out. */
+  overpass: WideCrossing | null;
   /**
    * Sidings that leave the railway and join it again further on. Trains rest between the distances
    * `from` and `to` along each of them, on the railYard site.
@@ -113,6 +123,8 @@ export interface CityLayout {
   spooky: SpookyTown | null;
   /** The racing area behind the harbor, which the railway runs through; null leaves it out. */
   race: RaceTown | null;
+  /** The construction site beside it; null leaves it out. */
+  site: SiteTown | null;
   /**
    * Many small places all over the city where a butterfly can sit, in plain view of the camera
    * but not obvious: on roofs, walls, trees, benches, flower beds, bridges.
@@ -184,5 +196,7 @@ export interface Life {
   targets: readonly TapTarget[];
   trains: GuestTrains;
   boats: Boats;
+  /** Trains and boats go twice as fast for this many seconds. */
+  rush(seconds: number): void;
   dispose(): void;
 }

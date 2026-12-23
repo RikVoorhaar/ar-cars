@@ -196,6 +196,26 @@ export function playVehicleSound(kind: SoundKind, seed: string): void {
     playLifeSound(TRAIN_SOUNDS[kind as keyof typeof TRAIN_SOUNDS], seed);
     return;
   }
+  if (kind === 'digger') {
+    playLifeSound('dig', seed);
+    return;
+  }
+  if (kind === 'backup') {
+    // Beep, beep, beep, and a friendly toot.
+    const tones = [0, 0.36, 0.72].map((at) => ({ at, length: 0.2, frequency: pitch(24) * tune }));
+    playNotes(seed, [
+      ...tones.map((note): Note => ({ ...note, type: 'square', gain: 0.12 })),
+      ...[0, 4].map((n): Note => ({
+        at: 1.05,
+        length: 0.4,
+        frequency: pitch(n) * tune,
+        type: 'square',
+        gain: 0.15,
+        attack: 0.02,
+      })),
+    ]);
+    return;
+  }
   if (kind === 'sonar') {
     // A ping and its echo from the bottom of the sea.
     const ping = (at: number, gain: number) => ({

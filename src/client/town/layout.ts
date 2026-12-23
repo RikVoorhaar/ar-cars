@@ -1,4 +1,11 @@
-import type { CityLayout, Crossing, FlatPoint, RailLine, SolidPoint } from './layoutTypes.ts';
+import type {
+  CityLayout,
+  Crossing,
+  FlatPoint,
+  RailLine,
+  SolidPoint,
+  WideCrossing,
+} from './layoutTypes.ts';
 import { trace } from './path.ts';
 import { PERCHES } from './perches.ts';
 import { closedLine, type Corner, evenly, level, nearest, SPACING } from './railLines.ts';
@@ -7,13 +14,16 @@ import {
   footpaths,
   HEIGHT,
   NODES,
+  OVERPASS,
   PLAN,
   RIVER,
   riverX,
   roundedRoute,
   SEA,
+  SINGLE_TRACK,
 } from './plan.ts';
 import { RACE, RACE_DETOUR } from './race.ts';
+import { SITE } from './site.ts';
 import { SPOOKY } from './spooky.ts';
 
 /**
@@ -144,10 +154,10 @@ export const BUILDINGS: readonly Building[] = [
   ...[1.9, 2.3, 1.7, 2.1, 2.45].map((h, i) =>
     building('canal', -4.6 + i * 1.72, -39, [1.6, 1.6, h], [3, 5, 1, 6, 2][i]),
   ),
-  ...[2.2, 1.8, 2.5, 2, 1.75, 2.35, 2.05].map((h, i) =>
-    building('canal', 10.7 + i * 1.72, -39, [1.6, 1.6, h], [0, 7, 1, 4, 5, 3, 2][i]),
+  ...[2.2, 1.8, 2.5, 2, 1.75].map((h, i) =>
+    building('canal', 10.7 + i * 1.72, -39, [1.6, 1.6, h], [0, 7, 1, 4, 5][i]),
   ),
-  building('warehouse', 23.6, -39.2, [2.7, 1.9, 2.1], 0),
+  building('warehouse', 24.7, -39.2, [2.7, 1.9, 2.1], 0),
   building('shed', 60.4, -27.4, [4, 3.6, 1.75], 0, -EAST),
   // The new quarter by the metro.
   building('glasshouse', 38, -19.6, [2.7, 2.5, 5.2], 0),
@@ -167,7 +177,7 @@ export const BUILDINGS: readonly Building[] = [
 export const S_STATIONS = [
   { x: -6.2, z: 25.9 },
   { x: 58.3, z: -1 },
-  { x: 17.5, z: -46.8 },
+  { x: 34, z: -46.8 },
   { x: -26, z: -46.8 },
 ] as const;
 export const METRO_STATIONS = [
@@ -304,7 +314,7 @@ const lightRail: RailLine = (() => {
     { x: 52.8, z: -29.9, r: 3 },
     { x: 33, z: -29.9, r: 3 },
   ]);
-  const streets = NODES.filter((n) => n.kind === 'rails');
+  const streets = NODES.filter((n) => n.kind === 'rails' && !n.half);
   const points = flat.map((p) => {
     // Up to the level of a street, over the width of its sidewalks too.
     const near = Math.min(...streets.map((n) => Math.hypot(n.x - p.x, n.z - p.z)));
@@ -318,13 +328,36 @@ const lightRail: RailLine = (() => {
   };
 })();
 
-const crossings: Crossing[] = NODES.filter((n) => n.kind === 'rails').map(({ x, z }, id) => {
+const LEVEL = NODES.filter((n) => n.kind === 'rails');
+const crossings: Crossing[] = LEVEL.filter((n) => !n.half).map(({ x, z }, id) => {
   const { points } = lightRail;
   const index = nearest(points, x, z);
   const [a, b] = [points[index - 1]!, points[index + 1]!];
   const alongX = Math.abs(b.x - a.x) > Math.abs(b.z - a.z);
-  return { id, x, z, turn: alongX ? 0 : EAST, index, roadWidth: 2 * PLAN.roadHalfWidth };
+  return {
+    id,
+    x,
+    z,
+    turn: alongX ? 0 : EAST,
+    index,
+    roadWidth: 2 * PLAN.roadHalfWidth,
+    half: SINGLE_TRACK,
+  };
 });
+const overpass: WideCrossing = (() => {
+  // Traffic numbers the crossings in the order of the street plan.
+  const id = LEVEL.findIndex((n) => n.half);
+  const { x, z, half } = LEVEL[id]!;
+  return {
+    id,
+    x,
+    z,
+    turn: 0,
+    roadWidth: 2 * PLAN.roadHalfWidth,
+    half: half!,
+    on: { railway: { x, z: OVERPASS.railway }, sTrain: { x, z: OVERPASS.sTrain } },
+  };
+})();
 
 /** The straight part of the sidings; their switches lie outside of it. */
 const YARD = { x: 52, z: -37.2, turn: 0, width: 22, depth: 11.86, y: HEIGHT.country };
@@ -411,6 +444,7 @@ export const LAYOUT: CityLayout = {
   station: nearest(railway, PLATFORM.x, 22.9),
   rails: { sTrain, metro, lightRail },
   crossings,
+  overpass,
   railYard: { sidings },
   perches: PERCHES,
   river: {
@@ -426,6 +460,7 @@ export const LAYOUT: CityLayout = {
   zooWest: { x: -57.35, z: -33.1, turn: 0, width: 24, depth: 17, y: HEIGHT.country },
   spooky: SPOOKY,
   race: RACE,
+  site: SITE,
   buildings: BUILDINGS.map(({ x, z, width, depth, height, turn, kind }) => ({
     x,
     z,

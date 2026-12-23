@@ -42,6 +42,19 @@ export function isInside(
 }
 
 /** Gravel, sleepers and two rails. */
+/** Whether a place on a track is on one of these streets, or within `margin` of it. */
+export function onStreet(
+  track: Track,
+  streets: readonly { x: number; z: number; roadWidth: number }[],
+  margin = 0.6,
+): (s: number) => boolean {
+  const spot = newSpot();
+  return (s) => {
+    track.sample(s, spot);
+    return streets.some((c) => Math.hypot(spot.x - c.x, spot.z - c.z) < c.roadWidth / 2 + margin);
+  };
+}
+
 export function trackShape(track: Track, look: TrackLook = {}): Sculpt {
   const { sleeper = 0x9a6b47, bed = 0xd8c9b0, flush = () => false, hidden = () => false } = look;
   const s = sculpt();

@@ -56,19 +56,24 @@ interface Car extends TrafficCar {
   trail: Lane[];
   /** The granted turn, from the stop line until the tail has left it. */
   turn: Lane | null;
-  /** A race car, which never leaves its lane of the circuit. */
-  racing: boolean;
+  /** Race cars never leave their lane of the circuit, and diggers never leave their site. */
+  home: Home | null;
   /** Counts up with every granted turn; lower goes first. */
   order: number;
   requestedAt: number | null;
 }
+/** How many times faster everything goes with this many seconds left of a celebration. */
+export const rushPace = (left: number): number =>
+  1 + (RUSH - 1) * Math.min(1, Math.max(0, left) / RUSH_RAMP);
 interface Waiting {
   id: string;
   length: number;
   entrance: boolean;
-  race: RaceLane | null;
+  home: Home | null;
 }
-export type RaceLane = 'inner' | 'outer';
+/** A lane of the circuit, or the construction site. */
+export type Home = 'inner' | 'outer' | 'site';
+const belongs = (lane: Lane, home: Home) => (home === 'site' ? !!lane.site : lane.race === home);
 
 export class Traffic implements CrossingControl {
   private readonly cars = new Map<string, Car>();
@@ -87,10 +92,10 @@ export class Traffic implements CrossingControl {
   }
 
   /** The car appears as soon as there is room, possibly right away. */
-  add(id: string, length: number, options: { entrance?: boolean; race?: RaceLane } = {}): void {
+  add(id: string, length: number, options: { entrance?: boolean; home?: Home } = {}): void {
     this.remove(id);
-    const { entrance = false, race = null } = options;
-    this.waiting.push({ id, length, entrance, race });
+    const { entrance = false, home = null } = options;
+    this.waiting.push({ id, length, entrance, home });
     this.admitWaiting();
   }
 
@@ -129,7 +134,7 @@ export class Traffic implements CrossingControl {
     let left = Math.min(Math.max(dt, 0), MAX_FRAME);
     if (this.rushing > 0) {
       // Time itself runs faster, so that everybody still brakes and turns as well as before.
-      const pace = 1 + (RUSH - 1) * Math.min(1, this.rushing / RUSH_RAMP);
+      const pace = rushPace(this.rushing);
       this.rushing -= left;
       left *= pace;
     }
@@ -219,9 +224,9 @@ export class Traffic implements CrossingControl {
     return true;
   }
 
-  private placeAnywhere({ id, length, race }: Waiting): boolean {
+  private placeAnywhere({ id, length, home }: Waiting): boolean {
     const roads = this.network.lanes.filter(
-      (l) => l.kind === 'road' && (race ? l.race === race : l.race !== 'inner'),
+      (l) => l.kind === 'road' && (home ? belongs(l, home) : l.race !== 'inner'),
     );
     for (let attempt = 0; attempt < 40; attempt++) {
       const lane = roads[Math.floor(this.random() * roads.length)]!;
@@ -235,13 +240,13 @@ export class Traffic implements CrossingControl {
         return rear === null || rear > s + GAP || rear + other.length < s - length - GAP;
       });
       if (!free) continue;
-      this.place(id, length, lane, s, race !== null);
+      this.place(id, length, lane, s, home);
       return true;
     }
     return false;
   }
 
-  private place(id: string, length: number, lane: Lane, s: number, racing = false): void {
+  private place(id: string, length: number, lane: Lane, s: number, home: Home | null = null): void {
     this.cars.set(id, {
       id,
       length,
@@ -251,7 +256,7 @@ export class Traffic implements CrossingControl {
       travelled: 0,
       trail: [],
       turn: null,
-      racing,
+      home,
       order: 0,
       requestedAt: null,
       boost: 0,
@@ -320,7 +325,7 @@ export class Traffic implements CrossingControl {
     for (const car of requests) {
       const options = car.lane.next
         .map((id) => this.network.lanes[id]!)
-        .filter((turn) => !car.racing || turn.race === car.lane.race);
+        .filter((turn) => !car.home || belongs(this.network.lanes[turn.next[0]!]!, car.home));
       if (options.every((turn) => turn.crossing !== undefined && this.barred.has(turn.crossing))) {
         continue;
       }

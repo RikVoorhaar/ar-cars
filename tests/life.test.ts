@@ -87,6 +87,8 @@ function otherLayout(): CityLayout {
     zooWest: null,
     spooky: null,
     race: null,
+    overpass: null,
+    site: null,
     perches: [],
     river: { points: square(0, 0, 18).map((p) => ({ ...p, y: -0.5 })), closed: true },
     buildings: [

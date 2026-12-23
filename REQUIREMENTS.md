@@ -76,12 +76,18 @@ TypeScript, Three.js, Svelte 5 + Vite, js-aruco2, Bun + SQLite + WebSockets.
   races along once per round; signals guard the two places where it crosses the red train. Everything
   goes 2.5 times as fast there. Five race cars and the bullet train never leave; their tricks and
   sounds are those of a race, and so are those of the audience, the pits, the podium and the start.
+- **Construction site:** in the north, east of the racing area. The street to it crosses the railway and
+  the red train on a level crossing with barriers and traffic lights; cars wait for both lines. Two dump
+  trucks, a garbage truck and a concrete mixer drive there and never leave; scanned cars come and go.
+  A digger fills a truck that empties itself, and there are a bulldozer, steamrollers, two cranes,
+  workers with shovels, and pipes that play notes. Dump truck, garbage truck and excavator can be
+  printed and scanned.
 - **Zoo in two halves:** the railways run between them, and two footbridges connect them; visitors
   walk around both. Over 40 kinds of animals, each with a reaction of its own. The keeper's bell
   feeds both halves.
 - **Following:** tapping a train makes the view follow it until a one-finger drag.
 - **Butterflies:** they hide at random places and come back elsewhere. Ten make a collection.
-  Then all cars go twice as fast for 10 s and leave trails of confetti, to a jingle that lasts as long.
+  Then all cars, trains and boats go twice as fast for 10 s and leave trails of confetti, to a jingle that lasts as long.
 - **Church:** beside the Ferris wheel and about as tall. Every tap rings the next note of Frère
   Jacques. Notes that are tapped too early wait for their turn, so hammering plays it in rhythm.
 - Page numbers of printed pages never change, so old printouts keep working.

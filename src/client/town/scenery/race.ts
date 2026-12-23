@@ -1,6 +1,7 @@
 import type { FlatPoint } from '../layoutTypes.ts';
 import { HEIGHT, PLAN, QUAY_Z } from '../plan.ts';
 import { BRIDGE, CIRCUIT, isInRace, isOnBridge, RACE, roadHeight, START } from '../race.ts';
+import { isInSite } from '../site.ts';
 import type { Random } from '../random.ts';
 import type { Builder } from './builder.ts';
 import { COLORS, FLOWERS, nth, pick } from './colors.ts';
@@ -338,7 +339,7 @@ function addRaceWoods(b: Builder, random: Random): void {
     const x = minX - 16 + random() * (maxX - minX + 40);
     const z = minZ - 15 + random() * (maxZ - minZ + 15);
     const kind = random();
-    if (isInRace(x, z, 0.8) || (z > -66 && x > -49 && x < 88)) continue;
+    if (isInRace(x, z, 0.8) || isInSite(x, z, 1) || (z > -66 && x > -49 && x < 88)) continue;
     const clump = Math.sin(x * 0.33 + 1) + Math.sin(z * 0.4 - x * 0.12);
     if (kind < 0.2) {
       if (claim(x, z, 0.15)) addFlower(b, x, OUT, z, pick(FLOWERS, random), 0.16);

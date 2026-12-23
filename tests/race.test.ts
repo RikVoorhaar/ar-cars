@@ -72,7 +72,7 @@ describe('the racing area', () => {
   it('is visited by cars from the city, and race cars stay there', () => {
     const traffic = new Traffic(network, 4);
     const racers = ['a', 'b', 'c', 'd'];
-    racers.forEach((id, i) => traffic.add(id, 2, { race: i % 2 ? 'outer' : 'inner' }));
+    racers.forEach((id, i) => traffic.add(id, 2, { home: i % 2 ? 'outer' : 'inner' }));
     const cars = Array.from({ length: 16 }, (_, i) => `car${i}`);
     for (const id of cars) traffic.add(id, 2.2);
     const been = new Set<string>();

@@ -15,8 +15,8 @@ export const PLAN = {
   tunnelX: -29.3,
   tunnelZ: 5.3,
   tunnelDepth: 5,
-  /** Distance from the light rail to the stop lines in front of it. */
-  railCrossing: 1.3,
+  /** From the outer edge of the tracks at a level crossing to the stop lines in front of it. */
+  railCrossing: 0.35,
 } as const;
 
 /** Measures of the roundabout. */
@@ -34,9 +34,15 @@ export const ROUNDABOUT = {
 export const HEIGHT = { country: -0.05, sidewalk: 0.07, block: 0.11 } as const;
 
 export interface PlanNode extends Vec {
-  /** At 'rails' the light rail crosses a street; cars go straight on, one way or the other. */
+  /** At 'rails' trains cross a street; cars go straight on, one way or the other. */
   kind: 'cross' | 'roundabout' | 'tunnel' | 'rails';
+  /** At 'rails': how far the tracks reach along the street, from the middle. */
+  half?: number;
 }
+/** The light rail has a single track. */
+export const SINGLE_TRACK = 0.95;
+/** The level crossing on the way to the construction site: the railway and the S-train together. */
+export const OVERPASS = { x: 21, railway: -44, sTrain: -46.8 } as const;
 /** The street along the harbor. */
 export const QUAY_Z = -35.5;
 
@@ -62,7 +68,21 @@ export const NODES: readonly PlanNode[] = [
   { x: 43, z: 16.8, kind: 'rails' }, // 18
   { x: 34.6, z: 16.8, kind: 'rails' }, // 19
   { x: -12.5, z: QUAY_Z, kind: 'cross' }, // 20, where the bridge to the racing area begins
+  { x: OVERPASS.x, z: QUAY_Z, kind: 'cross' }, // 21, to the construction site
+  {
+    x: OVERPASS.x,
+    z: (OVERPASS.railway + OVERPASS.sTrain) / 2,
+    kind: 'rails',
+    half: (OVERPASS.railway - OVERPASS.sTrain) / 2 + SINGLE_TRACK,
+  }, // 22
+  { x: OVERPASS.x, z: -56, kind: 'cross' }, // 23, the construction site
+  { x: 36, z: -56, kind: 'cross' }, // 24
+  { x: 36, z: -76, kind: 'cross' }, // 25
 ];
+/** Where the bridge to the racing area begins. */
+export const BRIDGE_NODE = 20;
+/** Junctions of the construction site. */
+export const SITE_NODES: readonly number[] = [23, 24, 25];
 const TUNNEL_NODE = 12;
 
 /** Streets as [from, to, rounded corners on the way]. */
@@ -97,8 +117,9 @@ const STREETS: StreetPlan = [
   [11, 15, []],
   // Along the harbor and back past the farm.
   [13, 20, []],
+  [20, 21, []],
   [
-    20,
+    21,
     14,
     [
       { x: 29.4, z: QUAY_Z, r: 4 },
@@ -112,6 +133,20 @@ const STREETS: StreetPlan = [
   [17, 18, [{ x: 48, z: 16.8, r: 3.5 }]],
   [18, 19, []],
   [19, 15, []],
+  // Across the tracks to the construction site, and around it.
+  [21, 22, []],
+  [22, 23, []],
+  [23, 24, []],
+  [24, 25, []],
+  [23, 25, [{ x: OVERPASS.x, z: -76, r: 4 }]],
+  [
+    24,
+    25,
+    [
+      { x: 50, z: -56, r: 4 },
+      { x: 50, z: -76, r: 4 },
+    ],
+  ],
   [TUNNEL_NODE, 0, []],
 ];
 
@@ -130,7 +165,7 @@ const reachOf = (node: PlanNode) =>
   ({
     roundabout: ROUNDABOUT.reach,
     cross: PLAN.junction,
-    rails: PLAN.railCrossing,
+    rails: (node.half ?? SINGLE_TRACK) + PLAN.railCrossing,
     tunnel: 0,
   })[node.kind];
 
