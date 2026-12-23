@@ -1,6 +1,7 @@
 import type { CityLayout, Crossing, FlatPoint, RailLine, SolidPoint } from './layoutTypes.ts';
 import { trace } from './path.ts';
 import { PERCHES } from './perches.ts';
+import { closedLine, type Corner, evenly, level, nearest, SPACING } from './railLines.ts';
 import {
   blocks,
   footpaths,
@@ -12,6 +13,7 @@ import {
   roundedRoute,
   SEA,
 } from './plan.ts';
+import { SPOOKY } from './spooky.ts';
 
 /**
  * Where everything in the city is. The scenery draws exactly these buildings, and leaves the
@@ -176,45 +178,6 @@ export const TRAM_STOPS = [
   { x: 52.8, z: -9 },
   { x: 43, z: -29.9 },
 ] as const;
-
-type Corner = FlatPoint & { r?: number };
-const SPACING = 0.5;
-
-/** Evenly spaced points along a closed line with rounded corners. It starts halfway a straight. */
-function closedLine(start: FlatPoint, corners: readonly Corner[]): FlatPoint[] {
-  const { start: from, heading, pieces } = roundedRoute([start, ...corners, start], 0, 0);
-  // The last point is the first one again.
-  return evenly(trace(from, heading, pieces)).slice(0, -1);
-}
-
-/** The same line with its points at about `SPACING`. */
-function evenly(line: readonly FlatPoint[]): FlatPoint[] {
-  const at = [0];
-  for (let i = 1; i < line.length; i++)
-    at.push(at[i - 1]! + Math.hypot(line[i]!.x - line[i - 1]!.x, line[i]!.z - line[i - 1]!.z));
-  const length = at.at(-1)!;
-  const n = Math.round(length / SPACING);
-  let k = 0;
-  return Array.from({ length: n + 1 }, (_, i) => {
-    const s = (i / n) * length;
-    while (k < line.length - 2 && at[k + 1]! < s) k++;
-    const t = (s - at[k]!) / (at[k + 1]! - at[k]!);
-    const [a, b] = [line[k]!, line[k + 1]!];
-    return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t };
-  });
-}
-
-const nearest = (points: readonly FlatPoint[], x: number, z: number) =>
-  points.reduce(
-    (best, p, i) =>
-      Math.hypot(p.x - x, p.z - z) < Math.hypot(points[best]!.x - x, points[best]!.z - z)
-        ? i
-        : best,
-    0,
-  );
-
-const level = (points: readonly FlatPoint[], y: number): SolidPoint[] =>
-  points.map(({ x, z }) => ({ x, y, z }));
 
 /** Middle of the railway, on the ground. It runs clockwise, seen from above. */
 const railway = level(
@@ -453,6 +416,7 @@ export const LAYOUT: CityLayout = {
     closed: false,
   },
   port: { lane: seaLane, berths },
+  spooky: SPOOKY,
   buildings: BUILDINGS.map(({ x, z, width, depth, height, turn, kind }) => ({
     x,
     z,

@@ -20,6 +20,7 @@ import { RailGuests, sharedTunnels } from './railGuests.ts';
 import { createRailYard } from './railYard.ts';
 import { createRails } from './rails.ts';
 import { createSky } from './sky.ts';
+import { createSpooky } from './spooky.ts';
 import { createSquare } from './square.ts';
 import { Stage, type Part } from './stage.ts';
 import { createWalkers } from './walkers.ts';
@@ -27,6 +28,12 @@ import { createZoo } from './zoo.ts';
 
 /** Longer frames are played in slow motion instead of making everything jump. */
 const LONGEST_STEP = 0.1;
+
+/** Around a part of the map and whatever flies over it. */
+function sphereOf({ minX, maxX, minZ, maxZ }: CityLayout['bounds']): THREE.Sphere {
+  const middle = new THREE.Vector3((minX + maxX) / 2, 2, (minZ + maxZ) / 2);
+  return new THREE.Sphere(middle, Math.hypot(maxX - minX, maxZ - minZ) / 2 + 3);
+}
 
 /** Everything that moves by itself, except for the cars. */
 export function createLife(layout: CityLayout, effects: Effects, crossings: CrossingControl): Life {
@@ -70,6 +77,10 @@ export function createLife(layout: CityLayout, effects: Effects, crossings: Cros
     createZoo,
     createDolphin,
   ].map((create) => create(world));
+  // The Halloween neighborhood has a stage of its own, as it is out of view most of the time.
+  const annex = new Stage();
+  const spooky = layout.spooky && createSpooky({ ...world, stage: annex }, layout.spooky);
+  if (spooky) actors.push(spooky);
   const guests = new RailGuests(
     world,
     {
@@ -83,7 +94,9 @@ export function createLife(layout: CityLayout, effects: Effects, crossings: Cros
   const boats = new Port(world, targets);
   actors.push(rails, yard, guests, boats);
   stage.build();
+  if (layout.spooky) annex.build(sphereOf(layout.spooky.bounds));
   stage.object.add(guests.object, boats.object);
+  if (spooky) stage.object.add(annex.object, spooky.object);
 
   let time = 0;
   function update(dt: number): void {
@@ -92,6 +105,7 @@ export function createLife(layout: CityLayout, effects: Effects, crossings: Cros
     for (let i = 0; i < actors.length; i++) actors[i]!.update(step, time);
     bits.update(step);
     stage.update();
+    annex.update();
     for (let i = 0; i < followed.length; i++) {
       const { target, part, height } = followed[i]!;
       part.locate(target.position, 0, height, 0);
@@ -108,6 +122,8 @@ export function createLife(layout: CityLayout, effects: Effects, crossings: Cros
     dispose() {
       guests.dispose();
       boats.dispose();
+      spooky?.dispose();
+      annex.dispose();
       stage.dispose();
     },
   };

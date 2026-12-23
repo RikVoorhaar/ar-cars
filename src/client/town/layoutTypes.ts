@@ -1,6 +1,7 @@
 import type { Object3D, Vector3 } from 'three';
 import type { RailRole } from '../../shared/vehicles/types.ts';
 import type { Vehicle } from '../vehicle/types.ts';
+import type { SpookyTown } from './spooky.ts';
 
 /**
  * The contract between the city (streets, buildings, countryside) and the life in it (people,
@@ -105,6 +106,8 @@ export interface CityLayout {
    * which they also take backwards to moor.
    */
   port: { lane: SolidPoint[]; berths: SolidPoint[][] };
+  /** The Halloween neighborhood, a small world of its own; null leaves it out. */
+  spooky: SpookyTown | null;
   /**
    * Many small places all over the city where a butterfly can sit, in plain view of the camera
    * but not obvious: on roofs, walls, trees, benches, flower beds, bridges.

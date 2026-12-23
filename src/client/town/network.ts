@@ -1,5 +1,13 @@
 import { Path, reversed, trace, type PathPoint, type Piece, type Vec } from './path.ts';
-import { NODES, PLAN, ROUNDABOUT, roundaboutPieces, streets } from './plan.ts';
+import {
+  NODES,
+  PLAN,
+  ROUNDABOUT,
+  roundaboutPieces,
+  streets,
+  type PlanNode,
+  type Street,
+} from './plan.ts';
 
 /** Widest vehicle that fits everywhere without touching oncoming traffic. */
 export const MAX_CAR_WIDTH = 1.1;
@@ -87,7 +95,11 @@ export function overlapDepth(
   );
 }
 
-export function createNetwork(): Network {
+/** Of the city, or of another set of streets without a tunnel. */
+export function createNetwork(
+  nodes: readonly PlanNode[] = NODES,
+  plan: readonly Street[] = streets,
+): Network {
   const lanes: (Omit<Lane, 'conflicts'> & { conflicts: Map<number, Conflict> })[] = [];
   const add = (kind: Lane['kind'], points: PathPoint[]) => {
     const lane: (typeof lanes)[number] = {
@@ -103,12 +115,12 @@ export function createNetwork(): Network {
 
   const centrelines: PathPoint[][] = [];
   /** Roads that arrive at and leave from each junction. */
-  const arriving = NODES.map((): number[] => []);
-  const leaving = NODES.map((): number[] => []);
+  const arriving = nodes.map((): number[] => []);
+  const leaving = nodes.map((): number[] => []);
   let entrance = 0;
-  for (const { from, to, start, heading, pieces } of streets) {
+  for (const { from, to, start, heading, pieces } of plan) {
     const ahead = trace(start, heading, pieces, PLAN.laneOffset);
-    if (NODES[from]!.kind === 'tunnel') {
+    if (nodes[from]!.kind === 'tunnel') {
       entrance = add('entrance', ahead).id;
       arriving[to]!.push(entrance);
       centrelines.push(trace(start, heading, pieces).filter((p) => p.x > PLAN.tunnelX));
@@ -126,7 +138,7 @@ export function createNetwork(): Network {
   const roads = lanes.slice();
   const junctions: Junction[] = [];
   let crossings = 0;
-  NODES.forEach((node, n) => {
+  nodes.forEach((node, n) => {
     if (node.kind === 'tunnel') return;
     const turns: number[] = [];
     const crossing = node.kind === 'rails' ? crossings++ : undefined;

@@ -65,11 +65,12 @@ const TUNNEL_NODE = 12;
 export const QUAY_Z = -35.5;
 
 /** Streets as [from, to, rounded corners on the way]. */
-const STREETS: readonly (readonly [
+export type StreetPlan = readonly (readonly [
   number,
   number,
   readonly { x: number; z: number; r: number }[],
-])[] = [
+])[];
+const STREETS: StreetPlan = [
   [0, 1, [{ x: -25, z: -5, r: 4 }]],
   [0, 2, []],
   [0, 3, [{ x: -25, z: 16.8, r: 5 }]],
@@ -165,15 +166,17 @@ export function roundedRoute(
   return { start, heading, pieces };
 }
 
-export const streets: readonly Street[] = STREETS.map(([from, to, corners]) => ({
-  from,
-  to,
-  ...roundedRoute(
-    [NODES[from]!, ...corners, NODES[to]!],
-    reachOf(NODES[from]!),
-    reachOf(NODES[to]!),
-  ),
-}));
+export const layStreets = (nodes: readonly PlanNode[], plan: StreetPlan): Street[] =>
+  plan.map(([from, to, corners]) => ({
+    from,
+    to,
+    ...roundedRoute(
+      [nodes[from]!, ...corners, nodes[to]!],
+      reachOf(nodes[from]!),
+      reachOf(nodes[to]!),
+    ),
+  }));
+export const streets: readonly Street[] = layStreets(NODES, STREETS);
 
 /** The way around a roundabout: in at `offset` right of the arm's middle, out after `turn`. */
 export function roundaboutPieces(

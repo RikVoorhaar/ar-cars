@@ -52,13 +52,14 @@ export class View {
   private centre: Flat;
   private readonly box: { x0: number; x1: number; y0: number; y1: number };
 
-  constructor(bounds: Bounds) {
-    const corners = [
-      project(bounds.minX, 0, bounds.minZ),
-      project(bounds.maxX, 0, bounds.minZ),
-      project(bounds.maxX, 0, bounds.maxZ),
-      project(bounds.minX, 0, bounds.maxZ),
-    ];
+  /** The city, and possibly a neighborhood outside of it. */
+  constructor(bounds: Bounds, annex: Bounds = bounds) {
+    const corners = [bounds, annex].flatMap(({ minX, maxX, minZ, maxZ }) => [
+      project(minX, 0, minZ),
+      project(maxX, 0, minZ),
+      project(maxX, 0, maxZ),
+      project(minX, 0, maxZ),
+    ]);
     this.box = {
       x0: Math.min(...corners.map((c) => c.x)),
       x1: Math.max(...corners.map((c) => c.x)),

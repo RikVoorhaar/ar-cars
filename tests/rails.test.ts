@@ -316,7 +316,7 @@ it('gives every moving train targets that move smoothly, also below ground', () 
   expect(deepest).toBeLessThan(-1);
   let meshes = 0;
   life.object.traverse((o) => {
-    if (o instanceof Mesh) meshes++;
+    if (o instanceof Mesh && !o.frustumCulled) meshes++;
   });
   expect(meshes).toBeLessThanOrEqual(2);
   life.dispose();

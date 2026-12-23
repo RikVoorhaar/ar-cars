@@ -190,8 +190,11 @@ export class Stage {
     return part;
   }
 
-  /** Call once, after all parts exist. */
-  build(): void {
+  /**
+   * Call once, after all parts exist. If none of them ever leaves a certain place, nothing is drawn
+   * while that is out of view.
+   */
+  build(within?: THREE.Sphere): void {
     const height = Math.max(1, Math.ceil((this.slots * TEXELS) / WIDTH));
     this.data = new Float32Array(WIDTH * height * 4);
     const texture = new THREE.DataTexture(
@@ -247,7 +250,8 @@ export class Stage {
       const geometry = mergeGeometries(geometries);
       const mesh = new THREE.Mesh(geometry, material);
       // The parts are all over town, whatever the bounds of the merged shape say.
-      mesh.frustumCulled = false;
+      mesh.frustumCulled = within !== undefined;
+      if (within) geometry.boundingSphere = within;
       mesh.receiveShadow = true;
       mesh.matrixAutoUpdate = false;
       this.object.add(mesh);

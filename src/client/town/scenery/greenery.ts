@@ -12,7 +12,8 @@ import {
   outside,
 } from '../plan.ts';
 import type { Random } from '../random.ts';
-import type { Builder } from './builder.ts';
+import { isInSpooky } from '../spooky.ts';
+import { Builder } from './builder.ts';
 import { COLORS, FLOWERS, nth, pick } from './colors.ts';
 import { hidesStreet, isFree, isTrack, surfaceAt } from './ground.ts';
 import { hillHeight } from './landmarks.ts';
@@ -177,7 +178,8 @@ function addStreetFurniture(b: Builder, garden: Garden): void {
   }
 }
 
-function addGardens(b: Builder, garden: Garden, random: Random): void {
+function addGardens(builder: Builder, garden: Garden, random: Random): void {
+  const b = builder;
   const hedge = (x0: number, z0: number, x1: number, z1: number, h?: number) => {
     addHedge(b, x0, z0, x1, z1, insideBlock((x0 + x1) / 2, (z0 + z1) / 2) ? IN : OUT, h);
     garden.line(x0, z0, x1, z1);
@@ -257,6 +259,7 @@ function addGardens(b: Builder, garden: Garden, random: Random): void {
 
   // Tulip fields and hay in the countryside beyond the railway.
   const tulips = (x: number, z: number, rows: number, length: number) => {
+    const b = isInSpooky(x, z) ? new Builder(String) : builder;
     b.place(x, OUT, z);
     b.box(length + 0.6, 0.03, rows * 0.7 + 0.3, 0x79bd4c, 0, 0, 0);
     for (let i = 0; i < rows; i++) {
@@ -296,10 +299,14 @@ function addWild(b: Builder, garden: Garden, random: Random): void {
     } else if (garden.claim(x, z, 0.15)) addFlower(b, x, height(x, z), z, pick(FLOWERS, random));
   }
 
-  // The countryside: woods in clumps, thinner further away.
+  // The countryside: woods in clumps, thinner further away. What would grow in the Halloween
+  // neighborhood is not drawn, but keeps its place so that everything else does too.
+  const nowhere = new Builder(String);
+  const country = b;
   for (let i = 0; i < 4200; i++) {
     const x = (minX + maxX) / 2 + (random() - 0.5) * 140;
     const z = (minZ + maxZ) / 2 + (random() - 0.5) * 112;
+    const b = isInSpooky(x, z, 0.8) ? nowhere : country;
     const gap = Math.max(minX + 1.5 - x, x - maxX + 1, minZ + 1 - z, z - maxZ + 1);
     if (gap < 0 || nearHill(x, z)) continue;
     const front = x > maxX - 1 || z > maxZ - 1;

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Random } from '../random.ts';
 import { BRIGHT, ease, easeAngle, Hop, pick, TO_CAMERA, type World } from './common.ts';
-import { sculpt } from './sculpt.ts';
+import { sculpt, type Sculpt } from './sculpt.ts';
 import type { Part } from './stage.ts';
 
 const SKIN = [0xffd9b8, 0xf6c39a, 0xe0a071, 0xb97a4c, 0x93593a, 0x7b4a30] as const;
@@ -38,6 +38,13 @@ export function randomLook(random: Random, kid: boolean): Look {
     bottom: pick(TROUSERS, random),
     dress: random() < 0.3,
   };
+}
+
+/** Other shapes than those of ordinary people. Heights are those of a grown-up. */
+export interface Costume {
+  body: Sculpt;
+  leg(): Sculpt;
+  arm(): Sculpt;
 }
 
 /** Where legs and arms are attached, for a grown-up; the origin is between the feet. */
@@ -148,6 +155,11 @@ export class Person {
     readonly look: Look,
     parent: Part | null = null,
     size = 1,
+    costume: Costume = {
+      body: bodyShape(look),
+      leg: () => legShape(look),
+      arm: () => armShape(look),
+    },
   ) {
     const { stage } = world;
     let front = TO_CAMERA;
@@ -155,11 +167,11 @@ export class Person {
     this.front = front;
     this.size = size * (look.kid ? 0.76 : 1);
     this.root = stage.part(null, { parent }).scale(this.size);
-    this.body = stage.part(bodyShape(look), { parent: this.root, shadow: true });
+    this.body = stage.part(costume.body, { parent: this.root, shadow: true });
     const limb = (shape: ReturnType<typeof sculpt>, x: number, y: number) =>
       stage.part(shape, { parent: this.body }).at(x, y, 0);
-    this.legs = [limb(legShape(look), -0.075, HIP), limb(legShape(look), 0.075, HIP)];
-    this.arms = [limb(armShape(look), -0.135, SHOULDER), limb(armShape(look), 0.135, SHOULDER)];
+    this.legs = [limb(costume.leg(), -0.075, HIP), limb(costume.leg(), 0.075, HIP)];
+    this.arms = [limb(costume.arm(), -0.135, SHOULDER), limb(costume.arm(), 0.135, SHOULDER)];
     this.time = world.random() * 20;
   }
 

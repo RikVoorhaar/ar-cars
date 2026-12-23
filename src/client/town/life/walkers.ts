@@ -1,4 +1,5 @@
 import type { LifeSound } from '../../audio.ts';
+import type { CityLayout } from '../layoutTypes.ts';
 import { Animal } from './animals.ts';
 import { BRIGHT, Hop, PALETTE, pick, TO_CAMERA } from './common.ts';
 import type { Actor, World } from './common.ts';
@@ -70,9 +71,18 @@ const EXTRAS: readonly Extra[] = [
 ];
 
 /** People out for a stroll around every block. */
-export function createWalkers(world: World): Actor {
-  const { layout, random, stage, bits } = world;
-  const tracks = layout.walkways.map(({ points, y }, i) => ({
+export const createWalkers = (world: World): Actor =>
+  createStrollers(world, world.layout.walkways, COUNT, 'walker');
+
+/** Spreads this many people over closed paths. `name` starts the names of their voices. */
+export function createStrollers(
+  world: World,
+  paths: CityLayout['walkways'],
+  people: number,
+  name: string,
+): Actor {
+  const { random, stage, bits } = world;
+  const tracks = paths.map(({ points, y }, i) => ({
     track: new Track(i % 2 ? [...points].reverse() : points, true, 0.5),
     y,
   }));
@@ -84,7 +94,7 @@ export function createWalkers(world: World): Actor {
   tracks.forEach(({ track, y }, loop) => {
     // Shares by length, with rounding that adds up.
     const before = tracks.slice(0, loop).reduce((sum, t) => sum + t.track.length, 0);
-    const share = (at: number) => Math.round((at / total) * COUNT);
+    const share = (at: number) => Math.round((at / total) * people);
     const count = Math.min(
       share(before + track.length) - share(before),
       Math.floor(track.length / 2.5),
@@ -129,7 +139,7 @@ export function createWalkers(world: World): Actor {
     const cheer = () => {
       person.cheer();
       me.wait = Math.max(me.wait, 1.5);
-      play(sounds[taps++ % sounds.length]!, `walker${id}`);
+      play(sounds[taps++ % sounds.length]!, `${name}${id}`);
     };
     tappable(person.root, 0.55, 0.36, cheer);
 
@@ -188,7 +198,7 @@ export function createWalkers(world: World): Actor {
     let dog: Animal | null = null;
     let lead: Part | null = null;
     if (extra === 'dog') {
-      dog = new Animal(world, 'dog', null, 1.15, `dog${id}`);
+      dog = new Animal(world, 'dog', null, 1.15, `${name}dog${id}`);
       const pet = dog;
       tappable(dog.root, 0.25, 0.28, () => {
         pet.tap();

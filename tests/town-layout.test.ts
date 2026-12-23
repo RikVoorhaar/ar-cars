@@ -468,7 +468,7 @@ describe('scenery', () => {
   it('is light enough for a phone', () => {
     const triangles = meshes.reduce((n, m) => n + m.geometry.getIndex()!.count / 3, 0);
     console.log(`${Math.round(triangles)} triangles in ${meshes.length} meshes`);
-    expect(meshes.length).toBeLessThanOrEqual(20);
+    expect(meshes.length).toBeLessThanOrEqual(21);
     expect(triangles).toBeLessThan(210_000);
     for (const mesh of meshes) {
       mesh.geometry.computeBoundingBox();

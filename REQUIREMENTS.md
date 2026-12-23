@@ -64,6 +64,12 @@ TypeScript, Three.js, Svelte 5 + Vite, js-aruco2, Bun + SQLite + WebSockets.
 - **Faces:** every vehicle has eyes. A tap also makes it go faster for a few seconds.
 - **Rail yard and port:** tapping a train or a boat at rest sends it off, and the next one that comes
   along takes a rest. So about as many stay on their way as before.
+- **Halloween neighborhood:** across the tracks in the south, always in the dusk. It has a station
+  and a circuit of its own with a skeleton train and a pumpkin train, and a street loop with witches
+  on broomsticks and a car made of bones, which drive by the same rules as cars. Skeletons, zombies,
+  ghosts and black cats live between ordinary houses, graveyards, dead trees and a haunted house,
+  and children walk there as everywhere. Friendly spooky: every tap ends in a laugh. Its streets are
+  not connected to the city, so scanned cars do not get there.
 - **Following:** tapping a train makes the view follow it until a one-finger drag.
 - **Butterflies:** they hide at random places and come back elsewhere. Ten make a collection.
 - Page numbers of printed pages never change, so old printouts keep working.

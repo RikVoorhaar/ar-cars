@@ -75,7 +75,7 @@ export function createTown(canvas: HTMLCanvasElement, callbacks: TownCallbacks):
   sun.shadow.intensity = 0.55;
   scene.add(sun, sun.target);
 
-  const view = new View(LAYOUT.bounds);
+  const view = new View(LAYOUT.bounds, LAYOUT.spooky?.bounds);
   const facing = new THREE.Vector3(
     Math.cos(AZIMUTH) * Math.cos(ELEVATION),
     Math.sin(ELEVATION),

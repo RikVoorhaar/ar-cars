@@ -435,6 +435,9 @@ export type LifeSound =
   | 'cluck'
   | 'woof'
   | 'meow'
+  | 'boo'
+  | 'cackle'
+  | 'groan'
   | 'quack'
   | 'ribbit'
   | 'tweet'
@@ -753,6 +756,69 @@ const LIFE: Record<LifeSound, readonly [number, number, Performance]> = {
           gain: 0.75,
           attack: 0.008,
         });
+    },
+  ],
+  // A ghost that would like to be scary.
+  boo: [
+    0.7,
+    1.15,
+    (ctx, out, t, tune, turn) => {
+      const f = 330 * tune * (1 + (turn % 3) * 0.08);
+      say(ctx, out, t, {
+        length: 1.1,
+        tune: [
+          [0, f],
+          [0.35, f * 1.6],
+          [0.75, f * 1.35],
+          [1.1, f * 0.8],
+        ],
+        mouth: [330, 760],
+        mouthTo: [430, 900],
+        type: 'triangle',
+        gain: 0.85,
+        attack: 0.12,
+        wobble: [6.5, 0.45],
+      });
+    },
+  ],
+  cackle: [
+    0.8,
+    1,
+    (ctx, out, t, tune, turn) => {
+      for (let i = 0; i < 6; i++) {
+        const f = (560 + (turn % 2) * 50 + (i < 3 ? i * 70 : 210 - i * 45)) * tune;
+        say(ctx, out, t, {
+          at: i * 0.14,
+          length: i === 5 ? 0.24 : 0.11,
+          tune: [
+            [0, f * 1.2],
+            [0.1, f * 0.85],
+          ],
+          mouth: [950, 2300],
+          gain: 0.5,
+          attack: 0.012,
+        });
+      }
+    },
+  ],
+  groan: [
+    0.75,
+    1.05,
+    (ctx, out, t, tune, turn) => {
+      const f = 135 * tune * (1 + (turn % 3) * 0.07);
+      say(ctx, out, t, {
+        length: 1,
+        tune: [
+          [0, f],
+          [0.3, f * 1.35],
+          [1, f * 0.8],
+        ],
+        mouth: [420, 900],
+        mouthTo: [650, 1150],
+        gain: 0.65,
+        attack: 0.09,
+        wobble: [9, 0.3],
+      });
     },
   ],
   meow: [

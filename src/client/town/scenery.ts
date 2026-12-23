@@ -27,6 +27,8 @@ import {
 } from './scenery/landmarks.ts';
 import { addPort } from './scenery/port.ts';
 import { addGround, addStreets } from './scenery/roads.ts';
+import { addSpooky, addSpookyGround } from './scenery/spooky.ts';
+import { isInSpooky, isSpookyPaved } from './spooky.ts';
 
 /**
  * Everything that stands still, merged into a few meshes, plus the windmill's sails. The road
@@ -69,10 +71,12 @@ export function createScenery(network: Network): Scenery {
   addGround(ground, createRandom(3));
   const streets = new Builder((x, z) => (x > 15 || z < -20 ? 'streets new' : 'streets old'));
   addStreets(streets, network);
-  for (const flat of [ground, streets])
+  const grim = new Builder(() => 'streets spooky');
+  addSpookyGround(grim, createRandom(5));
+  for (const flat of [ground, streets, grim])
     for (const [name, geometry] of flat.build()) add(geometry, name).matrixAutoUpdate = false;
 
-  const city = new Builder(partOf);
+  const city = new Builder((x, z) => (isInSpooky(x, z) ? 'spooky' : partOf(x, z)));
   const random = createRandom(20);
   addHill(city, random);
   addWindmill(city);
@@ -88,6 +92,7 @@ export function createScenery(network: Network): Scenery {
   addPort(city);
   for (const building of BUILDINGS) addBuilding(city, building);
   addGreenery(city, random);
+  addSpooky(city, createRandom(31));
   for (const [name, geometry] of city.build()) {
     const mesh = add(geometry, name);
     mesh.castShadow = true;
@@ -116,5 +121,5 @@ export function createScenery(network: Network): Scenery {
 
 /** Whether a spot on the ground is asphalt, sidewalk or water, where no flowers grow. */
 export function isPaved(x: number, z: number): boolean {
-  return surfaceAt(x, z) !== 'grass' || isRiver(x, z);
+  return surfaceAt(x, z) !== 'grass' || isSpookyPaved(x, z) || isRiver(x, z);
 }

@@ -83,6 +83,7 @@ function otherLayout(): CityLayout {
         ],
       ],
     },
+    spooky: null,
     perches: [],
     river: { points: square(0, 0, 18).map((p) => ({ ...p, y: -0.5 })), closed: true },
     buildings: [
@@ -267,7 +268,7 @@ describe.each([
       expect(p.x).toBeGreaterThan(bounds.minX - 12);
       expect(p.x).toBeLessThan(bounds.maxX + 12);
       expect(p.z).toBeGreaterThan(bounds.minZ - 12);
-      expect(p.z).toBeLessThan(bounds.maxZ + 12);
+      expect(p.z).toBeLessThan((layout.spooky?.bounds ?? bounds).maxZ + 12);
       expect(p.y).toBeGreaterThan(-4);
       expect(p.y).toBeLessThan(20);
     }
@@ -313,19 +314,26 @@ describe('the budget', () => {
     let triangles = 0;
     let shadows = 0;
     let meshes = 0;
+    let elsewhere = 0;
     life.object.traverse((o) => {
       if (!(o instanceof Mesh)) return;
+      // The Halloween neighborhood is only drawn when it is in view.
+      if (o.frustumCulled) {
+        elsewhere += o.geometry.index!.count / 3;
+        return;
+      }
       meshes++;
       // Casters also hold simple stand-ins, which are outside the range that is normally drawn.
       const { index, drawRange } = o.geometry;
       const drawn = Math.min(index!.count, drawRange.count) / 3;
       triangles += drawn;
       if (o.castShadow) shadows += index!.count / 3;
-      expect(o.frustumCulled).toBe(false);
     });
     expect(meshes).toBeLessThanOrEqual(2);
     expect(triangles).toBeLessThan(180_000);
     expect(shadows).toBeLessThan(60_000);
+    expect(elsewhere).toBeGreaterThan(1000);
+    expect(elsewhere).toBeLessThan(60_000);
     life.dispose();
     effects.dispose();
   });

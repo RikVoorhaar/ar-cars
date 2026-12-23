@@ -14,8 +14,8 @@ of a 3D vehicle with spinning wheels, and it shows up live on every device that 
 3. **Scan** it: tap the big camera button and hold the page in view. The picture is taken by itself.
 4. **Tap** the car. Honk! People, animals, buildings, trains and more react too.
 5. **Explore** the city: drag to move around, pinch to zoom. Tap a train and the view follows it
-   until you drag. There are four railways, a rail yard, a sea port and a zoo with 20 kinds of
-   animals.
+   until you drag. There are five railways, a rail yard, a sea port, a zoo with 20 kinds of
+   animals, and a Halloween neighborhood where it is always evening.
 6. **Find the butterflies** hiding around town. Ten make a full collection. Stuck? Tap the
    butterfly counter for a hint.
 
