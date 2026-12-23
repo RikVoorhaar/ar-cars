@@ -1,9 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { carPose, createNetwork, MAX_CAR_LENGTH, MAX_CAR_WIDTH, overlapDepth } from '../src/client/town/network.ts';
+import {
+  carPose,
+  createNetwork,
+  MAX_CAR_LENGTH,
+  MAX_CAR_WIDTH,
+  overlapDepth,
+} from '../src/client/town/network.ts';
 import { Traffic } from '../src/client/town/traffic.ts';
 
 const network = createNetwork();
-const lengths = (n: number) => Array.from({ length: n }, (_, i) => (i % 5 === 0 ? 3.5 : i % 5 === 1 ? 2.6 : 2));
+const lengths = (n: number) =>
+  Array.from({ length: n }, (_, i) => (i % 5 === 0 ? 3.5 : i % 5 === 1 ? 2.6 : 2));
 const widthOf = (length: number) => (length > 3 ? 1.05 : 0.95);
 
 describe('network', () => {
@@ -54,9 +61,13 @@ describe('network', () => {
             const pose = carPose(3.5, (d) => {
               const at = s - d;
               if (at < 0) return from.path.pointAt(from.path.length + at);
-              return at > turn.path.length ? to.path.pointAt(at - turn.path.length) : turn.path.pointAt(at);
+              return at > turn.path.length
+                ? to.path.pointAt(at - turn.path.length)
+                : turn.path.pointAt(at);
             });
-            expect(overlapDepth(waiting, 3.5, MAX_CAR_WIDTH, pose, 3.5, MAX_CAR_WIDTH)).toBeLessThan(0.02);
+            expect(
+              overlapDepth(waiting, 3.5, MAX_CAR_WIDTH, pose, 3.5, MAX_CAR_WIDTH),
+            ).toBeLessThan(0.02);
           }
         }
       }
@@ -65,60 +76,85 @@ describe('network', () => {
 });
 
 describe('traffic', () => {
-  it.each([1, 2, 3])('runs 25 mixed cars for 30 minutes (seed %i)', (seed) => {
-    const traffic = new Traffic(network, seed);
-    const cars = lengths(25).map((length, i) => ({ id: `car${i}`, length }));
-    for (const c of cars) traffic.add(c.id, c.length);
+  it.each([1, 2, 3])(
+    'runs 25 mixed cars for 30 minutes (seed %i)',
+    (seed) => {
+      const traffic = new Traffic(network, seed);
+      const cars = lengths(25).map((length, i) => ({ id: `car${i}`, length }));
+      for (const c of cars) traffic.add(c.id, c.length);
 
-    let worst = 0;
-    let longestStop = 0;
-    let sharpestTurn = 0;
-    let leastPerMinute = Infinity;
-    const stopped = new Map<string, number>();
-    const lastHeading = new Map<string, { hx: number; hz: number }>();
-    const visited = new Map<string, Set<number>>(cars.map((c) => [c.id, new Set()]));
-    const atWindow = new Map<string, number>();
-    const dt = 1 / 30;
-    const window = 180 / dt;
-    for (let i = 1; i <= 1800 / dt; i++) {
-      traffic.step(dt);
-      const poses = cars.flatMap((c) => {
-        const pose = traffic.pose(c.id);
-        return pose ? [{ ...c, pose }] : [];
-      });
-      for (const c of poses) {
-        const state = traffic.get(c.id)!;
-        visited.get(c.id)!.add(state.lane.id);
-        const stop = state.speed < 0.01 ? (stopped.get(c.id) ?? 0) + dt : 0;
-        stopped.set(c.id, stop);
-        longestStop = Math.max(longestStop, stop);
-        const last = lastHeading.get(c.id);
-        if (last) sharpestTurn = Math.max(sharpestTurn, Math.abs(last.hx * c.pose.hz - last.hz * c.pose.hx));
-        lastHeading.set(c.id, c.pose);
-        if (i % window === 0) {
-          leastPerMinute = Math.min(leastPerMinute, (state.travelled - (atWindow.get(c.id) ?? 0)) / 3);
-          atWindow.set(c.id, state.travelled);
+      let worst = 0;
+      let longestStop = 0;
+      let sharpestTurn = 0;
+      let leastPerMinute = Infinity;
+      const stopped = new Map<string, number>();
+      const lastHeading = new Map<string, { hx: number; hz: number }>();
+      const visited = new Map<string, Set<number>>(cars.map((c) => [c.id, new Set()]));
+      const atWindow = new Map<string, number>();
+      const dt = 1 / 30;
+      const window = 180 / dt;
+      for (let i = 1; i <= 1800 / dt; i++) {
+        traffic.step(dt);
+        const poses = cars.flatMap((c) => {
+          const pose = traffic.pose(c.id);
+          return pose ? [{ ...c, pose }] : [];
+        });
+        for (const c of poses) {
+          const state = traffic.get(c.id)!;
+          visited.get(c.id)!.add(state.lane.id);
+          const stop = state.speed < 0.01 ? (stopped.get(c.id) ?? 0) + dt : 0;
+          stopped.set(c.id, stop);
+          longestStop = Math.max(longestStop, stop);
+          const last = lastHeading.get(c.id);
+          if (last)
+            sharpestTurn = Math.max(
+              sharpestTurn,
+              Math.abs(last.hx * c.pose.hz - last.hz * c.pose.hx),
+            );
+          lastHeading.set(c.id, c.pose);
+          if (i % window === 0) {
+            leastPerMinute = Math.min(
+              leastPerMinute,
+              (state.travelled - (atWindow.get(c.id) ?? 0)) / 3,
+            );
+            atWindow.set(c.id, state.travelled);
+          }
+        }
+        if (i % 3 === 0) {
+          for (let a = 0; a < poses.length; a++)
+            for (let b = a + 1; b < poses.length; b++) {
+              const p = poses[a]!;
+              const q = poses[b]!;
+              worst = Math.max(
+                worst,
+                overlapDepth(
+                  p.pose,
+                  p.length,
+                  widthOf(p.length),
+                  q.pose,
+                  q.length,
+                  widthOf(q.length),
+                ),
+              );
+            }
         }
       }
-      if (i % 3 === 0) {
-        for (let a = 0; a < poses.length; a++) for (let b = a + 1; b < poses.length; b++) {
-          const p = poses[a]!;
-          const q = poses[b]!;
-          worst = Math.max(worst, overlapDepth(p.pose, p.length, widthOf(p.length), q.pose, q.length, widthOf(q.length)));
-        }
-      }
-    }
-    const total = cars.reduce((sum, c) => sum + (traffic.get(c.id)?.travelled ?? 0), 0);
-    console.log(`seed ${seed}: overlap ${worst.toFixed(4)}, longest stop ${longestStop.toFixed(1)} s, ` +
-      `slowest car ${leastPerMinute.toFixed(1)} units/min in any 3 min, average speed ${(total / 25 / 1800).toFixed(2)}, ` +
-      `sharpest turn ${((sharpestTurn * 180) / Math.PI).toFixed(1)} deg/frame`);
-    expect([...traffic.driving]).toHaveLength(25);
-    expect(worst).toBeLessThan(0.02);
-    expect(longestStop).toBeLessThan(90);
-    expect(leastPerMinute).toBeGreaterThan(10);
-    expect(sharpestTurn).toBeLessThan(0.12);
-    for (const lanes of visited.values()) expect(lanes.size).toBeGreaterThan(network.lanes.length / 2);
-  }, 120_000);
+      const total = cars.reduce((sum, c) => sum + (traffic.get(c.id)?.travelled ?? 0), 0);
+      console.log(
+        `seed ${seed}: overlap ${worst.toFixed(4)}, longest stop ${longestStop.toFixed(1)} s, ` +
+          `slowest car ${leastPerMinute.toFixed(1)} units/min in any 3 min, average speed ${(total / 25 / 1800).toFixed(2)}, ` +
+          `sharpest turn ${((sharpestTurn * 180) / Math.PI).toFixed(1)} deg/frame`,
+      );
+      expect([...traffic.driving]).toHaveLength(25);
+      expect(worst).toBeLessThan(0.02);
+      expect(longestStop).toBeLessThan(90);
+      expect(leastPerMinute).toBeGreaterThan(10);
+      expect(sharpestTurn).toBeLessThan(0.12);
+      for (const lanes of visited.values())
+        expect(lanes.size).toBeGreaterThan(network.lanes.length / 2);
+    },
+    120_000,
+  );
 
   it('lets a car in from the tunnel when the town is busy', () => {
     const traffic = new Traffic(network, 7);

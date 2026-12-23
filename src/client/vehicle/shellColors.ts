@@ -3,7 +3,11 @@ import { pointInPolygon } from '../../shared/outline.ts';
 
 export type Rgb = [number, number, number];
 
-export interface Pixels { width: number; height: number; data: ArrayLike<number> }
+export interface Pixels {
+  width: number;
+  height: number;
+  data: ArrayLike<number>;
+}
 
 /** How far inside the silhouette colors are taken, in mm. Starts past the printed outline. */
 const DEPTHS = [2.5, 4, 5.5, 7, 8.5, 10, 12, 14];
@@ -39,7 +43,9 @@ export function shellColors(
       const max = Math.max(...c);
       const chroma = (max - Math.min(...c)) / 255;
       const [sums, weight] = max < 95 ? [dark[i]!, 1] : [light[i]!, 0.3 + 2.5 * chroma];
-      c.forEach((v, k) => { sums[k]! += v * weight; });
+      c.forEach((v, k) => {
+        sums[k]! += v * weight;
+      });
       sums[3]! += weight;
     }
   });

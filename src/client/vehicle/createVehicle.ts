@@ -10,7 +10,11 @@ const HOP_SECONDS = 0.75;
 /** Builds a drivable toy from a vehicle definition and its flattened drawing. See ./types.ts. */
 export function createVehicle(def: VehicleDef, drawing: TexImageSource | null): Vehicle {
   const outline = bodyOutline(def, 2);
-  const silhouette: Silhouette = { outline, normals: outlineNormals(outline), arcs: arcLengths(outline) };
+  const silhouette: Silhouette = {
+    outline,
+    normals: outlineNormals(outline),
+    arcs: arcLengths(outline),
+  };
   const frame = vehicleFrame(def, outline);
 
   const texture = new CanvasTexture(paintAtlas(def, silhouette, drawing, shellWidth(def)));
@@ -26,7 +30,11 @@ export function createVehicle(def: VehicleDef, drawing: TexImageSource | null): 
   const body = new Mesh(bodyGeometry(def, silhouette, frame), material);
   const axles = def.wheels.map((wheel) => {
     const mesh = new Mesh(axleGeometry(def, wheel, frame.scale), material);
-    mesh.position.set((wheel.x - frame.originX) * frame.scale, (frame.groundY - wheel.y) * frame.scale, 0);
+    mesh.position.set(
+      (wheel.x - frame.originX) * frame.scale,
+      (frame.groundY - wheel.y) * frame.scale,
+      0,
+    );
     return { mesh, radius: wheel.radius * frame.scale };
   });
   const meshes = [body, ...axles.map((a) => a.mesh)];
@@ -44,7 +52,8 @@ export function createVehicle(def: VehicleDef, drawing: TexImageSource | null): 
     object,
     length: def.worldLength,
     update(dt, distance) {
-      for (const { mesh, radius } of axles) mesh.rotation.z = (mesh.rotation.z - distance / radius) % (Math.PI * 2);
+      for (const { mesh, radius } of axles)
+        mesh.rotation.z = (mesh.rotation.z - distance / radius) % (Math.PI * 2);
 
       if (dt > 0) {
         const speed = Math.min(1, Math.abs(distance) / dt / def.worldLength);
@@ -81,7 +90,10 @@ export function hopPose(t: number): { height: number; stretch: number } {
   if (t < TAKEOFF) return { height: 0, stretch: 1 - 0.22 * Math.sin((t / TAKEOFF) * Math.PI) };
   if (t < LANDING) {
     const u = (t - TAKEOFF) / (LANDING - TAKEOFF);
-    return { height: 4 * u * (1 - u), stretch: 1 + 0.16 * Math.abs(Math.cos(u * Math.PI)) * Math.sin(u * Math.PI) * 2 };
+    return {
+      height: 4 * u * (1 - u),
+      stretch: 1 + 0.16 * Math.abs(Math.cos(u * Math.PI)) * Math.sin(u * Math.PI) * 2,
+    };
   }
   const u = (t - LANDING) / (1 - LANDING);
   return { height: 0, stretch: 1 - 0.26 * Math.sin(u * Math.PI * 2) * (1 - u) };

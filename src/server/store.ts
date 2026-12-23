@@ -57,17 +57,21 @@ export class CarStore {
 
   /** `parked` holds the older cars that had to make room. */
   async add(
-    vehicleType: VehicleType, kind: ImageInfo['kind'], image: Uint8Array,
+    vehicleType: VehicleType,
+    kind: ImageInfo['kind'],
+    image: Uint8Array,
   ): Promise<{ car: CarRecord; parked: CarRecord[] }> {
     const id = crypto.randomUUID();
     const path = this.drawingPath(id, kind);
     try {
       await Bun.write(path, image);
       return this.db.transaction(() => {
-        const row = this.db.query<Row, [string, string, string, string]>(
-          `INSERT INTO cars (id, vehicle_type, image_kind, created_at, drive_order)
+        const row = this.db
+          .query<Row, [string, string, string, string]>(
+            `INSERT INTO cars (id, vehicle_type, image_kind, created_at, drive_order)
            VALUES (?, ?, ?, ?, ${NEXT_DRIVE_ORDER}) RETURNING *`,
-        ).get(id, vehicleType, kind, new Date().toISOString());
+          )
+          .get(id, vehicleType, kind, new Date().toISOString());
         return { car: toRecord(row!), parked: this.parkOverflow(id) };
       })();
     } catch (error) {
@@ -78,7 +82,8 @@ export class CarStore {
 
   /** Undefined when the car does not exist. */
   setParked(
-    id: string, parked: boolean,
+    id: string,
+    parked: boolean,
   ): { car: CarRecord; changed: boolean; parked: CarRecord[] } | undefined {
     return this.db.transaction(() => {
       const row = this.row(id);
@@ -86,7 +91,9 @@ export class CarStore {
       const changed = (row.parked === 1) !== parked;
       if (changed && parked) this.db.query('UPDATE cars SET parked = 1 WHERE id = ?').run(id);
       if (changed && !parked) {
-        this.db.query(`UPDATE cars SET parked = 0, drive_order = ${NEXT_DRIVE_ORDER} WHERE id = ?`).run(id);
+        this.db
+          .query(`UPDATE cars SET parked = 0, drive_order = ${NEXT_DRIVE_ORDER} WHERE id = ?`)
+          .run(id);
       }
       return {
         car: { ...toRecord(row), parked },
@@ -106,7 +113,10 @@ export class CarStore {
   drawing(id: string): { path: string; contentType: string } | undefined {
     const row = this.row(id);
     if (!row) return;
-    return { path: this.drawingPath(row.id, row.image_kind), contentType: `image/${row.image_kind}` };
+    return {
+      path: this.drawingPath(row.id, row.image_kind),
+      contentType: `image/${row.image_kind}`,
+    };
   }
 
   close(): void {
@@ -119,13 +129,15 @@ export class CarStore {
 
   /** Parks the cars driving longest beyond MAX_DRIVING, but never `keepId`. */
   private parkOverflow(keepId: string): CarRecord[] {
-    const { driving } = this.db.query<{ driving: number }, []>(
-      'SELECT count(*) AS driving FROM cars WHERE parked = 0',
-    ).get()!;
+    const { driving } = this.db
+      .query<{ driving: number }, []>('SELECT count(*) AS driving FROM cars WHERE parked = 0')
+      .get()!;
     if (driving <= MAX_DRIVING) return [];
-    const rows = this.db.query<Row, [string, number]>(
-      'SELECT * FROM cars WHERE parked = 0 AND id <> ? ORDER BY drive_order LIMIT ?',
-    ).all(keepId, driving - MAX_DRIVING);
+    const rows = this.db
+      .query<Row, [string, number]>(
+        'SELECT * FROM cars WHERE parked = 0 AND id <> ? ORDER BY drive_order LIMIT ?',
+      )
+      .all(keepId, driving - MAX_DRIVING);
     const park = this.db.query('UPDATE cars SET parked = 1 WHERE id = ?');
     return rows.map((row) => {
       park.run(row.id);

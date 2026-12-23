@@ -2,8 +2,16 @@
  * Geometry of a printed coloring page. All units are millimetres, origin at the
  * top-left of an A4 landscape sheet, x right, y down.
  */
-export interface Point { x: number; y: number }
-export interface Rect { x: number; y: number; width: number; height: number }
+export interface Point {
+  x: number;
+  y: number;
+}
+export interface Rect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
 
 export const PAGE = { width: 297, height: 210 } as const;
 

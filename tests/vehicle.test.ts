@@ -3,8 +3,17 @@ import type { Vector3Tuple } from 'three';
 import { hopPose } from '../src/client/vehicle/createVehicle.ts';
 import { axleGeometry, bodyGeometry, vehicleFrame } from '../src/client/vehicle/geometry.ts';
 import {
-  ARCH_GAP, arcLengths, bodyOutline, bounds, endWindow, flattenPath, insetSteps, outlineDistance, outlineNormals,
-  pointInPolygon, signedArea,
+  ARCH_GAP,
+  arcLengths,
+  bodyOutline,
+  bounds,
+  endWindow,
+  flattenPath,
+  insetSteps,
+  outlineDistance,
+  outlineNormals,
+  pointInPolygon,
+  signedArea,
 } from '../src/shared/outline.ts';
 import { shellColors } from '../src/client/vehicle/shellColors.ts';
 import { DRAWING } from '../src/shared/page.ts';
@@ -13,8 +22,17 @@ import { VEHICLES } from '../src/shared/vehicles/index.ts';
 describe('flattenPath', () => {
   it('handles relative, shorthand and implicit commands', () => {
     const [square] = flattenPath('m10 10 h10 v10 h-10z', 100);
-    expect(square).toEqual([{ x: 10, y: 10 }, { x: 20, y: 10 }, { x: 20, y: 20 }, { x: 10, y: 20 }]);
-    expect(flattenPath('M0 0 5 0 5-5', 100)[0]).toEqual([{ x: 0, y: 0 }, { x: 5, y: 0 }, { x: 5, y: -5 }]);
+    expect(square).toEqual([
+      { x: 10, y: 10 },
+      { x: 20, y: 10 },
+      { x: 20, y: 20 },
+      { x: 10, y: 20 },
+    ]);
+    expect(flattenPath('M0 0 5 0 5-5', 100)[0]).toEqual([
+      { x: 0, y: 0 },
+      { x: 5, y: 0 },
+      { x: 5, y: -5 },
+    ]);
   });
   it('follows arcs and curves', () => {
     const circle = flattenPath('M-10 0 A10 10 0 1 0 10 0 A10 10 0 1 0 -10 0 Z', 0.5)[0]!;
@@ -39,7 +57,12 @@ describe.each(VEHICLES.map((def) => [def.id, def] as const))('%s', (_, def) => {
     const margin = 0.6;
     const boxes = [
       bounds(flattenPath(def.body)[0]!),
-      ...def.wheels.map((w) => ({ x: w.x - w.radius, y: w.y - w.radius, width: 2 * w.radius, height: 2 * w.radius })),
+      ...def.wheels.map((w) => ({
+        x: w.x - w.radius,
+        y: w.y - w.radius,
+        width: 2 * w.radius,
+        height: 2 * w.radius,
+      })),
     ];
     for (const box of boxes) {
       expect(box.x).toBeGreaterThanOrEqual(margin);
@@ -59,7 +82,9 @@ describe.each(VEHICLES.map((def) => [def.id, def] as const))('%s', (_, def) => {
   it('has outward normals and insets that stay inside', () => {
     insetSteps(outline, normals, 9).forEach((step, i) => {
       const p = outline[i]!;
-      expect(pointInPolygon({ x: p.x + normals[i]!.x * 0.2, y: p.y + normals[i]!.y * 0.2 }, outline)).toBe(false);
+      expect(
+        pointInPolygon({ x: p.x + normals[i]!.x * 0.2, y: p.y + normals[i]!.y * 0.2 }, outline),
+      ).toBe(false);
       expect(pointInPolygon({ x: p.x + step.x, y: p.y + step.y }, outline)).toBe(true);
     });
   });
@@ -90,10 +115,16 @@ describe.each(VEHICLES.map((def) => [def.id, def] as const))('%s', (_, def) => {
     let wrong = 0;
     for (let i = 0; i < g.index!.count; i += 3) {
       const ids = [0, 1, 2].map((k) => g.index!.getX(i + k));
-      const [a, b, c] = ids.map((id) => at(position, id)) as [Vector3Tuple, Vector3Tuple, Vector3Tuple];
+      const [a, b, c] = ids.map((id) => at(position, id)) as [
+        Vector3Tuple,
+        Vector3Tuple,
+        Vector3Tuple,
+      ];
       const cross = crossProduct(sub(b, a), sub(c, a));
       volume += dot(a, crossProduct(b, c)) / 6;
-      const mean = ids.map((id) => at(normal, id)).reduce((s, n) => [s[0] + n[0], s[1] + n[1], s[2] + n[2]]);
+      const mean = ids
+        .map((id) => at(normal, id))
+        .reduce((s, n) => [s[0] + n[0], s[1] + n[1], s[2] + n[2]]);
       if (Math.hypot(...cross) > 1e-5 && dot(cross, mean) < 0) wrong += Math.hypot(...cross) / 2;
     }
     expect(volume).toBeGreaterThan(0);
@@ -151,10 +182,18 @@ it('hops from and back to rest', () => {
   expect(hopPose(0)).toEqual({ height: 0, stretch: 1 });
   expect(hopPose(1)).toEqual({ height: 0, stretch: 1 });
   expect(hopPose(0.4).height).toBeCloseTo(1);
-  for (let t = 0; t <= 1; t += 0.01) expect(Math.abs(hopPose(t).stretch - hopPose(t + 0.01).stretch)).toBeLessThan(0.08);
+  for (let t = 0; t <= 1; t += 0.01)
+    expect(Math.abs(hopPose(t).stretch - hopPose(t + 0.01).stretch)).toBeLessThan(0.08);
 });
 
-const sub = (a: Vector3Tuple, b: Vector3Tuple): Vector3Tuple => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const sub = (a: Vector3Tuple, b: Vector3Tuple): Vector3Tuple => [
+  a[0] - b[0],
+  a[1] - b[1],
+  a[2] - b[2],
+];
 const dot = (a: Vector3Tuple, b: Vector3Tuple) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const crossProduct = (a: Vector3Tuple, b: Vector3Tuple): Vector3Tuple =>
-  [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const crossProduct = (a: Vector3Tuple, b: Vector3Tuple): Vector3Tuple => [
+  a[1] * b[2] - a[2] * b[1],
+  a[2] * b[0] - a[0] * b[2],
+  a[0] * b[1] - a[1] * b[0],
+];

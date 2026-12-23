@@ -36,7 +36,11 @@ interface Car extends TrafficCar {
   turn: Lane | null;
   requestedAt: number | null;
 }
-interface Waiting { id: string; length: number; entrance: boolean }
+interface Waiting {
+  id: string;
+  length: number;
+  entrance: boolean;
+}
 
 export class Traffic {
   private readonly cars = new Map<string, Car>();
@@ -113,7 +117,11 @@ export class Traffic {
   }
 
   /** Free road from `from` on `lane` to the nearest tail ahead, or to the end of the lane. */
-  private clearance(lane: Lane, from: number, self: Car | null): { distance: number; blocked: boolean } {
+  private clearance(
+    lane: Lane,
+    from: number,
+    self: Car | null,
+  ): { distance: number; blocked: boolean } {
     let nearest = Infinity;
     for (const other of this.cars.values()) {
       if (other === self) continue;
@@ -127,7 +135,9 @@ export class Traffic {
 
   private admitWaiting(): void {
     if (this.waiting.length === 0) return;
-    this.waiting = this.waiting.filter((w) => !(w.entrance ? this.enter(w) : this.placeAnywhere(w)));
+    this.waiting = this.waiting.filter(
+      (w) => !(w.entrance ? this.enter(w) : this.placeAnywhere(w)),
+    );
   }
 
   private enter({ id, length }: Waiting): boolean {
@@ -160,7 +170,15 @@ export class Traffic {
 
   private place(id: string, length: number, lane: Lane, s: number): void {
     this.cars.set(id, {
-      id, length, lane, s, speed: 0, travelled: 0, trail: [], turn: null, requestedAt: null,
+      id,
+      length,
+      lane,
+      s,
+      speed: 0,
+      travelled: 0,
+      trail: [],
+      turn: null,
+      requestedAt: null,
       cruise: CRUISE * (0.88 + 0.24 * this.random()),
     });
   }
@@ -184,8 +202,12 @@ export class Traffic {
     const closed = new Set<number>();
     for (const car of this.cars.values()) {
       if (car.turn) {
-        const front = car.lane === car.turn ? car.s
-          : car.lane.id === car.turn.next[0] ? car.turn.path.length + car.s : -Infinity;
+        const front =
+          car.lane === car.turn
+            ? car.s
+            : car.lane.id === car.turn.next[0]
+              ? car.turn.path.length + car.s
+              : -Infinity;
         for (const [other, clearAt] of car.turn.conflicts) {
           if (front - car.length < clearAt) closed.add(other);
         }
@@ -203,10 +225,14 @@ export class Traffic {
     const heldRoads = new Set<number>();
     for (const car of requests) {
       const options = car.lane.next.map((id) => this.network.lanes[id]!);
-      const open = options.filter((turn) =>
-        !heldRoads.has(turn.next[0]!) && this.roomOn(this.network.lanes[turn.next[0]!]!) >= car.length);
-      const free = open.filter((turn) =>
-        !closed.has(turn.id) && ![...turn.conflicts.keys()].some((id) => held.has(id)));
+      const open = options.filter(
+        (turn) =>
+          !heldRoads.has(turn.next[0]!) &&
+          this.roomOn(this.network.lanes[turn.next[0]!]!) >= car.length,
+      );
+      const free = open.filter(
+        (turn) => !closed.has(turn.id) && ![...turn.conflicts.keys()].some((id) => held.has(id)),
+      );
       const turn = this.choose(free);
       if (turn) {
         car.turn = turn;
@@ -239,7 +265,12 @@ export class Traffic {
     let { distance, blocked } = this.clearance(car.lane, car.s, car);
     let lane = car.lane;
     while (!blocked && distance < 4) {
-      const next = lane === car.turn ? this.network.lanes[lane.next[0]!] : lane.kind === 'turn' ? undefined : car.turn;
+      const next =
+        lane === car.turn
+          ? this.network.lanes[lane.next[0]!]
+          : lane.kind === 'turn'
+            ? undefined
+            : car.turn;
       if (!next) break;
       const ahead = this.clearance(next, 0, car);
       distance += ahead.distance;
@@ -249,9 +280,10 @@ export class Traffic {
     const free = Math.max(0, distance - (blocked ? GAP : STOP_LINE_MARGIN));
 
     const target = Math.min(car.cruise, this.bendSpeed(car), Math.sqrt(2 * BRAKING * free));
-    car.speed = target > car.speed
-      ? Math.min(target, car.speed + ACCELERATION * dt)
-      : Math.max(target, car.speed - 2 * BRAKING * dt);
+    car.speed =
+      target > car.speed
+        ? Math.min(target, car.speed + ACCELERATION * dt)
+        : Math.max(target, car.speed - 2 * BRAKING * dt);
     const move = Math.min(car.speed * dt, free);
     car.s += move;
     car.travelled += move;
@@ -275,7 +307,8 @@ export class Traffic {
     for (const ahead of [0, 0.7, 1.4]) {
       const over = car.s + ahead - car.lane.path.length;
       if (over <= 0) radius = Math.min(radius, car.lane.path.radiusAt(car.s + ahead));
-      else if (car.turn && car.lane !== car.turn) radius = Math.min(radius, car.turn.path.radiusAt(over));
+      else if (car.turn && car.lane !== car.turn)
+        radius = Math.min(radius, car.turn.path.radiusAt(over));
     }
     return Math.sqrt(CORNERING * radius);
   }

@@ -18,7 +18,11 @@ const WHEEL_THICKNESS = 0.2;
 const WHEEL_PROTRUSION = 3;
 
 /** Drawing millimetres to world units, with the origin as documented in ./types.ts. */
-export interface Frame { scale: number; originX: number; groundY: number }
+export interface Frame {
+  scale: number;
+  originX: number;
+  groundY: number;
+}
 
 export function vehicleFrame(def: VehicleDef, outline: readonly Point[]): Frame {
   const box = bounds(outline);
@@ -42,7 +46,11 @@ class MeshBuilder {
   private uvs: number[] = [];
   private indices: number[] = [];
 
-  vertex(position: [number, number, number], normal: [number, number, number], uv: [number, number]): number {
+  vertex(
+    position: [number, number, number],
+    normal: [number, number, number],
+    uv: [number, number],
+  ): number {
     this.positions.push(...position);
     this.normals.push(...normal);
     this.uvs.push(...uv);
@@ -71,7 +79,11 @@ class MeshBuilder {
 }
 
 /** The body: two sides showing the drawing, rounded edges, and the shell around it. */
-export function bodyGeometry(def: VehicleDef, silhouette: Silhouette, frame: Frame): BufferGeometry {
+export function bodyGeometry(
+  def: VehicleDef,
+  silhouette: Silhouette,
+  frame: Frame,
+): BufferGeometry {
   const { scale, originX, groundY } = frame;
   const kept = simplifyIndices(silhouette.outline, 0.25, 16);
   const outline = kept.map((i) => silhouette.outline[i]!);
@@ -85,8 +97,11 @@ export function bodyGeometry(def: VehicleDef, silhouette: Silhouette, frame: Fra
   const slope = TAPER / axleY;
   const narrowing = (y: number) => 1 - slope * (axleY - y);
   const lean = (def.width / 2) * slope;
-  const position = (p: Point, z: number): [number, number, number] =>
-    [(p.x - originX) * scale, (groundY - p.y) * scale, z * narrowing(p.y) * scale];
+  const position = (p: Point, z: number): [number, number, number] => [
+    (p.x - originX) * scale,
+    (groundY - p.y) * scale,
+    z * narrowing(p.y) * scale,
+  ];
   const normal = (outward: Point, flat: number, side: number): [number, number, number] => {
     const v = new Vector3(outward.x * flat, -outward.y * flat + side * lean, side).normalize();
     return [v.x, v.y, v.z];
@@ -97,42 +112,67 @@ export function bodyGeometry(def: VehicleDef, silhouette: Silhouette, frame: Fra
   const steps = insetSteps(silhouette.outline, silhouette.normals, BEVEL);
   const insets = kept.map((i) => steps[i]!);
   // Tight corners of large parts keep the full bevel of their neighbours, or they would stick out.
-  const bevels = kept.map((i) => BEVEL * Math.max(...steps
-    .filter((_, j) => Math.abs(silhouette.arcs[i]! - silhouette.arcs[j]!) <= CORNER)
-    .map((step) => step.room)));
+  const bevels = kept.map(
+    (i) =>
+      BEVEL *
+      Math.max(
+        ...steps
+          .filter((_, j) => Math.abs(silhouette.arcs[i]! - silhouette.arcs[j]!) <= CORNER)
+          .map((step) => step.room),
+      ),
+  );
   const depth = (i: number, angle: number) => def.width / 2 - bevels[i]! * (1 - Math.sin(angle));
 
-  const shellRow = (side: number) => closed.map((i, k) => {
-    const z = side * depth(i, 0);
-    const across = Math.min(1, Math.max(0, 0.5 - z / shellWidth(def)));
-    return mesh.vertex(position(outline[i]!, z), normal(normals[i]!, 1, 0), shellUv(along[k]!, across));
-  });
+  const shellRow = (side: number) =>
+    closed.map((i, k) => {
+      const z = side * depth(i, 0);
+      const across = Math.min(1, Math.max(0, 0.5 - z / shellWidth(def)));
+      return mesh.vertex(
+        position(outline[i]!, z),
+        normal(normals[i]!, 1, 0),
+        shellUv(along[k]!, across),
+      );
+    });
   mesh.strip(shellRow(1), shellRow(-1), true);
 
   const rings: { points: Point[]; angle: number }[] = [];
   for (let k = 0; k <= BEVEL_STEPS; k++) {
     const angle = (k / BEVEL_STEPS) * (Math.PI / 2);
-    rings.push({ angle, points: outline.map((p, i) => {
-      const t = 1 - Math.cos(angle);
-      return { x: p.x + insets[i]!.x * t, y: p.y + insets[i]!.y * t };
-    }) });
+    rings.push({
+      angle,
+      points: outline.map((p, i) => {
+        const t = 1 - Math.cos(angle);
+        return { x: p.x + insets[i]!.x * t, y: p.y + insets[i]!.y * t };
+      }),
+    });
   }
-  const cap = ShapeUtils.triangulateShape(rings[BEVEL_STEPS]!.points.map((p) => new Vector2(p.x, p.y)), []);
+  const cap = ShapeUtils.triangulateShape(
+    rings[BEVEL_STEPS]!.points.map((p) => new Vector2(p.x, p.y)),
+    [],
+  );
   for (const side of [1, -1]) {
-    const rows = rings.map(({ points, angle }) => points.map((p, i) => mesh.vertex(
-      position(p, side * depth(i, angle)),
-      side > 0
-        ? normal(normals[i]!, Math.cos(angle), Math.sin(angle))
-        : mirrorZ(normal(normals[i]!, Math.cos(angle), Math.sin(angle))),
-      drawingUv(p),
-    )));
+    const rows = rings.map(({ points, angle }) =>
+      points.map((p, i) =>
+        mesh.vertex(
+          position(p, side * depth(i, angle)),
+          side > 0
+            ? normal(normals[i]!, Math.cos(angle), Math.sin(angle))
+            : mirrorZ(normal(normals[i]!, Math.cos(angle), Math.sin(angle))),
+          drawingUv(p),
+        ),
+      ),
+    );
     for (let k = 0; k < BEVEL_STEPS; k++) {
       const loop = (row: number[]) => [...row, row[0]!];
       mesh.strip(loop(rows[k + 1]!), loop(rows[k]!), side > 0);
     }
     const flat = rows[BEVEL_STEPS]!;
     for (const [a, b, c] of cap as [number, number, number][]) {
-      const [p, q, r] = [a, b, c].map((i) => rings[BEVEL_STEPS]!.points[i]!) as [Point, Point, Point];
+      const [p, q, r] = [a, b, c].map((i) => rings[BEVEL_STEPS]!.points[i]!) as [
+        Point,
+        Point,
+        Point,
+      ];
       const area = (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
       if (Math.abs(area) < 1e-4) continue;
       // y points down in the drawing, so clockwise there is counter-clockwise here.
@@ -157,21 +197,26 @@ export function axleGeometry(def: VehicleDef, wheel: WheelDef, scale: number): B
     [r - round * 0.3, outer - round * 0.3, 0.5],
     [r, outer - round, 1],
   ];
-  const angles = Array.from({ length: WHEEL_SEGMENTS + 1 }, (_, i) => (i / WHEEL_SEGMENTS) * Math.PI * 2);
+  const angles = Array.from(
+    { length: WHEEL_SEGMENTS + 1 },
+    (_, i) => (i / WHEEL_SEGMENTS) * Math.PI * 2,
+  );
   for (const side of [1, -1]) {
-    const row = (radius: number, z: number, tilt: number, uv?: [number, number]) => angles.map((t) => {
-      const cos = Math.cos(t);
-      const sin = Math.sin(t);
-      const radial = Math.sin((tilt * Math.PI) / 2);
-      return mesh.vertex(
-        [radius * cos * scale, radius * sin * scale, side * z * scale],
-        [cos * radial, sin * radial, side * Math.cos((tilt * Math.PI) / 2)],
-        uv ?? drawingUv({ x: wheel.x + radius * cos, y: wheel.y - radius * sin }),
-      );
-    });
+    const row = (radius: number, z: number, tilt: number, uv?: [number, number]) =>
+      angles.map((t) => {
+        const cos = Math.cos(t);
+        const sin = Math.sin(t);
+        const radial = Math.sin((tilt * Math.PI) / 2);
+        return mesh.vertex(
+          [radius * cos * scale, radius * sin * scale, side * z * scale],
+          [cos * radial, sin * radial, side * Math.cos((tilt * Math.PI) / 2)],
+          uv ?? drawingUv({ x: wheel.x + radius * cos, y: wheel.y - radius * sin }),
+        );
+      });
     const rows = profile.map(([radius, z, tilt]) => row(radius, z, tilt));
     const center = mesh.vertex([0, 0, side * (outer + 1) * scale], [0, 0, side], drawingUv(wheel));
-    for (let i = 0; i < WHEEL_SEGMENTS; i++) mesh.triangle(center, rows[0]![i]!, rows[0]![i + 1]!, side < 0);
+    for (let i = 0; i < WHEEL_SEGMENTS; i++)
+      mesh.triangle(center, rows[0]![i]!, rows[0]![i + 1]!, side < 0);
     for (let k = 0; k + 1 < rows.length; k++) mesh.strip(rows[k]!, rows[k + 1]!, side < 0);
     mesh.strip(row(r, outer - round, 1, TREAD_UV), row(r, inner, 1, TREAD_UV), side < 0);
     // Plain back, visible under high vehicles.
@@ -179,11 +224,17 @@ export function axleGeometry(def: VehicleDef, wheel: WheelDef, scale: number): B
     const rim = row(r, inner, 2, TREAD_UV);
     for (let i = 0; i < WHEEL_SEGMENTS; i++) mesh.triangle(back, rim[i]!, rim[i + 1]!, side > 0);
   }
-  const axle = [1, -1].map((side) => Array.from({ length: AXLE_SIDES + 1 }, (_, i) => {
-    const t = (i / AXLE_SIDES) * Math.PI * 2;
-    const [x, y] = [Math.cos(t), Math.sin(t)];
-    return mesh.vertex([x * r * 0.15 * scale, y * r * 0.15 * scale, side * inner * scale], [x, y, 0], TREAD_UV);
-  }));
+  const axle = [1, -1].map((side) =>
+    Array.from({ length: AXLE_SIDES + 1 }, (_, i) => {
+      const t = (i / AXLE_SIDES) * Math.PI * 2;
+      const [x, y] = [Math.cos(t), Math.sin(t)];
+      return mesh.vertex(
+        [x * r * 0.15 * scale, y * r * 0.15 * scale, side * inner * scale],
+        [x, y, 0],
+        TREAD_UV,
+      );
+    }),
+  );
   mesh.strip(axle[0]!, axle[1]!);
   return mesh.build();
 }

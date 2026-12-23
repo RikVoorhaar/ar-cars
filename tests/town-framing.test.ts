@@ -5,7 +5,10 @@ import { createNetwork } from '../src/client/town/network.ts';
 const none = { top: 0, right: 0, bottom: 0, left: 0 };
 const screens: [string, Viewport][] = [
   ['iPhone portrait', { width: 402, height: 874, inset: { ...none, top: 59, bottom: 34 } }],
-  ['iPhone landscape', { width: 874, height: 402, inset: { top: 0, right: 59, bottom: 21, left: 59 } }],
+  [
+    'iPhone landscape',
+    { width: 874, height: 402, inset: { top: 0, right: 59, bottom: 21, left: 59 } },
+  ],
   ['iPad landscape', { width: 1180, height: 820, inset: { ...none, bottom: 20 } }],
   ['iPad portrait', { width: 820, height: 1180, inset: { ...none, bottom: 20 } }],
   ['square', { width: 600, height: 600, inset: none }],

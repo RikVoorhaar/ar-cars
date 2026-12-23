@@ -1,4 +1,8 @@
-export interface ImageInfo { kind: 'png' | 'jpeg'; width: number; height: number }
+export interface ImageInfo {
+  kind: 'png' | 'jpeg';
+  width: number;
+  height: number;
+}
 
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 const IHDR = 0x49484452;
@@ -21,7 +25,8 @@ function inspectJpeg(view: DataView): ImageInfo | undefined {
   while (at + 9 <= view.byteLength) {
     if (view.getUint8(at) !== 0xff) return;
     const marker = view.getUint8(at + 1);
-    if (marker === 0xff) { // padding before a marker
+    if (marker === 0xff) {
+      // padding before a marker
       at++;
       continue;
     }

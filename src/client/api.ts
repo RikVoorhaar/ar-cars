@@ -12,12 +12,17 @@ export async function uploadCar(scan: ScanResult): Promise<CarRecord> {
   canvas.height = scan.drawing.height;
   canvas.getContext('2d')!.putImageData(scan.drawing, 0, 0);
   const blob = await new Promise<Blob>((resolve, reject) =>
-    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Could not encode the drawing'))), 'image/png'),
+    canvas.toBlob(
+      (b) => (b ? resolve(b) : reject(new Error('Could not encode the drawing'))),
+      'image/png',
+    ),
   );
   const body = new FormData();
   body.set('vehicleType', scan.vehicle.id);
   body.set('drawing', blob, 'drawing.png');
-  return (await ok(await fetch('/api/cars', { method: 'POST', body }))).json() as Promise<CarRecord>;
+  return (
+    await ok(await fetch('/api/cars', { method: 'POST', body }))
+  ).json() as Promise<CarRecord>;
 }
 
 export async function deleteCar(id: string): Promise<void> {

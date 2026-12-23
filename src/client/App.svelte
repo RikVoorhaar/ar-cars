@@ -35,8 +35,14 @@
     const g = new Garage(t, (list) => (cars = list));
     town = t;
     garage = g;
-    const disconnect = connectLive((m) => g.handle(m), (value) => (online = value));
-    getConfig().then((c) => (debugScans = c.debugScans), () => {});
+    const disconnect = connectLive(
+      (m) => g.handle(m),
+      (value) => (online = value),
+    );
+    getConfig().then(
+      (c) => (debugScans = c.debugScans),
+      () => {},
+    );
     window.addEventListener('pointerdown', unlockAudio);
     return () => {
       window.removeEventListener('pointerdown', unlockAudio);
@@ -94,7 +100,9 @@
       {#if pending && !uploading}
         <path d="M50 32a18 18 0 1 1-6-13.4M46 8v12H34" />
       {:else}
-        <path d="M8 22a5 5 0 0 1 5-5h8l5-7h12l5 7h8a5 5 0 0 1 5 5v26a5 5 0 0 1-5 5H13a5 5 0 0 1-5-5z" />
+        <path
+          d="M8 22a5 5 0 0 1 5-5h8l5-7h12l5 7h8a5 5 0 0 1 5 5v26a5 5 0 0 1-5 5H13a5 5 0 0 1-5-5z"
+        />
         <circle cx="32" cy="34" r="11" />
       {/if}
     </svg>

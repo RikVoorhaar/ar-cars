@@ -22,7 +22,10 @@ export const car: VehicleDef = {
     'M222 82 L198.4 82',
     'M8 82 L31.6 82',
   ],
-  wheels: [{ x: 56, y: 91, radius: 22 }, { x: 174, y: 91, radius: 22 }],
+  wheels: [
+    { x: 56, y: 91, radius: 22 },
+    { x: 174, y: 91, radius: 22 },
+  ],
   width: 96,
   worldLength: 2,
   sound: 'honk',

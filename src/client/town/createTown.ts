@@ -26,7 +26,11 @@ interface Resident {
 
 /** The town adds its own sounds only for what happens in it: arrivals and taps on the ground. */
 export function createTown(canvas: HTMLCanvasElement, callbacks: TownCallbacks): Town {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  const renderer = new THREE.WebGLRenderer({
+    canvas,
+    antialias: true,
+    powerPreference: 'high-performance',
+  });
   renderer.setClearColor(GROUND_COLOR);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -51,7 +55,14 @@ export function createTown(canvas: HTMLCanvasElement, callbacks: TownCallbacks):
   sun.shadow.radius = 2.5;
   sun.shadow.normalBias = 0.03;
   sun.shadow.intensity = 0.55;
-  Object.assign(sun.shadow.camera, { left: -25, right: 25, top: 19, bottom: -19, near: 5, far: 60 });
+  Object.assign(sun.shadow.camera, {
+    left: -25,
+    right: 25,
+    top: 19,
+    bottom: -19,
+    near: 5,
+    far: 60,
+  });
   scene.add(sun);
 
   const inset = createInsetProbe();
@@ -69,9 +80,13 @@ export function createTown(canvas: HTMLCanvasElement, callbacks: TownCallbacks):
     renderer.setSize(width, height, false);
     framing = frameTown({ width, height, inset: inset.read() });
     const { azimuth, elevation, scale, originX, originY } = framing;
-    camera.position.set(
-      Math.cos(azimuth) * Math.cos(elevation), Math.sin(elevation), Math.sin(azimuth) * Math.cos(elevation),
-    ).multiplyScalar(CAMERA_DISTANCE);
+    camera.position
+      .set(
+        Math.cos(azimuth) * Math.cos(elevation),
+        Math.sin(elevation),
+        Math.sin(azimuth) * Math.cos(elevation),
+      )
+      .multiplyScalar(CAMERA_DISTANCE);
     camera.lookAt(0, 0, 0);
     camera.left = -originX / scale;
     camera.right = (width - originX) / scale;
@@ -101,7 +116,11 @@ export function createTown(canvas: HTMLCanvasElement, callbacks: TownCallbacks):
     let best = TOUCH_RADIUS;
     for (const [id, { vehicle, height }] of residents) {
       const { object, length } = vehicle;
-      if (!object.parent || object.position.x < network.lanes[network.entrance]!.path.pointAt(network.tunnelMouth).x - 1) continue;
+      if (
+        !object.parent ||
+        object.position.x < network.lanes[network.entrance]!.path.pointAt(network.tunnelMouth).x - 1
+      )
+        continue;
       // Distance to the line through the middle of the car, from bumper to bumper.
       const reach = Math.max(0, length / 2 - 0.4);
       const nose = new THREE.Vector3(reach, 0, 0).applyQuaternion(object.quaternion);
@@ -110,7 +129,10 @@ export function createTown(canvas: HTMLCanvasElement, callbacks: TownCallbacks):
       const b = toScreen(centre.sub(nose));
       const dx = b.x - a.x;
       const dy = b.y - a.y;
-      const t = Math.min(1, Math.max(0, ((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+      const t = Math.min(
+        1,
+        Math.max(0, ((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy || 1)),
+      );
       const distance = Math.hypot(a.x + dx * t - x, a.y + dy * t - y);
       if (distance < best) {
         best = distance;
@@ -136,7 +158,10 @@ export function createTown(canvas: HTMLCanvasElement, callbacks: TownCallbacks):
       callbacks.onCarTap(id);
       return;
     }
-    raycaster.setFromCamera(new THREE.Vector2((x / size.width) * 2 - 1, 1 - (y / size.height) * 2), camera);
+    raycaster.setFromCamera(
+      new THREE.Vector2((x / size.width) * 2 - 1, 1 - (y / size.height) * 2),
+      camera,
+    );
     const spot = raycaster.ray.intersectPlane(ground, new THREE.Vector3());
     if (!spot) return;
     if (isPaved(spot.x, spot.z)) effects.puff(spot.setY(0.2));
@@ -180,7 +205,10 @@ export function createTown(canvas: HTMLCanvasElement, callbacks: TownCallbacks):
         matrix.makeScale(vehicle.length, resident.height, 1).premultiply(vehicle.object.matrix);
         shadows.setMatrixAt(shadow++, matrix);
       }
-      if (resident.arriving && (car.lane.id !== network.entrance || car.s > network.tunnelMouth + 0.4)) {
+      if (
+        resident.arriving &&
+        (car.lane.id !== network.entrance || car.s > network.tunnelMouth + 0.4)
+      ) {
         resident.arriving = false;
         effects.confetti(new THREE.Vector3(pose.x + pose.hx * car.length * 0.5, 1.6, pose.z));
         playFanfare();
@@ -217,7 +245,15 @@ export function createTown(canvas: HTMLCanvasElement, callbacks: TownCallbacks):
   canvas.style.setProperty('-webkit-tap-highlight-color', 'transparent');
   const options = { signal: listeners.signal, passive: false };
   canvas.addEventListener('pointerdown', onPointerDown, options);
-  for (const type of ['touchstart', 'touchmove', 'gesturestart', 'gesturechange', 'contextmenu', 'dblclick', 'wheel']) {
+  for (const type of [
+    'touchstart',
+    'touchmove',
+    'gesturestart',
+    'gesturechange',
+    'contextmenu',
+    'dblclick',
+    'wheel',
+  ]) {
     canvas.addEventListener(type, block, options);
   }
 
@@ -228,12 +264,18 @@ export function createTown(canvas: HTMLCanvasElement, callbacks: TownCallbacks):
     addCar(id, vehicle, { entrance = false } = {}) {
       if (disposed) return;
       removeCar(id);
-      const height = new THREE.Box3().setFromObject(vehicle.object).max.y - vehicle.object.position.y;
+      const height =
+        new THREE.Box3().setFromObject(vehicle.object).max.y - vehicle.object.position.y;
       // Simple stand-ins cast all car shadows in a single draw call; receiving them would darken
       // the drawings.
-      vehicle.object.traverse((o) => { o.castShadow = o.receiveShadow = false; });
+      vehicle.object.traverse((o) => {
+        o.castShadow = o.receiveShadow = false;
+      });
       residents.set(id, {
-        vehicle, height: Number.isFinite(height) ? height : 1, travelled: 0, arriving: entrance,
+        vehicle,
+        height: Number.isFinite(height) ? height : 1,
+        travelled: 0,
+        arriving: entrance,
       });
       traffic.add(id, vehicle.length, { entrance });
     },
@@ -267,8 +309,18 @@ export function createTown(canvas: HTMLCanvasElement, callbacks: TownCallbacks):
 /** Car-like shapes that are only drawn into the shadow map: a body and a cabin, 1 long and 1 high. */
 function createCarShadows(): THREE.InstancedMesh {
   const profile = new THREE.Shape()
-    .moveTo(-0.5, 0.12).lineTo(0.5, 0.12).lineTo(0.5, 0.55).lineTo(0.3, 0.62).lineTo(0.15, 1).lineTo(-0.4, 1).lineTo(-0.5, 0.6).closePath();
-  const geometry = new THREE.ExtrudeGeometry(profile, { depth: 0.86, bevelEnabled: false }).translate(0, 0, -0.43);
+    .moveTo(-0.5, 0.12)
+    .lineTo(0.5, 0.12)
+    .lineTo(0.5, 0.55)
+    .lineTo(0.3, 0.62)
+    .lineTo(0.15, 1)
+    .lineTo(-0.4, 1)
+    .lineTo(-0.5, 0.6)
+    .closePath();
+  const geometry = new THREE.ExtrudeGeometry(profile, {
+    depth: 0.86,
+    bevelEnabled: false,
+  }).translate(0, 0, -0.43);
   const material = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
   const mesh = new THREE.InstancedMesh(geometry, material, MAX_SHADOWS);
   mesh.castShadow = true;
@@ -280,14 +332,20 @@ function createCarShadows(): THREE.InstancedMesh {
 /** Reads the safe area insets, which only CSS knows. */
 function createInsetProbe() {
   const probe = document.createElement('div');
-  probe.style.cssText = 'position:fixed;visibility:hidden;pointer-events:none;width:0;height:0;'
-    + 'padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)';
+  probe.style.cssText =
+    'position:fixed;visibility:hidden;pointer-events:none;width:0;height:0;' +
+    'padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)';
   document.body.append(probe);
   return {
     read() {
       const s = getComputedStyle(probe);
       const px = (v: string) => Number.parseFloat(v) || 0;
-      return { top: px(s.paddingTop), right: px(s.paddingRight), bottom: px(s.paddingBottom), left: px(s.paddingLeft) };
+      return {
+        top: px(s.paddingTop),
+        right: px(s.paddingRight),
+        bottom: px(s.paddingBottom),
+        left: px(s.paddingLeft),
+      };
     },
     remove: () => probe.remove(),
   };

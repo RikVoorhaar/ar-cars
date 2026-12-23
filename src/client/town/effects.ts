@@ -1,15 +1,29 @@
 import * as THREE from 'three';
 
-const CONFETTI = [0xff4d6d, 0xffd23f, 0x3ddc84, 0x3d8bfd, 0xb15cff, 0xff9248].map((c) => new THREE.Color(c));
+const CONFETTI = [0xff4d6d, 0xffd23f, 0x3ddc84, 0x3d8bfd, 0xb15cff, 0xff9248].map(
+  (c) => new THREE.Color(c),
+);
 const DUST = [0xffffff, 0xfff3c4, 0xffe08a].map((c) => new THREE.Color(c));
 const PETALS = [0xff6f91, 0xffd23f, 0xffffff, 0xb388ff, 0xff9248].map((c) => new THREE.Color(c));
 const HEART = new THREE.Color(0xffe066);
 
 interface Bit {
-  position: THREE.Vector3; velocity: THREE.Vector3; spin: number; angle: number;
-  age: number; life: number; size: number; gravity: number;
+  position: THREE.Vector3;
+  velocity: THREE.Vector3;
+  spin: number;
+  angle: number;
+  age: number;
+  life: number;
+  size: number;
+  gravity: number;
 }
-interface Flower { x: number; y: number; z: number; age: number; turn: number }
+interface Flower {
+  x: number;
+  y: number;
+  z: number;
+  age: number;
+  turn: number;
+}
 
 const BITS = 260;
 const FLOWERS = 24;
@@ -41,7 +55,11 @@ export class Effects {
       this.object.add(mesh);
       return mesh;
     };
-    this.bitMesh = pool(new THREE.PlaneGeometry(1, 0.7), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), BITS);
+    this.bitMesh = pool(
+      new THREE.PlaneGeometry(1, 0.7),
+      new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }),
+      BITS,
+    );
 
     // Five round petals lying flat; the heart sits on top.
     const petals = new THREE.Shape();
@@ -53,12 +71,25 @@ export class Effects {
     }
     const flat = new THREE.ShapeGeometry(petals).rotateX(-Math.PI / 2).translate(0, 0.3, 0);
     this.petalMesh = pool(flat, new THREE.MeshBasicMaterial(), FLOWERS);
-    this.heartMesh = pool(new THREE.SphereGeometry(0.13, 8, 6).translate(0, 0.33, 0), new THREE.MeshBasicMaterial(), FLOWERS);
+    this.heartMesh = pool(
+      new THREE.SphereGeometry(0.13, 8, 6).translate(0, 0.33, 0),
+      new THREE.MeshBasicMaterial(),
+      FLOWERS,
+    );
   }
 
-  private burst(at: THREE.Vector3, count: number, colors: THREE.Color[], options: {
-    out: number; up: number; life: number; size: number; gravity: number;
-  }): void {
+  private burst(
+    at: THREE.Vector3,
+    count: number,
+    colors: THREE.Color[],
+    options: {
+      out: number;
+      up: number;
+      life: number;
+      size: number;
+      gravity: number;
+    },
+  ): void {
     for (let i = 0; i < count; i++) {
       const a = Math.random() * Math.PI * 2;
       const out = options.out * (0.3 + 0.7 * Math.random());
@@ -66,9 +97,17 @@ export class Effects {
       this.nextBit = (index + 1) % BITS;
       this.bits[index] = {
         position: at.clone(),
-        velocity: new THREE.Vector3(Math.cos(a) * out, options.up * (0.5 + 0.5 * Math.random()), Math.sin(a) * out),
-        spin: (Math.random() - 0.5) * 16, angle: a, age: 0,
-        life: options.life * (0.7 + 0.3 * Math.random()), size: options.size, gravity: options.gravity,
+        velocity: new THREE.Vector3(
+          Math.cos(a) * out,
+          options.up * (0.5 + 0.5 * Math.random()),
+          Math.sin(a) * out,
+        ),
+        spin: (Math.random() - 0.5) * 16,
+        angle: a,
+        age: 0,
+        life: options.life * (0.7 + 0.3 * Math.random()),
+        size: options.size,
+        gravity: options.gravity,
       };
       this.bitMesh.setColorAt(index, colors[Math.floor(Math.random() * colors.length)]!);
     }
@@ -126,7 +165,10 @@ export class Effects {
       flower.age += dt;
       const t = Math.min(1, flower.age / 0.45);
       const pop = 1 + 2.2 * (t - 1) ** 3 + 1.2 * (t - 1) ** 2; // overshoots a little
-      const scale = flower.age >= FLOWER_LIFE ? 0 : Math.max(0, pop) * Math.min(1, (FLOWER_LIFE - flower.age) / 0.5);
+      const scale =
+        flower.age >= FLOWER_LIFE
+          ? 0
+          : Math.max(0, pop) * Math.min(1, (FLOWER_LIFE - flower.age) / 0.5);
       d.position.set(flower.x, flower.y, flower.z);
       d.rotation.set(0.12 * Math.sin(flower.age * 2.5), flower.turn, 0);
       d.scale.setScalar(scale);
@@ -136,7 +178,8 @@ export class Effects {
       if (flower.age >= FLOWER_LIFE) this.flowers[i] = undefined;
     });
     this.petalMesh.visible = this.heartMesh.visible = any;
-    if (any) this.petalMesh.instanceMatrix.needsUpdate = this.heartMesh.instanceMatrix.needsUpdate = true;
+    if (any)
+      this.petalMesh.instanceMatrix.needsUpdate = this.heartMesh.instanceMatrix.needsUpdate = true;
   }
 
   dispose(): void {

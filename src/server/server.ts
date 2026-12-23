@@ -34,7 +34,11 @@ export interface RunningServer {
 }
 
 class HttpError extends Error {
-  constructor(readonly status: number, message: string, readonly headers: Record<string, string> = {}) {
+  constructor(
+    readonly status: number,
+    message: string,
+    readonly headers: Record<string, string> = {},
+  ) {
     super(message);
   }
 }
@@ -64,7 +68,8 @@ export function createServer(options: ServerOptions): RunningServer {
   async function updateCar(request: Request, id: string): Promise<Response> {
     checkLength(request, MAX_JSON_BYTES);
     const body: unknown = await request.json().catch(() => undefined);
-    const parked = typeof body === 'object' && body !== null && 'parked' in body ? body.parked : undefined;
+    const parked =
+      typeof body === 'object' && body !== null && 'parked' in body ? body.parked : undefined;
     if (typeof parked !== 'boolean') throw new HttpError(400, 'Expected {"parked": boolean}');
     const result = store.setParked(id, parked);
     if (!result) throw new HttpError(404, 'No such car');
@@ -95,7 +100,8 @@ export function createServer(options: ServerOptions): RunningServer {
     const form = await readForm(request, MAX_PHOTO_BYTES);
     const { bytes, info } = await readImage(form.get('photo'), 'photo', MAX_PHOTO_BYTES);
     const metaText = form.get('meta');
-    if (typeof metaText !== 'string' || metaText.length > MAX_META_CHARS) throw new HttpError(400, 'Invalid meta');
+    if (typeof metaText !== 'string' || metaText.length > MAX_META_CHARS)
+      throw new HttpError(400, 'Invalid meta');
     let meta: unknown;
     try {
       meta = JSON.parse(metaText);
@@ -154,12 +160,16 @@ export function createServer(options: ServerOptions): RunningServer {
       let response: Response | undefined;
       try {
         const { pathname } = new URL(request.url);
-        response = pathname === '/api' || pathname.startsWith('/api/')
-          ? await handleApi(request, pathname)
-          : await serveStatic(request, pathname, options.distDir);
+        response =
+          pathname === '/api' || pathname.startsWith('/api/')
+            ? await handleApi(request, pathname)
+            : await serveStatic(request, pathname, options.distDir);
       } catch (error) {
         if (error instanceof HttpError) {
-          response = Response.json({ error: error.message }, { status: error.status, headers: error.headers });
+          response = Response.json(
+            { error: error.message },
+            { status: error.status, headers: error.headers },
+          );
         } else {
           console.error(error);
           response = Response.json({ error: 'Internal error' }, { status: 500 });
@@ -167,7 +177,8 @@ export function createServer(options: ServerOptions): RunningServer {
       }
       if (response) {
         response.headers.set('X-Content-Type-Options', 'nosniff');
-        if (!response.headers.has('Cache-Control')) response.headers.set('Cache-Control', 'no-store');
+        if (!response.headers.has('Cache-Control'))
+          response.headers.set('Cache-Control', 'no-store');
       }
       return response;
     },
@@ -208,7 +219,8 @@ export function createServer(options: ServerOptions): RunningServer {
 }
 
 function allow(method: string, ...methods: string[]): void {
-  if (!methods.includes(method)) throw new HttpError(405, 'Method not allowed', { Allow: methods.join(', ') });
+  if (!methods.includes(method))
+    throw new HttpError(405, 'Method not allowed', { Allow: methods.join(', ') });
 }
 
 /** Browsers always send Origin here; other clients may leave it out. */
@@ -225,13 +237,17 @@ function checkOrigin(request: Request): void {
   const matches = hosts.some((host) => {
     if (!host) return false;
     // Parsing with the origin's scheme drops a default port, as it is dropped in url.host.
-    return URL.canParse(`${url.protocol}//${host}`) && new URL(`${url.protocol}//${host}`).host === url.host;
+    return (
+      URL.canParse(`${url.protocol}//${host}`) &&
+      new URL(`${url.protocol}//${host}`).host === url.host
+    );
   });
   if (!url.host || !matches) throw new HttpError(403, 'Cross-origin request');
 }
 
 function checkLength(request: Request, limit: number): void {
-  if (Number(request.headers.get('content-length') ?? 0) > limit) throw new HttpError(413, 'Too large');
+  if (Number(request.headers.get('content-length') ?? 0) > limit)
+    throw new HttpError(413, 'Too large');
 }
 
 async function readForm(request: Request, maxFileBytes: number) {

@@ -43,7 +43,11 @@ export interface Lane {
    */
   conflicts: ReadonlyMap<number, number>;
 }
-export interface Junction { x: number; z: number; turns: number[] }
+export interface Junction {
+  x: number;
+  z: number;
+  turns: number[];
+}
 export interface Network {
   lanes: readonly Lane[];
   junctions: readonly Junction[];
@@ -53,7 +57,10 @@ export interface Network {
   /** Distance along the entrance lane at which a car's nose leaves the tunnel. */
   tunnelMouth: number;
 }
-export interface Pose extends Vec { /** Unit heading. */ hx: number; hz: number }
+export interface Pose extends Vec {
+  /** Unit heading. */ hx: number;
+  hz: number;
+}
 
 /** Pose of a car given a lookup for points a distance behind its front bumper. */
 export function carPose(length: number, behind: (distance: number) => Vec): Pose {
@@ -67,7 +74,12 @@ export function carPose(length: number, behind: (distance: number) => Vec): Pose
 
 /** Penetration depth of two oriented car footprints; 0 when they are apart. */
 export function overlapDepth(
-  a: Pose, aLength: number, aWidth: number, b: Pose, bLength: number, bWidth: number,
+  a: Pose,
+  aLength: number,
+  aWidth: number,
+  b: Pose,
+  bLength: number,
+  bWidth: number,
 ): number {
   const dx = b.x - a.x;
   const dz = b.z - a.z;
@@ -76,12 +88,15 @@ export function overlapDepth(
   const sin = Math.abs(a.hx * b.hz - a.hz * b.hx);
   const along = (h: Pose) => Math.abs(dx * h.hx + dz * h.hz);
   const across = (h: Pose) => Math.abs(dz * h.hx - dx * h.hz);
-  return Math.max(0, Math.min(
-    (aLength + bLength * cos + bWidth * sin) / 2 - along(a),
-    (aWidth + bLength * sin + bWidth * cos) / 2 - across(a),
-    (bLength + aLength * cos + aWidth * sin) / 2 - along(b),
-    (bWidth + aLength * sin + aWidth * cos) / 2 - across(b),
-  ));
+  return Math.max(
+    0,
+    Math.min(
+      (aLength + bLength * cos + bWidth * sin) / 2 - along(a),
+      (aWidth + bLength * sin + bWidth * cos) / 2 - across(a),
+      (bLength + aLength * cos + aWidth * sin) / 2 - along(b),
+      (bWidth + aLength * sin + aWidth * cos) / 2 - across(b),
+    ),
+  );
 }
 
 export function createNetwork(): Network {
@@ -105,7 +120,13 @@ export function createNetwork(): Network {
 
   const lanes: (Omit<Lane, 'conflicts'> & { conflicts: Map<number, number> })[] = [];
   const add = (kind: Lane['kind'], points: PathPoint[]) => {
-    const lane = { id: lanes.length, kind, path: new Path(points), next: [] as number[], conflicts: new Map<number, number>() };
+    const lane = {
+      id: lanes.length,
+      kind,
+      path: new Path(points),
+      next: [] as number[],
+      conflicts: new Map<number, number>(),
+    };
     lanes.push(lane);
     return lane;
   };
@@ -122,7 +143,11 @@ export function createNetwork(): Network {
   centrelines.push(trace({ x: PLAN.tunnelX, z: 0 }, EAST, [{ line: -X - J - PLAN.tunnelX }]));
 
   const junctions: Junction[] = [
-    { x: -C, z: -Z }, { x: C, z: -Z }, { x: C, z: Z }, { x: -C, z: Z }, { x: -X, z: 0 },
+    { x: -C, z: -Z },
+    { x: C, z: -Z },
+    { x: C, z: Z },
+    { x: -C, z: Z },
+    { x: -X, z: 0 },
   ].map((p) => ({ ...p, turns: [] }));
 
   const roads = lanes.slice();
@@ -152,9 +177,11 @@ export function createNetwork(): Network {
       const turn = lanes[id]!;
       const to = lanes[turn.next[0]!]!;
       const at = (s: number) =>
-        s < 0 ? from.path.pointAt(from.path.length + s)
-        : s > turn.path.length ? to.path.pointAt(s - turn.path.length)
-        : turn.path.pointAt(s);
+        s < 0
+          ? from.path.pointAt(from.path.length + s)
+          : s > turn.path.length
+            ? to.path.pointAt(s - turn.path.length)
+            : turn.path.pointAt(s);
       const poses: Pose[] = [];
       for (let s = SWEEP_START; s < turn.path.length + MAX_CAR_LENGTH; s += SWEEP_STEP) {
         poses.push(carPose(MAX_CAR_LENGTH, (d) => at(s - d)));
@@ -163,12 +190,23 @@ export function createNetwork(): Network {
     }
   }
   for (const { turns } of junctions) {
-    for (const a of turns) for (const b of turns) {
-      if (a === b) continue;
-      const last = sweeps.get(a)!.findLastIndex((p) => sweeps.get(b)!.some((q) =>
-        overlapDepth(p, MAX_CAR_LENGTH, MAX_CAR_WIDTH, q, MAX_CAR_LENGTH, MAX_CAR_WIDTH) > 0));
-      if (last >= 0) lanes[a]!.conflicts.set(b, SWEEP_START + (last + 1) * SWEEP_STEP - MAX_CAR_LENGTH);
-    }
+    for (const a of turns)
+      for (const b of turns) {
+        if (a === b) continue;
+        const last = sweeps
+          .get(a)!
+          .findLastIndex((p) =>
+            sweeps
+              .get(b)!
+              .some(
+                (q) =>
+                  overlapDepth(p, MAX_CAR_LENGTH, MAX_CAR_WIDTH, q, MAX_CAR_LENGTH, MAX_CAR_WIDTH) >
+                  0,
+              ),
+          );
+        if (last >= 0)
+          lanes[a]!.conflicts.set(b, SWEEP_START + (last + 1) * SWEEP_STEP - MAX_CAR_LENGTH);
+      }
   }
 
   return { lanes, junctions, centrelines, entrance, tunnelMouth: PLAN.tunnelDepth };

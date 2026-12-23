@@ -11,7 +11,18 @@ export const ARCH_GAP = 4;
 export const HUB_RATIO = 0.6;
 
 const TOKEN = /[a-df-z]|[-+]?(?:\d*\.\d+|\d+)(?:e[-+]?\d+)?/gi;
-const ARG_COUNT: Record<string, number> = { M: 2, L: 2, H: 1, V: 1, C: 6, S: 4, Q: 4, T: 2, A: 7, Z: 0 };
+const ARG_COUNT: Record<string, number> = {
+  M: 2,
+  L: 2,
+  H: 1,
+  V: 1,
+  C: 6,
+  S: 4,
+  Q: 4,
+  T: 2,
+  A: 7,
+  Z: 0,
+};
 
 /**
  * Flattens SVG path data into one polyline per subpath with points at most `step` apart.
@@ -65,10 +76,17 @@ export function flattenPath(d: string, step = 1): Point[][] {
         line = [at];
         paths.push(line);
         break;
-      case 'L': lineTo(point(0)); break;
-      case 'H': lineTo({ x: a[0]! + (relative ? from.x : 0), y: from.y }); break;
-      case 'V': lineTo({ x: from.x, y: a[0]! + (relative ? from.y : 0) }); break;
-      case 'C': case 'S': {
+      case 'L':
+        lineTo(point(0));
+        break;
+      case 'H':
+        lineTo({ x: a[0]! + (relative ? from.x : 0), y: from.y });
+        break;
+      case 'V':
+        lineTo({ x: from.x, y: a[0]! + (relative ? from.y : 0) });
+        break;
+      case 'C':
+      case 'S': {
         const c1 = kind === 'C' ? point(0) : reflected('CS');
         const c2 = point(kind === 'C' ? 2 : 0);
         const to = point(kind === 'C' ? 4 : 2);
@@ -79,7 +97,8 @@ export function flattenPath(d: string, step = 1): Point[][] {
         });
         break;
       }
-      case 'Q': case 'T': {
+      case 'Q':
+      case 'T': {
         const c = kind === 'Q' ? point(0) : reflected('QT');
         const to = point(kind === 'Q' ? 2 : 0);
         nextControl = c;
@@ -149,7 +168,9 @@ export function bodyOutline(def: VehicleDef, step = 1): Point[] {
   if (signedArea(outline) < 0) outline.reverse();
   for (const wheel of def.wheels) outline = cutArch(outline, wheel, step);
   let lowest = 0;
-  outline.forEach((p, i) => { if (p.y > outline[lowest]!.y + 1e-6) lowest = i; });
+  outline.forEach((p, i) => {
+    if (p.y > outline[lowest]!.y + 1e-6) lowest = i;
+  });
   return [...outline.slice(lowest), ...outline.slice(0, lowest)];
 }
 
@@ -171,7 +192,10 @@ function cutArch(outline: Point[], wheel: WheelDef, step: number): Point[] {
     return mix(a, b, hi);
   };
   const angle = (p: Point) => Math.atan2(p.y - wheel.y, p.x - wheel.x);
-  const onCircle = (t: number): Point => ({ x: wheel.x + radius * Math.cos(t), y: wheel.y + radius * Math.sin(t) });
+  const onCircle = (t: number): Point => ({
+    x: wheel.x + radius * Math.cos(t),
+    y: wheel.y + radius * Math.sin(t),
+  });
 
   const out: Point[] = [];
   let entry: Point | null = null;
@@ -181,7 +205,10 @@ function cutArch(outline: Point[], wheel: WheelDef, step: number): Point[] {
     if (!inside(p)) out.push(p);
     if (inside(p) === inside(next)) continue;
     const c = crossing(p, next);
-    if (!entry) { entry = c; continue; }
+    if (!entry) {
+      entry = c;
+      continue;
+    }
     // Follow the circle on the side that lies within the body.
     const t0 = angle(entry);
     let sweep = angle(c) - t0;
@@ -197,7 +224,9 @@ function cutArch(outline: Point[], wheel: WheelDef, step: number): Point[] {
 /** Cumulative length at each point; one extra entry for the closed total. */
 export function arcLengths(outline: readonly Point[]): number[] {
   const lengths = [0];
-  outline.forEach((p, i) => lengths.push(lengths[i]! + distance(p, outline[(i + 1) % outline.length]!)));
+  outline.forEach((p, i) =>
+    lengths.push(lengths[i]! + distance(p, outline[(i + 1) % outline.length]!)),
+  );
   return lengths;
 }
 
@@ -221,7 +250,11 @@ export function outlineNormals(outline: readonly Point[]): Point[] {
 }
 
 /** Indices of the points worth keeping in a mesh: within `tolerance`, edges at most `maxEdge`. */
-export function simplifyIndices(outline: readonly Point[], tolerance: number, maxEdge: number): number[] {
+export function simplifyIndices(
+  outline: readonly Point[],
+  tolerance: number,
+  maxEdge: number,
+): number[] {
   const n = outline.length;
   const keep = new Set<number>([0]);
   const visit = (a: number, b: number) => {
@@ -230,7 +263,10 @@ export function simplifyIndices(outline: readonly Point[], tolerance: number, ma
     const q = outline[b % n]!;
     for (let i = a + 1; i < b; i++) {
       const d = segmentDistance(outline[i]!, outline[a]!, q);
-      if (d > far) { far = d; worst = i; }
+      if (d > far) {
+        far = d;
+        worst = i;
+      }
     }
     if (worst < 0 && distance(outline[a]!, q) > maxEdge && b - a > 1) worst = (a + b) >> 1;
     if (worst < 0) return;
@@ -246,14 +282,22 @@ export function simplifyIndices(outline: readonly Point[], tolerance: number, ma
 }
 
 /** A step from an outline point into the body. `room` is the part of the wanted distance that fitted. */
-export interface Inset { x: number; y: number; room: number }
+export interface Inset {
+  x: number;
+  y: number;
+  room: number;
+}
 
 /**
  * Steps that move the outline inwards by `amount`. Points in tight corners and thin parts stop
  * where they would come too close to another part of the outline, so the result never folds
  * over itself.
  */
-export function insetSteps(outline: readonly Point[], normals: readonly Point[], amount: number): Inset[] {
+export function insetSteps(
+  outline: readonly Point[],
+  normals: readonly Point[],
+  amount: number,
+): Inset[] {
   return outline.map((p, i) => {
     const normal = normals[i]!;
     const next = outline[(i + 1) % outline.length]!;
@@ -261,7 +305,11 @@ export function insetSteps(outline: readonly Point[], normals: readonly Point[],
     // Mitre: go further at corners so that the edges keep their distance.
     const cos = Math.abs((normal.x * (next.y - p.y) - normal.y * (next.x - p.x)) / l);
     const reach = amount / Math.max(0.5, cos);
-    const at = (t: number): Inset => ({ x: -normal.x * reach * t, y: -normal.y * reach * t, room: t });
+    const at = (t: number): Inset => ({
+      x: -normal.x * reach * t,
+      y: -normal.y * reach * t,
+      room: t,
+    });
     const fits = (t: number) => {
       const step = at(t);
       return outlineDistance({ x: p.x + step.x, y: p.y + step.y }, outline) >= amount * t * 0.96;
@@ -278,7 +326,10 @@ export function insetSteps(outline: readonly Point[], normals: readonly Point[],
   });
 }
 
-export interface OutlineSpan { from: number; to: number }
+export interface OutlineSpan {
+  from: number;
+  to: number;
+}
 
 /**
  * Where a windshield (direction 1) or rear window (direction -1) belongs: the longest stretch
@@ -331,7 +382,8 @@ export function pointInPolygon(p: Point, polygon: readonly Point[]): boolean {
   for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
     const a = polygon[i]!;
     const b = polygon[j]!;
-    if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
+    if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x)
+      inside = !inside;
   }
   return inside;
 }
@@ -363,4 +415,7 @@ function segmentDistance(p: Point, a: Point, b: Point): number {
 }
 
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
-const mix = (a: Point, b: Point, t: number): Point => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+const mix = (a: Point, b: Point, t: number): Point => ({
+  x: a.x + (b.x - a.x) * t,
+  y: a.y + (b.y - a.y) * t,
+});

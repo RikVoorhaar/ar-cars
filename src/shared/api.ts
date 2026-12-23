@@ -19,7 +19,9 @@ export interface CarRecord {
   createdAt: string;
   parked: boolean;
 }
-export interface AppConfig { debugScans: boolean }
+export interface AppConfig {
+  debugScans: boolean;
+}
 
 export type LiveMessage =
   | { type: 'hello'; cars: CarRecord[] }

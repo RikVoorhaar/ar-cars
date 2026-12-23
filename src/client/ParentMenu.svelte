@@ -73,8 +73,12 @@
         <li class={{ parked: car.parked }}>
           <img src={car.drawingUrl} alt={car.vehicleType} loading="lazy" />
           <div>
-            <button onclick={() => attempt(setParked(car.id, !car.parked))}>{car.parked ? 'Drive' : 'Park'}</button>
-            <button class="danger" onclick={() => remove(car.id)}>{confirming === car.id ? 'Really delete?' : 'Delete'}</button>
+            <button onclick={() => attempt(setParked(car.id, !car.parked))}>
+              {car.parked ? 'Drive' : 'Park'}
+            </button>
+            <button class="danger" onclick={() => remove(car.id)}>
+              {confirming === car.id ? 'Really delete?' : 'Delete'}
+            </button>
           </div>
         </li>
       {:else}
@@ -91,5 +95,7 @@
     onpointercancel={release}
     oncontextmenu={(e) => e.preventDefault()}
     aria-label="Hold to open the parent menu"
-  >⚙︎</button>
+  >
+    ⚙︎
+  </button>
 {/if}

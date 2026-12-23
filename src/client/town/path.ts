@@ -1,6 +1,12 @@
 /** Smooth 2D paths on the ground plane. x is world x, z is world z; no Three.js here. */
-export interface Vec { x: number; z: number }
-export interface PathPoint extends Vec { /** Unit tangent. */ tx: number; tz: number }
+export interface Vec {
+  x: number;
+  z: number;
+}
+export interface PathPoint extends Vec {
+  /** Unit tangent. */ tx: number;
+  tz: number;
+}
 
 /** Straight run, or a quarter-style arc: positive `turn` (radians) is to the right. */
 export type Piece = { line: number } | { radius: number; turn: number };
@@ -28,7 +34,10 @@ export function trace(start: Vec, heading: Vec, pieces: readonly Piece[], offset
       if (piece.line <= 1e-6) continue;
       const n = Math.max(1, Math.ceil(piece.line / STEP));
       const from = p;
-      const at = (d: number) => ({ x: from.x + Math.cos(angle) * d, z: from.z + Math.sin(angle) * d });
+      const at = (d: number) => ({
+        x: from.x + Math.cos(angle) * d,
+        z: from.z + Math.sin(angle) * d,
+      });
       for (let i = 1; i <= n; i++) push(at((piece.line * i) / n), angle);
       p = at(piece.line);
     } else {
@@ -77,8 +86,12 @@ export class Path {
     this.length = total;
   }
 
-  get start(): PathPoint { return this.points[0]!; }
-  get end(): PathPoint { return this.points[this.points.length - 1]!; }
+  get start(): PathPoint {
+    return this.points[0]!;
+  }
+  get end(): PathPoint {
+    return this.points[this.points.length - 1]!;
+  }
 
   /** Distances outside the path are clamped to its ends. */
   pointAt(s: number): PathPoint {

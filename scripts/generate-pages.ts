@@ -24,7 +24,11 @@ async function pagePdf(def: VehicleDef): Promise<Uint8Array> {
       y: PAGE.height * MM,
       scale: MM,
       ...(fill && { color: COLORS[fill] }),
-      ...(stroke && { borderColor: COLORS.black, borderWidth: stroke, borderLineCap: LineCapStyle.Round }),
+      ...(stroke && {
+        borderColor: COLORS.black,
+        borderWidth: stroke,
+        borderLineCap: LineCapStyle.Round,
+      }),
     });
   }
   const font = await pdf.embedFont(StandardFonts.Helvetica);

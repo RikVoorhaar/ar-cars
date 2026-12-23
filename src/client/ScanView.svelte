@@ -38,7 +38,11 @@
   async function reportProblem() {
     const photo = await scanner?.snapshot();
     if (!photo) return;
-    await uploadDebugScan(photo, { seen: progress?.seen, steadiness: progress?.steadiness, userAgent: navigator.userAgent });
+    await uploadDebugScan(photo, {
+      seen: progress?.seen,
+      steadiness: progress?.steadiness,
+      userAgent: navigator.userAgent,
+    });
     sent = true;
     setTimeout(() => (sent = false), 1500);
   }
@@ -48,8 +52,14 @@
 
 <div class="scan">
   <!-- svelte-ignore a11y_media_has_caption -->
-  <video bind:this={video} playsinline muted autoplay onresize={resized} onloadedmetadata={resized}></video>
-  <svg class="outlines" viewBox="0 0 {size.width} {size.height}" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+  <video bind:this={video} playsinline muted autoplay onresize={resized} onloadedmetadata={resized}
+  ></video>
+  <svg
+    class="outlines"
+    viewBox="0 0 {size.width} {size.height}"
+    preserveAspectRatio="xMidYMid slice"
+    aria-hidden="true"
+  >
     {#each progress?.outlines ?? [] as outline}
       <polygon points={outline.map((p) => `${p.x},${p.y}`).join(' ')} />
     {/each}
@@ -58,7 +68,10 @@
   {#if error}
     <div class="scan-error">
       <div class="big">📷</div>
-      <p>The camera didn't start. Allow camera access for this site in Safari's settings, then try again.</p>
+      <p>
+        The camera didn't start. Allow camera access for this site in Safari's settings, then try
+        again.
+      </p>
       <p class="small">{error.message}</p>
     </div>
   {:else}
@@ -71,6 +84,8 @@
 
   <button class="round close" onclick={onclose} aria-label="Close the camera">✕</button>
   {#if debugScans && !error}
-    <button class="round report" onclick={reportProblem} aria-label="Save this photo for debugging">{sent ? '✓' : '🐞'}</button>
+    <button class="round report" onclick={reportProblem} aria-label="Save this photo for debugging">
+      {sent ? '✓' : '🐞'}
+    </button>
   {/if}
 </div>

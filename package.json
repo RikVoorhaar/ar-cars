@@ -10,6 +10,7 @@
     "build": "vite build",
     "start": "bun src/server/index.ts",
     "check": "svelte-check --tsconfig ./tsconfig.json",
+    "format": "prettier --write src scripts tests vite.config.ts",
     "test": "vitest run",
     "test:server": "bun test src/server",
     "pages": "bun scripts/generate-pages.ts"

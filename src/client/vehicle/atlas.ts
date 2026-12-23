@@ -1,6 +1,13 @@
 import { DRAWING, TEXTURE, type Point } from '../../shared/page.ts';
 import type { VehicleDef } from '../../shared/vehicles/index.ts';
-import { ARCH_GAP, HUB_RATIO, bounds, endWindow, flattenPath, longestSpan } from '../../shared/outline.ts';
+import {
+  ARCH_GAP,
+  HUB_RATIO,
+  bounds,
+  endWindow,
+  flattenPath,
+  longestSpan,
+} from '../../shared/outline.ts';
 import { shellColors, type Rgb } from './shellColors.ts';
 
 /**
@@ -120,7 +127,12 @@ function paintShell(
     def.wheels.some((w) => Math.hypot(p.x - w.x, p.y - w.y) < w.radius + ARCH_GAP + 0.6);
   outline.forEach((p, i) => {
     ctx.fillStyle = normals[i]!.y > 0.75 || nearArch(p) ? UNDERSIDE : css(colors[i]!);
-    ctx.fillRect(Math.floor(arcs[i]! * px), SHELL.y, Math.ceil((arcs[i + 1]! - arcs[i]!) * px) + 1, SHELL.height);
+    ctx.fillRect(
+      Math.floor(arcs[i]! * px),
+      SHELL.y,
+      Math.ceil((arcs[i + 1]! - arcs[i]!) * px) + 1,
+      SHELL.height,
+    );
   });
 
   // From here on: x along the outline and y across the width, both in mm.
@@ -149,7 +161,10 @@ function paintShell(
 
     // Lights on the part that faces straight ahead, below any glass.
     const glassBottom = glass ? Math.max(outline[glass.from]!.y, outline[glass.to]!.y) : -Infinity;
-    const face = longestSpan(outline, (p, i) => normals[i]!.x * direction > 0.7 && p.y > glassBottom + 2);
+    const face = longestSpan(
+      outline,
+      (p, i) => normals[i]!.x * direction > 0.7 && p.y > glassBottom + 2,
+    );
     if (!face) continue;
     const from = arcs[face.from]!;
     const length = arcs[face.to]! - from;
@@ -158,7 +173,14 @@ function paintShell(
     for (const side of [0.17, 0.83]) {
       const light = new Path2D();
       if (direction > 0) light.arc(center, side * shellWidth, radius, 0, Math.PI * 2);
-      else light.roundRect(center - radius * 0.7, side * shellWidth - radius, radius * 1.4, radius * 2, radius * 0.4);
+      else
+        light.roundRect(
+          center - radius * 0.7,
+          side * shellWidth - radius,
+          radius * 1.4,
+          radius * 2,
+          radius * 0.4,
+        );
       ctx.fillStyle = direction > 0 ? '#fff3b8' : '#f0483e';
       ctx.fill(light);
       ctx.strokeStyle = '#23252d';
@@ -169,7 +191,12 @@ function paintShell(
       // The grille is a smile. Larger x is lower on the car's nose.
       ctx.beginPath();
       ctx.moveTo(center + radius * 0.5, shellWidth * 0.34);
-      ctx.quadraticCurveTo(center + radius * 2, shellWidth / 2, center + radius * 0.5, shellWidth * 0.66);
+      ctx.quadraticCurveTo(
+        center + radius * 2,
+        shellWidth / 2,
+        center + radius * 0.5,
+        shellWidth * 0.66,
+      );
       ctx.lineWidth = 2.6;
       ctx.stroke();
     }
@@ -188,9 +215,10 @@ function paintGlass(
   const { x, y, width, height } = box;
   ctx.save();
   ctx.clip(pane);
-  const gradient = shell === 0
-    ? ctx.createLinearGradient(0, y, 0, y + height)
-    : ctx.createLinearGradient(shell > 0 ? x : x + width, 0, shell > 0 ? x + width : x, 0);
+  const gradient =
+    shell === 0
+      ? ctx.createLinearGradient(0, y, 0, y + height)
+      : ctx.createLinearGradient(shell > 0 ? x : x + width, 0, shell > 0 ? x + width : x, 0);
   gradient.addColorStop(0, '#7cc4ea');
   gradient.addColorStop(1, '#b5e2f7');
   ctx.fillStyle = gradient;
@@ -244,7 +272,11 @@ function plainDrawing(def: VehicleDef, outline: Point[]): HTMLCanvasElement {
     ctx.fillStyle = '#8b8f9c';
     for (let i = 0; i < 5; i++) {
       const t = (i * 2 * Math.PI) / 5;
-      disc(ctx, { x: wheel.x + hub * 0.64 * Math.cos(t), y: wheel.y + hub * 0.64 * Math.sin(t) }, hub * 0.13);
+      disc(
+        ctx,
+        { x: wheel.x + hub * 0.64 * Math.cos(t), y: wheel.y + hub * 0.64 * Math.sin(t) },
+        hub * 0.13,
+      );
       ctx.fill();
     }
     disc(ctx, wheel, hub * 0.28);

@@ -73,7 +73,8 @@ export class Garage {
       const image = await loadImage(car.drawingUrl);
       await this.turn();
       // It may have been removed or parked while the drawing was loading.
-      if (this.inTown.has(car.id)) this.town.addCar(car.id, createVehicle(def, image), { entrance });
+      if (this.inTown.has(car.id))
+        this.town.addCar(car.id, createVehicle(def, image), { entrance });
     } catch (e) {
       console.error('Could not load car', car.id, e);
       this.inTown.delete(car.id);

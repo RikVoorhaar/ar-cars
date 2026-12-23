@@ -19,15 +19,19 @@ export const PAGE_TITLE = { x: PAGE.width / 2, y: PAGE.height - 14, size: 4 } as
 /** Everything on a page except the title, in drawing order. The SVG and the PDF are both made from this. */
 export function pageShapes(def: VehicleDef): PageShape[] {
   return [
-    ...MARKER_ORIGINS.map((_, corner) => markerShapes(markerId(def.pageIndex, corner), corner)).flat(),
+    ...MARKER_ORIGINS.map((_, corner) =>
+      markerShapes(markerId(def.pageIndex, corner), corner),
+    ).flat(),
     ...drawingShapes(def),
   ];
 }
 
 /** Black and white A4 landscape coloring page. */
 export function pageSvg(def: VehicleDef): string {
-  const shapes = pageShapes(def).map(({ d, fill, stroke }) =>
-    `<path d="${d}" fill="${fill ?? 'none'}"${stroke ? ` stroke="black" stroke-width="${stroke}"` : ''}/>`);
+  const shapes = pageShapes(def).map(
+    ({ d, fill, stroke }) =>
+      `<path d="${d}" fill="${fill ?? 'none'}"${stroke ? ` stroke="black" stroke-width="${stroke}"` : ''}/>`,
+  );
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${PAGE.width}mm" height="${PAGE.height}mm" ` +
       `viewBox="0 0 ${PAGE.width} ${PAGE.height}" stroke-linejoin="round" stroke-linecap="round">`,
@@ -68,7 +72,11 @@ function markerShapes(id: number, corner: number): PageShape[] {
 function drawingShapes(def: VehicleDef): PageShape[] {
   const outline = bodyOutline(def, 0.5);
   const shapes: PageShape[] = [
-    { d: `M${outline.map((p) => `${num(p.x)} ${num(p.y)}`).join('L')}Z`, fill: 'white', stroke: OUTLINE },
+    {
+      d: `M${outline.map((p) => `${num(p.x)} ${num(p.y)}`).join('L')}Z`,
+      fill: 'white',
+      stroke: OUTLINE,
+    },
     ...def.windows.map((d): PageShape => ({ d, stroke: OUTLINE })),
     ...def.details.map((d): PageShape => ({ d, stroke: OUTLINE })),
   ];
@@ -82,7 +90,10 @@ function drawingShapes(def: VehicleDef): PageShape[] {
     // Wheel nuts, so that even an uncolored wheel visibly turns.
     for (let i = 0; i < 5; i++) {
       const t = ((i * 72 - 90) * Math.PI) / 180;
-      shapes.push({ d: circle(x + hub * 0.64 * Math.cos(t), y + hub * 0.64 * Math.sin(t), hub * 0.1), fill: 'black' });
+      shapes.push({
+        d: circle(x + hub * 0.64 * Math.cos(t), y + hub * 0.64 * Math.sin(t), hub * 0.1),
+        fill: 'black',
+      });
     }
   }
   return shapes.map((shape) => ({ ...shape, d: translatePath(shape.d, DRAWING.x, DRAWING.y) }));
@@ -97,14 +108,19 @@ export function translatePath(d: string, dx: number, dy: number): string {
   let first = true;
   return d.replace(/([a-df-z])([^a-df-z]*)/gi, (_, command: string, rest: string) => {
     const args = (rest.match(/[-+]?(?:\d*\.\d+|\d+)(?:e[-+]?\d+)?/gi) ?? []).map(Number);
-    const shift = (i: number, by: number) => { args[i] = args[i]! + by; };
+    const shift = (i: number, by: number) => {
+      args[i] = args[i]! + by;
+    };
     if (command === 'm' && first) {
       shift(0, dx);
       shift(1, dy);
     } else if (command === 'H') args.forEach((_a, i) => shift(i, dx));
     else if (command === 'V') args.forEach((_a, i) => shift(i, dy));
     else if (command === 'A') {
-      for (let i = 0; i < args.length; i += 7) { shift(i + 5, dx); shift(i + 6, dy); }
+      for (let i = 0; i < args.length; i += 7) {
+        shift(i + 5, dx);
+        shift(i + 6, dy);
+      }
     } else if ('MLCSQT'.includes(command)) args.forEach((_a, i) => shift(i, i % 2 ? dy : dx));
     first = false;
     return command + args.map(num).join(' ');

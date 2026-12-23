@@ -5,7 +5,11 @@
  * x right, y down, 0..230 by 0..115. The front of the vehicle points right (+x).
  * Paths are SVG path data (absolute or relative commands, including curves).
  */
-export interface WheelDef { x: number; y: number; radius: number }
+export interface WheelDef {
+  x: number;
+  y: number;
+  radius: number;
+}
 
 export type SoundKind = 'honk' | 'siren' | 'jingle';
 
@@ -28,7 +32,15 @@ export interface VehicleDef {
 }
 
 export const VEHICLE_TYPES = [
-  'car', 'van', 'pickup', 'bus', 'firetruck', 'police', 'ambulance',
-  'monstertruck', 'racecar', 'icecream',
+  'car',
+  'van',
+  'pickup',
+  'bus',
+  'firetruck',
+  'police',
+  'ambulance',
+  'monstertruck',
+  'racecar',
+  'icecream',
 ] as const;
 export type VehicleType = (typeof VEHICLE_TYPES)[number];
