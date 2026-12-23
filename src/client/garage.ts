@@ -3,6 +3,7 @@ import { STARTERS, TOWN_BUSES } from '../shared/starters.ts';
 import { vehicleById } from '../shared/vehicles/index.ts';
 import type { Town } from './town/types.ts';
 import { createVehicle } from './vehicle/createVehicle.ts';
+import { vividDrawing } from './vehicle/vivid.ts';
 
 /** Starter cars leave one by one when more than this many cars would be driving. */
 const LIVELY = 6;
@@ -94,10 +95,13 @@ export class Garage {
     if (!def) return;
     this.inTown.add(car.id);
     try {
-      const image = await loadImage(car.drawingUrl);
+      const loaded = await loadImage(car.drawingUrl);
       await this.turn();
       // It may have been removed or parked while the drawing was loading.
       if (!this.inTown.has(car.id)) return;
+      // The town's own cars are bright already.
+      const scanned = this.cars.some((c) => c.id === car.id);
+      const image = scanned ? vividDrawing(loaded) : loaded;
       if (def.rail) {
         const cars = [createVehicle(def, image)];
         if (def.rail.role === 'unit') cars.push(createVehicle(def, image));
