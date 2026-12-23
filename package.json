@@ -1,0 +1,36 @@
+{
+  "name": "ar-cars",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "dev:server": "bun --watch src/server/index.ts",
+    "build": "vite build",
+    "start": "bun src/server/index.ts",
+    "check": "svelte-check --tsconfig ./tsconfig.json",
+    "test": "vitest run",
+    "test:server": "bun test src/server",
+    "pages": "bun scripts/generate-pages.ts"
+  },
+  "dependencies": {
+    "js-aruco2": "^2.0.0",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@resvg/resvg-js": "^2.6.2",
+    "@sveltejs/vite-plugin-svelte": "^7.4.0",
+    "@types/bun": "^1.5.0",
+    "@types/pngjs": "^6.0.5",
+    "@types/three": "^0.188.0",
+    "pdf-lib": "^1.17.1",
+    "playwright": "^1.66.1",
+    "pngjs": "^7.0.0",
+    "svelte": "^5.63.0",
+    "svelte-check": "^4.8.2",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2"
+  }
+}

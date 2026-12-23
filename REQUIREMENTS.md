@@ -1,0 +1,51 @@
+# AR Cars: MVP requirements
+
+A web app showing an isometric toy town. Print a coloring page, color the vehicle,
+scan it, and it drives into town. Made for a 3-year-old on an iPad or iPhone.
+
+## Principles
+- No reading needed: big tap targets, pictures instead of text, nothing a child can break.
+- Every touch does something fun.
+
+## Print
+- A4 landscape, black and white, one big side view per page (front of the vehicle points right).
+- Four corner ArUco markers. Marker IDs encode the vehicle type, so photocopies work.
+- Vehicles: car, van, pickup, bus, fire truck, police car, ambulance, monster truck,
+  race car, ice cream truck.
+
+## Scan
+- One big button opens the camera. Capture is automatic once all four markers are visible,
+  sharp and steady. No confirmation.
+- Detection, flattening and white balancing (using the paper's white) happen on the device.
+  Only the flattened drawing is uploaded.
+- Every scan adds a new car. About 25 drive at once; the oldest park in the garage.
+
+## Town
+- Fixed orthographic isometric camera; the whole town is always visible.
+- Vehicles are 3D. The drawing is on both sides (mirrored on the far side); roof, hood, front
+  and back take colors sampled from the drawing. Wheels spin.
+- Tap a car: it honks and hops. People wave; buildings, trees and animals react.
+- Emergency vehicles have a siren sound.
+- Three starter cars, replaced as real drawings arrive.
+
+## Parents
+- Hold-to-open menu: delete cars, garage, print pages, mute.
+
+## Sync and hosting
+- One shared town stored on the server. Added and removed cars appear live on all devices;
+  each device simulates its own traffic.
+- Docker Compose, bound to localhost, exposed over private HTTPS (the camera needs HTTPS).
+- Full screen through Add to Home Screen.
+- Drawings, debug photos and the database live in `data/`, which is never committed.
+
+## Not in the MVP
+Public access, multiple towns, offline use, day and night, special vehicle animations.
+
+## Build order
+1. **Scan test:** car page, scanning, the car driving on a simple road.
+2. **Full town:** CC0 low-poly buildings, traffic, people, things to tap, sounds, starter cars.
+3. **All vehicles:** the other nine pages and models.
+4. **Parent menu.**
+
+## Stack
+TypeScript, Three.js, Svelte 5 + Vite, js-aruco2, Bun + SQLite + WebSockets.
