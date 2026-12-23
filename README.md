@@ -62,6 +62,7 @@ Then open `https://your-server.your-tailnet.ts.net` in Safari. Another HTTPS pro
 supports WebSockets and passes on the original `Host` or sets `X-Forwarded-Host`.
 
 For full screen, tap Share, then **Add to Home Screen**, and start the app from its icon.
+If the top of the screen looks blurred, the icon is from an older version: remove it and add it again.
 
 ## Your data
 
