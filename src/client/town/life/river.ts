@@ -46,6 +46,7 @@ export function createRiver(world: World): Actor {
       .box(0.6, 0.06, 0.62, PALETTE.blue, 0, 0.67, -0.22)
       .tube(0.09, 0.09, 0.2, 0xffffff, 0, 0.78, -0.32, undefined, 8)
       .tube(0.095, 0.095, 0.07, PALETTE.red, 0, 0.86, -0.32, undefined, 8)
+      .eyes(0.14, 0.42, 0.86, 0.19)
       .ring(0.11, 0.035, 0xffffff, 0.49, 0.16, 0.05, [0, Math.PI / 2, 0], 9)
       .ring(0.11, 0.035, 0xffffff, -0.49, 0.16, 0.05, [0, Math.PI / 2, 0], 9),
     { parent: boat, shadow: true },
@@ -67,11 +68,12 @@ export function createRiver(world: World): Actor {
   let s = track.length * 0.62;
   let direction = 1;
   let speed = 1;
+  let hurry = 0;
   let wake = 0;
   let smoke = 0;
   world.tappable(boat, 0.4, 0.75, () => {
     hop.bounce();
-    speed = 2.6;
+    hurry = 5;
     captain.cheering = 1.5;
     world.play('toot', 'boat');
     hull.locate(spot, 0, 0.95, -0.32);
@@ -148,7 +150,8 @@ export function createRiver(world: World): Actor {
 
   return {
     update(dt, time) {
-      speed = ease(speed, 0.85, 0.5, dt);
+      if (hurry > 0) hurry -= dt;
+      speed = ease(speed, hurry > 0 ? 2.4 : 0.85, hurry > 0 ? 3 : 0.7, dt);
       const moved = speed * dt;
       s += moved * direction;
       if (track.closed) s %= track.length;

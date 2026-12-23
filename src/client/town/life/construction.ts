@@ -150,7 +150,8 @@ export function createConstruction(world: World): Actor {
       .box(0.36, 0.38, 0.54, 0x8ed8ff, -0.22, 0.95, 0.07)
       .box(0.46, 0.38, 0.4, 0x8ed8ff, -0.22, 0.95, 0.06)
       .box(0.5, 0.07, 0.6, PALETTE.white, -0.22, 1.2, 0.06)
-      .tube(0.045, 0.045, 0.3, 0x474a57, 0.3, 1.0, -0.45, undefined, 6),
+      .tube(0.045, 0.045, 0.3, 0x474a57, 0.3, 1.0, -0.45, undefined, 6)
+      .eyes(0.13, 0.95, 0.35, 0.15),
     { parent: root, shadow: true },
   );
   cab.at(digX, 0, digZ);

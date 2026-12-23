@@ -27,13 +27,6 @@ function buffers(s: Sculpt, half: number): void {
       );
 }
 
-function eyes(s: Sculpt, y: number, z: number, apart: number, r: number): void {
-  for (const x of [-apart, apart]) {
-    s.ball(r, 0xffffff, x, y, z, [1, 1.2, 0.5], 7);
-    s.dot(r * 0.5, EYE, x * 0.9, y, z + r * 0.5, [1, 1.3, 0.6]);
-  }
-}
-
 const smile = (s: Sculpt, r: number, y: number, z: number, color = 0xffffff) =>
   s.add(new THREE.TorusGeometry(r, r * 0.16, 4, 7, Math.PI * 0.8), color, 0, y, z, [
     0,
@@ -72,7 +65,7 @@ export function oldEngine(): Sculpt {
   for (const x of [-0.38, 0.38])
     for (const z of [-0.38, -0.98]) s.box(0.06, 0.5, 0.06, green, x, 1.1, z);
   s.box(0.6, 0.3, 0.3, 0x33313f, 0, 0.62, -1.08);
-  eyes(s, 0.92, 1.13, 0.13, 0.095);
+  s.eyes(0.135, 0.92, 1.13, 0.15);
   s.ball(0.055, 0xff9d8a, 0, 0.8, 1.17, undefined, 6);
   for (const x of [-0.1, 0.1]) s.ball(0.1, 0xffffff, x, 0.7, 1.13, [1.25, 0.6, 0.6], 6);
   wheels(s, [0.78, -0.92], 0.17, gold);
@@ -97,7 +90,7 @@ export function shunter(): Sculpt {
     .tube(0.05, 0.05, 0.3, 0x3f4a6b, 0.16, 1.08, 0.5, undefined, 6)
     .ball(0.09, 0xffc21f, 0, 1.52, -0.42, undefined, 6);
   for (const x of [-0.27, 0, 0.27]) s.box(0.12, 0.1, 0.02, 0xffd23f, x, 0.37, 0.785, [0, 0, 0.6]);
-  eyes(s, 0.78, 0.71, 0.16, 0.1);
+  s.eyes(0.13, 0.8, 0.71, 0.16);
   smile(s, 0.11, 0.62, 0.71);
   wheels(s, [-0.45, 0.45], 0.19, 0xffd23f);
   buffers(s, 0.78);
@@ -123,6 +116,7 @@ export function snowPlough(): Sculpt {
     s.ball(0.16, 0xffffff, side * 0.42, 0.1, 0.72, [1.2, 0.8, 1], 6);
   }
   s.ball(0.19, 0xffffff, 0.12, 0.72, 0.62, [1.3, 0.6, 0.8], 6);
+  s.eyes(0.16, 1.0, 0.27, 0.2);
   wheels(s, [-0.7, 0.05]);
   return s;
 }

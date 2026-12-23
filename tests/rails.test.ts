@@ -4,7 +4,7 @@ import { Effects } from '../src/client/town/effects.ts';
 import { LAYOUT } from '../src/client/town/layout.ts';
 import type { Crossing, CrossingControl, RailLine } from '../src/client/town/layoutTypes.ts';
 import { createLife } from '../src/client/town/life/createLife.ts';
-import { RailRun, type RailRunOptions } from '../src/client/town/life/railRun.ts';
+import { HURRY, RailRun, type RailRunOptions } from '../src/client/town/life/railRun.ts';
 import { arrange, Shuttle } from '../src/client/town/life/railYard.ts';
 import { newSpot } from '../src/client/town/life/track.ts';
 import { createRandom } from '../src/client/town/random.ts';
@@ -69,13 +69,13 @@ describe.each(LINES)('%s', (_name, line, options) => {
       run.trains.forEach((train, k) => {
         const { s, speed } = before[k]!;
         expect(train.s).toBeGreaterThanOrEqual(s);
-        expect(train.s - s).toBeLessThan(options.cruise * 1.36 * dt + 1e-6);
+        expect(train.s - s).toBeLessThan(options.cruise * HURRY * 1.01 * dt + 1e-6);
         // Gentle, apart from the last centimeters before a stop.
         expect(Math.abs(train.speed - speed)).toBeLessThan(1.15 * dt + 0.1);
         const last = spots[k]!;
         const { x, y, z } = last;
         run.track.sample(train.s, last);
-        expect(Math.hypot(last.x - x, last.y - y, last.z - z)).toBeLessThan(0.6);
+        expect(Math.hypot(last.x - x, last.y - y, last.z - z)).toBeLessThan(0.75);
       });
     }
   });

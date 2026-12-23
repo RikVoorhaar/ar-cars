@@ -57,6 +57,9 @@ export interface Gate {
 }
 
 const TICK = 0.05;
+/** How much faster a tapped train goes, and for how long. */
+export const HURRY = 1.8;
+const HURRY_SECONDS = 7;
 /** Space between the noses of trains at rest and the tail of the train before them. */
 const APART = 1.6;
 /** Between the edge of the street and a waiting tram. */
@@ -198,7 +201,7 @@ export class RailRun {
 
   /** Goes a little faster, and leaves the station sooner. */
   rush(train: RailTrain): void {
-    train.hurry = 2.5;
+    train.hurry = HURRY_SECONDS;
     if (train.wait > 0) train.wait = Math.min(train.wait, 0.5);
   }
 
@@ -268,7 +271,7 @@ export class RailRun {
           room = Math.min(room, this.before(gate, train));
       // The highest speed from which it can still stop in time, whatever the next step brings.
       const safe = -brake * dt + Math.sqrt((brake * dt) ** 2 + 2 * brake * Math.max(0, room));
-      const want = Math.min(this.cruise * (train.hurry > 0 ? 1.35 : 1), safe);
+      const want = Math.min(this.cruise * (train.hurry > 0 ? HURRY : 1), safe);
       train.speed =
         want < train.speed
           ? Math.max(want, train.speed - brake * dt)

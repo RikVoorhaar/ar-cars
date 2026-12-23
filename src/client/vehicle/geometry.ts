@@ -299,7 +299,7 @@ export function eyeGeometry(face: FaceDef, scale: number): BufferGeometry {
         const [y, z] = [aside * Math.cos(t), aside * Math.sin(t)];
         return mesh.vertex(
           [
-            out * face.radius * 0.45 * scale,
+            out * face.radius * 0.6 * scale,
             y * face.radius * scale,
             (middle + z * face.radius) * scale,
           ],
@@ -327,7 +327,8 @@ export function eyeGeometry(face: FaceDef, scale: number): BufferGeometry {
 
 /** Where the eyes belong on the body, in drawing coordinates. */
 export function eyePoint(face: FaceDef, outline: readonly Point[]): Point {
-  const front = outline.filter((p) => Math.abs(p.y - face.y) < 2.5);
+  if (face.x !== undefined) return { x: face.x, y: face.y };
+  const front = outline.filter((p) => Math.abs(p.y - face.y) < 4);
   return { x: Math.max(...front.map((p) => p.x)) - 1, y: face.y };
 }
 

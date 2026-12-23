@@ -201,6 +201,7 @@ export function createTown(canvas: HTMLCanvasElement, callbacks: TownCallbacks):
     if (car && (!other || car.distance <= Math.max(16, other.distance))) {
       const { vehicle, height } = residents.get(car.id)!;
       vehicle.hop();
+      traffic.boost(car.id);
       effects.sparkle(vehicle.object.position.clone().setY(height + 0.2));
       callbacks.onCarTap(car.id);
       return;

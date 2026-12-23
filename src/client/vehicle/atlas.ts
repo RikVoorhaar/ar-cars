@@ -85,6 +85,28 @@ function colorsOf(prop: PropDef): string[] {
   return Array.isArray(prop.color) ? prop.color : [prop.color];
 }
 
+/** The face of a vehicle: its own, or one on the flat part of the front, below any glass. */
+export function faceOf(def: VehicleDef, { outline, normals }: Silhouette): FaceDef | null {
+  if (def.face) return def.face;
+  const windows = def.windows.map((d) => flattenPath(d, 3)[0] ?? []);
+  const nearArch = archTest(def);
+  const glass =
+    (def.wrapGlass && wrappedGlass(outline, normals, windows)?.span) ||
+    endWindow(outline, normals, windows, 1, nearArch);
+  const bottom = glass ? Math.max(outline[glass.from]!.y, outline[glass.to]!.y) : -Infinity;
+  const front = longestSpan(outline, (p, i) => normals[i]!.x > 0.6 && p.y > bottom && !nearArch(p));
+  if (!front) return null;
+  const [a, b] = [outline[front.from]!.y, outline[front.to]!.y];
+  const [top, height] = [Math.min(a, b), Math.abs(a - b)];
+  const radius = Math.min(12, def.width * 0.17, Math.max(8, height * 0.36));
+  // Rather a little over the edge than too close to the bumper.
+  return { y: top + Math.max(radius * 0.5, height * 0.38), radius, z: def.width * 0.25 };
+}
+
+const archTest = (def: VehicleDef) => (p: Point) =>
+  def.arches !== false &&
+  def.wheels.some((w) => Math.hypot(p.x - w.x, p.y - w.y) < w.radius + ARCH_GAP + 0.6);
+
 export function paintAtlas(
   def: VehicleDef,
   { outline, normals, arcs }: Silhouette,
@@ -179,8 +201,19 @@ export function paintAtlas(
     ctx.fillStyle = color;
     ctx.fillRect(x, y, SWATCH.size, SWATCH.size);
   });
-  if (def.face) paintEye(ctx);
-  paintShell(ctx, def, { outline, normals, arcs }, colors, wrap, windows, glassFront, shellWidth);
+  const face = faceOf(def, { outline, normals, arcs });
+  if (face) paintEye(ctx);
+  paintShell(
+    ctx,
+    def,
+    face,
+    { outline, normals, arcs },
+    colors,
+    wrap,
+    windows,
+    glassFront,
+    shellWidth,
+  );
   return canvas;
 }
 
@@ -249,6 +282,7 @@ function paintEdge(
 function paintShell(
   ctx: CanvasRenderingContext2D,
   def: VehicleDef,
+  faceDef: FaceDef | null,
   { outline, normals, arcs }: Silhouette,
   colors: Rgb[],
   wrap: (Rgb | null)[],
@@ -258,9 +292,7 @@ function paintShell(
 ): void {
   const total = arcs[outline.length]!;
   const px = SIZE / total;
-  const nearArch = (p: Point) =>
-    def.arches !== false &&
-    def.wheels.some((w) => Math.hypot(p.x - w.x, p.y - w.y) < w.radius + ARCH_GAP + 0.6);
+  const nearArch = archTest(def);
   outline.forEach((p, i) => {
     ctx.fillStyle = normals[i]!.y > 0.75 || nearArch(p) ? UNDERSIDE : css(colors[i]!);
     ctx.fillRect(
@@ -289,7 +321,9 @@ function paintShell(
   if (def.display) paintDisplay(ctx, def.display, outline, normals, arcs, shellWidth);
 
   for (const direction of [1, -1] as const) {
-    // Trains have lights only on the front of a unit; all other ends are coupled to something.
+    if (direction > 0 && faceDef && faceDef.x === undefined)
+      paintFace(ctx, faceDef, outline, arcs, shellWidth);
+    // Trains have glass only on the front of a unit; all other ends are coupled to something.
     if (def.rail && (def.rail.role !== 'unit' || direction < 0)) continue;
     const glass = glassFront?.span ?? endWindow(outline, normals, windows, direction, nearArch);
     if (glass && glassFront) {
@@ -324,11 +358,7 @@ function paintShell(
       outline,
       (p, i) => normals[i]!.x * direction > 0.7 && p.y > glassBottom + 2 && !nearArch(p),
     );
-    if (def.face && direction > 0) {
-      paintFace(ctx, def.face, outline, arcs, shellWidth);
-      continue;
-    }
-    if (!face) continue;
+    if (!face || (faceDef && direction > 0)) continue;
     const from = arcs[face.from]!;
     const length = arcs[face.to]! - from;
     const radius = Math.min(8, length * 0.24, shellWidth * 0.14);

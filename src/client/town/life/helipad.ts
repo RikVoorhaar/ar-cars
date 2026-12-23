@@ -35,6 +35,8 @@ export class HelicopterFlight {
   /** 0 is standing still, 1 is flying. */
   rotor = 0;
   private t = 0;
+  /** Seconds that it still flies faster. */
+  private hurry = 0;
   private readonly top: number;
   private readonly lap: number;
   /** Where on the ellipse it joins and leaves. */
@@ -57,8 +59,9 @@ export class HelicopterFlight {
     this.start = Math.atan2((pad.z - round.z) / rz, (pad.x - round.x) / rx);
   }
 
-  /** Returns false if it is already on its way. */
+  /** Returns false if it is already on its way; it then goes faster for a while. */
   launch(): boolean {
+    this.hurry = 6;
     if (this.phase === 'cruising' || this.phase === 'rising' || this.phase === 'starting')
       return false;
     if (this.phase === 'landing') {
@@ -78,7 +81,8 @@ export class HelicopterFlight {
   }
 
   private step(dt: number): void {
-    this.t += dt;
+    if (this.hurry > 0) this.hurry -= dt;
+    this.t += dt * (this.phase === 'cruising' && this.hurry > 0 ? 1.9 : 1);
     const { pad, round } = this;
     const ex = round.x + Math.cos(this.start) * round.rx;
     const ez = round.z + Math.sin(this.start) * round.rz;
@@ -202,7 +206,7 @@ export function createHelipad(world: World): Actor {
       .box(0.5, 0.05, 0.16, PALETTE.yellow, 0, 0.95, -1.2)
       .ring(0.43, 0.035, PALETTE.yellow, 0, 0.72, -0.08, undefined, 18)
       .tube(0.07, 0.1, 0.25, 0x5b6170, 0, 1.2, 0.0, undefined, 7)
-      .ball(0.12, 0xffd9b8, 0, 0.8, 0.46, undefined, 6)
+      .eyes(0.15, 0.76, 0.66, 0.18)
       .bar([-0.32, 0.1, -0.5], [-0.32, 0.1, 0.65], 0.04, 0x5b6170, 5)
       .bar([0.32, 0.1, -0.5], [0.32, 0.1, 0.65], 0.04, 0x5b6170, 5)
       .bar([-0.32, 0.1, -0.2], [-0.2, 0.45, -0.15], 0.03, 0x5b6170, 4)

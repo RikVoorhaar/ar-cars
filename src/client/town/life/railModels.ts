@@ -293,11 +293,9 @@ export function sTrainCar(kind: CarKind, seed: number): CarShape {
   );
   if (kind !== 'middle') {
     const way = kind === 'front' ? 1 : -1;
-    for (const x of [-0.25, 0.25]) {
-      detail.ball(0.09, way > 0 ? 0xfffbe0 : 0xffb0a0, x, 0.48, way * L, [1, 1, 0.5], 7);
-      detail.dot(0.04, 0x2b2430, x, 0.48, way * (L + 0.035));
-    }
-    smile(detail, 0.13, 0xffffff, 0.44, way * L);
+    if (way > 0) detail.eyes(0.15, 0.52, L, 0.25);
+    else for (const x of [-0.25, 0.25]) detail.ball(0.09, 0xffb0a0, x, 0.48, -L, [1, 1, 0.5], 7);
+    smile(detail, 0.13, 0xffffff, way > 0 ? 0.4 : 0.44, way * L);
     detail.box(0.62, 0.09, 0.12, UNDER, 0, 0.22, way * (L - 0.03));
     if (way > 0) {
       // The driver, with a cap.
@@ -379,9 +377,10 @@ export function metroCar(kind: CarKind, seed: number): CarShape {
       face(detail, 0, -0.17, 0.76, L - 0.03, 0.15, true);
       face(detail, 2, 0.17, 0.72, L - 0.025, 0.13, true);
     }
-    for (const x of [-0.24, 0.24])
-      detail.ball(0.065, way > 0 ? 0xfffbe0 : 0xff8f80, x, 0.42, way * L, [1.5, 0.8, 0.5], 6);
-    smile(detail, 0.11, 0x6b7486, 0.42, way * L);
+    if (way > 0) detail.eyes(0.145, 0.46, L, 0.24);
+    else
+      for (const x of [-0.24, 0.24]) detail.ball(0.065, 0xff8f80, x, 0.42, -L, [1.5, 0.8, 0.5], 6);
+    smile(detail, 0.11, 0x6b7486, way > 0 ? 0.35 : 0.42, way * L);
   }
   if (kind !== 'back') bellows(detail, -L - METRO.gap / 2, 0.76, 0.26, 1.2);
   const seats = kind === 'middle' ? [0, 0.9, -0.9] : kind === 'front' ? [0.18] : [-0.18];
@@ -463,9 +462,9 @@ export function tramCar(index: number, seed: number): CarShape {
   } else stripe(low, high);
   if (kind !== 'middle') {
     const way = kind === 'front' ? 1 : -1;
-    for (const x of [-0.2, 0.2])
-      detail.ball(0.07, way > 0 ? 0xfffbe0 : 0xff8f80, x, 0.32, way * L, [1.2, 1, 0.5], 6);
-    smile(detail, 0.1, 0xffffff, 0.31, way * L);
+    if (way > 0) detail.eyes(0.14, 0.38, L, 0.21);
+    else for (const x of [-0.2, 0.2]) detail.ball(0.07, 0xff8f80, x, 0.32, -L, [1.2, 1, 0.5], 6);
+    smile(detail, 0.1, 0xffffff, way > 0 ? 0.25 : 0.31, way * L);
     if (way > 0) face(detail, seed + 1, 0.1, 0.66, L - 0.1, 0.12, true);
   }
   if (kind !== 'back') bellows(detail, -L - TRAM.gap / 2, 0.76, 0.14, 1.12);

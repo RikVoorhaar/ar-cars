@@ -83,10 +83,7 @@ function engineShape(): Sculpt {
     .tube(0.15, 0.11, 0.42, 0x3a3550, 0, 1.24, 0.66, undefined, 9)
     .tube(0.18, 0.16, 0.09, PALETTE.yellow, 0, 1.47, 0.66, undefined, 9)
     .dome(0.16, PALETTE.yellow, 0, 1.05, 0.18, 0.5, undefined, 9)
-    .ball(0.1, 0xffffff, -0.13, 0.85, 0.97, [1, 1.2, 0.5], 7)
-    .ball(0.1, 0xffffff, 0.13, 0.85, 0.97, [1, 1.2, 0.5], 7)
-    .dot(0.05, 0x2b2430, -0.115, 0.85, 1.03, [1, 1.3, 0.6])
-    .dot(0.05, 0x2b2430, 0.115, 0.85, 1.03, [1, 1.3, 0.6])
+    .eyes(0.135, 0.87, 0.98, 0.15)
     .ball(0.06, PALETTE.yellow, 0, 0.73, 1.02, undefined, 6)
     .ring(0.12, 0.022, 0xffffff, 0, 0.68, 0.995, [0, 0, Math.PI], 8, Math.PI);
   // The cow catcher.

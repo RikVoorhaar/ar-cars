@@ -10,7 +10,7 @@ import {
   type BufferGeometry,
 } from 'three';
 import type { VehicleDef } from '../../shared/vehicles/index.ts';
-import { paintAtlas, type Silhouette } from './atlas.ts';
+import { faceOf, paintAtlas, type Silhouette } from './atlas.ts';
 import {
   axleGeometry,
   bodyGeometry,
@@ -62,9 +62,10 @@ export function createVehicle(def: VehicleDef, drawing: TexImageSource | null): 
   const lampShape = lampGeometry(def, frame);
   const lamps = lampShape && createLamps(lampShape, texture);
   if (lamps) body.add(lamps.mesh);
-  const eyes = def.face && new Mesh(eyeGeometry(def.face, frame.scale), material);
-  if (def.face && eyes) {
-    const { x, y } = eyePoint(def.face, outline);
+  const face = faceOf(def, silhouette);
+  const eyes = face && new Mesh(eyeGeometry(face, frame.scale), material);
+  if (face && eyes) {
+    const { x, y } = eyePoint(face, outline);
     eyes.position.set((x - frame.originX) * frame.scale, (frame.groundY - y) * frame.scale, 0);
     body.add(eyes);
   }

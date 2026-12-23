@@ -122,6 +122,18 @@ export class Sculpt {
     return this.add(new THREE.OctahedronGeometry(r), color, x, y, z, NO_TURN, scale);
   }
 
+  /** A pair of big friendly eyes that look towards +z, on a surface at this z. */
+  eyes(r: number, y: number, z: number, apart: number): this {
+    for (const side of [-1, 1]) {
+      this.ball(r * 1.12, 0x2b2430, side * apart, y, z - r * 0.12, [1, 1, 0.55], 9);
+      this.ball(r, 0xffffff, side * apart, y, z, [1, 1, 0.65], 9);
+      this.ball(r * 0.62, 0x7a4a2b, side * apart * 0.94, y, z + r * 0.38, [1, 1, 0.5], 7);
+      this.ball(r * 0.42, 0x2b2430, side * apart * 0.94, y, z + r * 0.56, [1, 1, 0.4], 6);
+      this.dot(r * 0.16, 0xffffff, side * apart * 0.94 + r * 0.2, y + r * 0.22, z + r * 0.76);
+    }
+    return this;
+  }
+
   /** Upper part of a ball, open below. `share` 0.5 is half a ball. */
   dome(
     r: number,

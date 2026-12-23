@@ -15,6 +15,10 @@ const CRUISE = 3;
 const ACCELERATION = 3;
 const BRAKING = 4;
 const GAP = 0.5;
+/** How much faster a tapped car goes, how much harder it leans into bends, and for how long. */
+const BOOST = 1.75;
+const BOOST_CORNERING = 1.7;
+const BOOST_SECONDS = 6;
 /** Behind a car that is still turning, whose tail swings out. */
 const BEND_GAP = 1;
 const STOP_LINE_MARGIN = 0.45;
@@ -43,6 +47,8 @@ export interface TrafficCar {
 }
 interface Car extends TrafficCar {
   cruise: number;
+  /** Seconds that it still goes faster. */
+  boost: number;
   /** Lanes the car has just left, newest first, as far back as its tail reaches. */
   trail: Lane[];
   /** The granted turn, from the stop line until the tail has left it. */
@@ -86,6 +92,12 @@ export class Traffic implements CrossingControl {
   /** The car, or undefined while it is still waiting for room. */
   get(id: string): TrafficCar | undefined {
     return this.cars.get(id);
+  }
+
+  /** Goes faster for a while. The rules of the road stay the same. */
+  boost(id: string): void {
+    const car = this.cars.get(id);
+    if (car) car.boost = BOOST_SECONDS;
   }
 
   get driving(): Iterable<TrafficCar> {
@@ -218,6 +230,7 @@ export class Traffic implements CrossingControl {
       turn: null,
       order: 0,
       requestedAt: null,
+      boost: 0,
       cruise: CRUISE * (0.88 + 0.24 * this.random()),
     });
   }
@@ -343,10 +356,13 @@ export class Traffic implements CrossingControl {
     const margin = !blocked ? STOP_LINE_MARGIN : lane.kind === 'turn' ? BEND_GAP : GAP;
     const free = Math.max(0, Math.min(distance - margin, this.yielding(car)));
 
-    const target = Math.min(car.cruise, this.bendSpeed(car), Math.sqrt(2 * BRAKING * free));
+    const boosted = car.boost > 0;
+    if (boosted) car.boost -= dt;
+    const cruise = car.cruise * (boosted ? BOOST : 1);
+    const target = Math.min(cruise, this.bendSpeed(car), Math.sqrt(2 * BRAKING * free));
     car.speed =
       target > car.speed
-        ? Math.min(target, car.speed + ACCELERATION * dt)
+        ? Math.min(target, car.speed + ACCELERATION * (boosted ? 1.5 : 1) * dt)
         : Math.max(target, car.speed - 2 * BRAKING * dt);
     const move = Math.min(car.speed * dt, free);
     car.s += move;
@@ -374,6 +390,6 @@ export class Traffic implements CrossingControl {
       else if (car.turn && car.lane !== car.turn)
         radius = Math.min(radius, car.turn.path.radiusAt(over));
     }
-    return Math.sqrt(CORNERING * radius);
+    return Math.sqrt(CORNERING * (car.boost > 0 ? BOOST_CORNERING : 1) * radius);
   }
 }

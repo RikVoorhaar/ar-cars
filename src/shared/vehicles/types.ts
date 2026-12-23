@@ -54,13 +54,18 @@ export interface AccentDef {
   wrap?: boolean;
 }
 
-/** Big eyes in the headlights, which blink now and then, and a cheerful mouth. */
+/**
+ * Big eyes in the headlights, which blink now and then, and a cheerful mouth. Every vehicle has
+ * them; without a definition they go where the headlights would be.
+ */
 export interface FaceDef {
   /** Height of the eyes in the drawing. */
   y: number;
   radius: number;
   /** Distance of each eye from the centre line. */
   z: number;
+  /** Where the eyes are when a prop sticks out before the body there. */
+  x?: number;
 }
 
 export type SoundKind = 'honk' | 'siren' | 'jingle' | 'whistle' | 'horn' | 'metro' | 'bell';

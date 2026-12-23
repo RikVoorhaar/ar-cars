@@ -50,6 +50,7 @@ export function createSky(world: World): Actor {
     for (const z of [-0.15, 0.15])
       basket.bar([x, 0.4, z], [x * 1.8, 1.55, z * 2.4], 0.014, 0x8a5a36, 3);
   const balloon = stage.part(null);
+  bag.eyes(0.24, 2.75, 1.2, 0.36);
   const envelope = stage.part(bag, { parent: balloon, shadow: true });
   stage.part(basket, { parent: balloon, shadow: true });
   const flame = stage
@@ -86,6 +87,7 @@ export function createSky(world: World): Actor {
       .box(0.9, 0.05, 0.28, PALETTE.red, 0, 0.05, -0.72)
       .box(0.06, 0.38, 0.3, PALETTE.red, 0, 0.24, -0.74)
       .ball(0.1, PALETTE.red, 0, 0, 0.8, undefined, 6)
+      .eyes(0.13, 0.14, 0.62, 0.15)
       .bar([0.85, -0.08, 0.2], [0.85, 0.55, 0.2], 0.025, 0xffffff, 4)
       .bar([-0.85, -0.08, 0.2], [-0.85, 0.55, 0.2], 0.025, 0xffffff, 4)
       .box(0.4, 0.065, 0.5, 0xffffff, 0.95, 0.555, 0.2)
@@ -100,10 +102,13 @@ export function createSky(world: World): Actor {
   let way = random() * 6;
   let roll = 0;
   let trail = 0;
+  let pace = 4.4;
   let love = 0;
+  let hurry = 0;
   world.tappable(craft, 0.2, 1.0, () => {
     if (roll <= 0) roll = 1;
     love = 1.4;
+    hurry = 6;
     world.play('plane', 'plane');
   });
 
@@ -194,7 +199,9 @@ export function createSky(world: World): Actor {
       flame.visible = hot;
       flame.sy = (burn > 0 ? 1.6 : 0.8) * (0.9 + 0.2 * Math.sin(time * 40));
 
-      way = (way + (dt * 4.4) / (wide * 0.4)) % (Math.PI * 2);
+      if (hurry > 0) hurry -= dt;
+      pace = ease(pace, hurry > 0 ? 9 : 4.4, 1.5, dt);
+      way = (way + (dt * pace) / (wide * 0.4)) % (Math.PI * 2);
       if (roll > 0) roll = Math.max(0, roll - dt * 0.95);
       const rx = wide * 0.44;
       const rz = deep * 0.4;

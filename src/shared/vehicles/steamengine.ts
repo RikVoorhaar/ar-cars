@@ -84,6 +84,7 @@ export const steamengine: VehicleDef = {
       crank: 7,
     },
   ],
+  face: { y: 40, radius: 9.5, z: 11, x: 209 },
   wheels: [
     { x: 58, y: 91, radius: 20, width: 8, outset: 3 },
     { x: 138, y: 91, radius: 20, width: 8, outset: 3 },
