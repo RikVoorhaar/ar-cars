@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { playLifeSound } from '../../audio.ts';
 import type { Effects } from '../effects.ts';
-import type { CityLayout, Life, TapTarget } from '../layoutTypes.ts';
+import type { CityLayout, CrossingControl, Life, TapTarget } from '../layoutTypes.ts';
 import { createRandom } from '../random.ts';
 import { Bits } from './bits.ts';
 import { createBuildings } from './buildings.ts';
@@ -15,17 +15,24 @@ import { createHelipad } from './helipad.ts';
 import { createPlayground } from './playground.ts';
 import { createPond } from './pond.ts';
 import { createRiver } from './river.ts';
+import { createRailYard } from './railYard.ts';
+import { createRails } from './rails.ts';
 import { createSky } from './sky.ts';
 import { createSquare } from './square.ts';
 import { Stage, type Part } from './stage.ts';
 import { createTrain } from './train.ts';
 import { createWalkers } from './walkers.ts';
+import { createZoo } from './zoo.ts';
 
 /** Longer frames are played in slow motion instead of making everything jump. */
 const LONGEST_STEP = 0.1;
 
 /** Everything that moves by itself, except for the cars. */
-export function createLife(layout: CityLayout, effects: Effects): Life {
+export function createLife(
+  layout: CityLayout,
+  effects: Effects,
+  crossings: CrossingControl,
+): Life {
   const stage = new Stage();
   const random = createRandom(7);
   const bits = new Bits(stage, random);
@@ -36,6 +43,7 @@ export function createLife(layout: CityLayout, effects: Effects): Life {
     bits,
     effects,
     layout,
+    crossings,
     random,
     tappable(part, height, radius, tap) {
       const target: TapTarget = { position: new THREE.Vector3(), radius, tap };
@@ -61,6 +69,9 @@ export function createLife(layout: CityLayout, effects: Effects): Life {
     createSky,
     createDino,
     createBuildings,
+    createRails,
+    createRailYard,
+    createZoo,
   ].map((create) => create(world));
   stage.build();
 

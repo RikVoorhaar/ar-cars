@@ -30,8 +30,48 @@ export const SITE_SIZES = {
   football: [8, 5],
   helipad: [5, 5],
   pond: [7, 5],
+  /** Its enclosures, paths, fences and gate are all built by the life in the city. */
+  zoo: [24, 17],
+  /** Lies along X; the sidings are in `CityLayout.railYard`. */
+  railYard: [22, 9],
 } as const satisfies Record<string, readonly [number, number]>;
 export type SiteId = keyof typeof SITE_SIZES;
+
+export interface SolidPoint extends FlatPoint {
+  y: number;
+}
+
+/** A closed line for trains. `y` is the top of the ground or viaduct that the track lies on. */
+export interface RailLine {
+  points: SolidPoint[];
+  /** Indices into `points`: where the middle of a train stops. */
+  stations: number[];
+  /** Index ranges [from, to] that are out of sight in a tunnel; may wrap around the end. */
+  tunnels: [number, number][];
+}
+export type RailLineId = 'sTrain' | 'metro' | 'lightRail';
+
+/** Where the light rail crosses a street at the same level. */
+export interface Crossing {
+  id: number;
+  /** Middle of the crossing, on the track. */
+  x: number;
+  z: number;
+  /** Radians around Y; unturned, the track runs along X and the street along Z. */
+  turn: number;
+  /** Index into `rails.lightRail.points`. */
+  index: number;
+  /** Width of the street, without sidewalks. */
+  roadWidth: number;
+}
+
+/** Lets the light rail stop the traffic. Implemented by Traffic. */
+export interface CrossingControl {
+  /** Cars stop before a closed crossing; cars already on it drive off. */
+  setCrossingClosed(id: number, closed: boolean): void;
+  /** Whether any part of a car is still on the crossing. */
+  isCrossingOccupied(id: number): boolean;
+}
 
 export interface CityLayout {
   /** Everything worth looking at; the camera stays within this. */
@@ -46,6 +86,20 @@ export interface CityLayout {
   railway: { x: number; y: number; z: number }[];
   /** Where the train stops for a moment, as an index into `railway`. */
   station: number;
+  /**
+   * More lines. The metro runs on a viaduct (deck about 3.2 up, clear of all vehicles) and dives
+   * into a tunnel for part of its round. The S-train is at ground level and crosses nothing at the
+   * same level. The light rail runs beside and across the streets.
+   */
+  rails: Record<RailLineId, RailLine>;
+  crossings: Crossing[];
+  /** Open-ended parallel sidings, on the ground of the railYard site. */
+  railYard: { tracks: SolidPoint[][] };
+  /**
+   * Many small places all over the city where a butterfly can sit, in plain view of the camera
+   * but not obvious: on roofs, walls, trees, benches, flower beds, bridges.
+   */
+  perches: SolidPoint[];
   /** Water that a boat can follow, end to end or closed. */
   river: { points: { x: number; y: number; z: number }[]; closed: boolean };
   /** Doors and windows of ordinary buildings, so that tapping a building can do something. */
@@ -68,6 +122,8 @@ export interface TapTarget {
   radius: number;
   /** Do the fun thing, including its sound. Safe to call many times in a row. */
   tap(): void;
+  /** The camera travels along after a tap, until someone drags. For trains and other travellers. */
+  follow?: boolean;
 }
 
 /** What `createLife(layout, effects)` in ./life/createLife.ts returns. */
