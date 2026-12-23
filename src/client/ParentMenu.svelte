@@ -11,15 +11,23 @@
   }
   let { cars, open = $bindable(), hidden }: Props = $props();
 
-  const HOLD_MS = 1200;
+  const HOLD_MS = 900;
+  const HINT_MS = 2500;
   let holding = $state(false);
   let timer: ReturnType<typeof setTimeout> | undefined;
+  /** Shown after a short tap, because nothing else tells that this takes a long press. */
+  let hint = $state(false);
+  let hintTimer: ReturnType<typeof setTimeout> | undefined;
   let muted = $state(isMuted());
   let confirming = $state<string | null>(null);
   let failed = $state(false);
 
-  function press() {
+  function press(event: PointerEvent & { currentTarget: HTMLElement }) {
+    // A finger that slides a little still counts as holding.
+    event.currentTarget.setPointerCapture(event.pointerId);
+    clearTimeout(timer);
     holding = true;
+    hint = false;
     timer = setTimeout(() => {
       holding = false;
       confirming = null;
@@ -28,8 +36,12 @@
     }, HOLD_MS);
   }
   function release() {
+    if (!holding) return;
     holding = false;
     clearTimeout(timer);
+    hint = true;
+    clearTimeout(hintTimer);
+    hintTimer = setTimeout(() => (hint = false), HINT_MS);
   }
   function toggleMute() {
     muted = !muted;
@@ -88,11 +100,12 @@
     class={['round gear', { holding }]}
     onpointerdown={press}
     onpointerup={release}
-    onpointerleave={release}
+    onlostpointercapture={release}
     onpointercancel={release}
     oncontextmenu={(e) => e.preventDefault()}
     aria-label="Hold to open the parent menu"
   >
     ⚙︎
   </button>
+  {#if hint}<p class="gear-hint" role="status">Press and hold</p>{/if}
 {/if}
