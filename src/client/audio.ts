@@ -183,6 +183,7 @@ const TRAIN_SOUNDS = {
   horn: 'sTrain',
   metro: 'metro',
   bell: 'tram',
+  toot: 'toot',
 } as const satisfies Partial<Record<SoundKind, LifeSound>>;
 
 export function playVehicleSound(kind: SoundKind, seed: string): void {
@@ -191,6 +192,20 @@ export function playVehicleSound(kind: SoundKind, seed: string): void {
   const tune = 2 ** (((hash % 9) - 4) / 12);
   if (kind in TRAIN_SOUNDS) {
     playLifeSound(TRAIN_SOUNDS[kind as keyof typeof TRAIN_SOUNDS], seed);
+    return;
+  }
+  if (kind === 'sonar') {
+    // A ping and its echo from the bottom of the sea.
+    const ping = (at: number, gain: number) => ({
+      at,
+      length: 0.9,
+      frequency: pitch(24) * tune,
+      to: pitch(23.6) * tune,
+      gain,
+      attack: 0.004,
+      pluck: true,
+    });
+    playNotes(seed, [ping(0, 0.42), ping(0.45, 0.16), ping(0.9, 0.36), ping(1.35, 0.12)]);
     return;
   }
   if (kind === 'siren') siren(seed, tune);

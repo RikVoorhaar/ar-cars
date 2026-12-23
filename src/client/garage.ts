@@ -1,9 +1,12 @@
 import type { CarRecord, LiveMessage } from '../shared/api.ts';
-import { STARTERS, TOWN_BUSES } from '../shared/starters.ts';
+import { FLEET, STARTERS, TOWN_BUSES } from '../shared/starters.ts';
 import { vehicleById } from '../shared/vehicles/index.ts';
 import type { Town } from './town/types.ts';
 import { createVehicle } from './vehicle/createVehicle.ts';
 import { vividDrawing } from './vehicle/vivid.ts';
+
+/** The port's own boats make room when there are more scanned ones than this can hold. */
+const HARBORED = 8;
 
 /** Starter cars leave one by one when more than this many cars would be driving. */
 const LIVELY = 6;
@@ -30,7 +33,7 @@ export class Garage {
         const current = new Set(m.cars.map((c) => c.id));
         this.cars = m.cars;
         for (const id of [...this.inTown])
-          if (!current.has(id) && ![...STARTERS, ...TOWN_BUSES].some((s) => s.id === id))
+          if (!current.has(id) && ![...STARTERS, ...TOWN_BUSES, ...FLEET].some((s) => s.id === id))
             this.leave(id);
         for (const car of m.cars) this.apply(car, this.greeted && !known.has(car.id));
         this.greeted = true;
@@ -63,11 +66,18 @@ export class Garage {
 
   /** What drives here under this id, starters included. */
   vehicleType(id: string): string | undefined {
-    return [...this.cars, ...STARTERS, ...TOWN_BUSES].find((c) => c.id === id)?.vehicleType;
+    return [...this.cars, ...STARTERS, ...TOWN_BUSES, ...FLEET].find((c) => c.id === id)
+      ?.vehicleType;
   }
 
   private fillUp(): void {
-    const driving = this.cars.filter((c) => !c.parked && !vehicleById(c.vehicleType)?.rail).length;
+    const here = this.cars.filter((c) => !c.parked).map((c) => vehicleById(c.vehicleType));
+    const driving = here.filter((def) => !def?.rail && !def?.boat).length;
+    const boats = here.filter((def) => def?.boat).length;
+    FLEET.forEach((boat, i) => {
+      if (i >= HARBORED - boats) this.leave(boat.id);
+      else if (!this.inTown.has(boat.id)) void this.enter(boat, false);
+    });
     for (const bus of TOWN_BUSES) if (!this.inTown.has(bus.id)) void this.enter(bus, false);
     STARTERS.forEach((starter, i) => {
       if (i >= LIVELY - driving) this.leave(starter.id);
@@ -106,7 +116,8 @@ export class Garage {
         const cars = [createVehicle(def, image)];
         if (def.rail.role === 'unit') cars.push(createVehicle(def, image));
         this.town.addTrain(car.id, cars, def.rail, { entrance });
-      } else this.town.addCar(car.id, createVehicle(def, image), { entrance });
+      } else if (def.boat) this.town.addBoat(car.id, createVehicle(def, image), { entrance });
+      else this.town.addCar(car.id, createVehicle(def, image), { entrance });
     } catch (e) {
       console.error('Could not load car', car.id, e);
       this.inTown.delete(car.id);

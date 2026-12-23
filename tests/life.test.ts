@@ -73,6 +73,16 @@ function otherLayout(): CityLayout {
         to: 30,
       })),
     },
+    port: {
+      lane: square(24, 0, 12).map((p) => ({ ...p, y: -1 })),
+      berths: [
+        [
+          { x: 4, y: -1, z: 4 },
+          { x: 11, y: -1, z: 4 },
+          { x: 12, y: -1, z: 7 },
+        ],
+      ],
+    },
     perches: [],
     river: { points: square(0, 0, 18).map((p) => ({ ...p, y: -0.5 })), closed: true },
     buildings: [

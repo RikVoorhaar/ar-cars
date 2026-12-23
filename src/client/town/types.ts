@@ -7,7 +7,9 @@ export interface Town {
   addCar(id: string, vehicle: Vehicle, options?: { entrance?: boolean }): void;
   /** Puts a scanned train on the rails: one vehicle, or a front and a rear car for a 'unit'. */
   addTrain(id: string, cars: Vehicle[], rail: RailRole, options?: { entrance?: boolean }): void;
-  /** Removes and disposes a car or a train. Unknown ids are ignored. */
+  /** Puts a boat in the port or out at sea. */
+  addBoat(id: string, boat: Vehicle, options?: { entrance?: boolean }): void;
+  /** Removes and disposes a car, a train or a boat. Unknown ids are ignored. */
   removeCar(id: string): void;
   /** Glide to a butterfly that is still hiding. */
   showButterfly(): void;

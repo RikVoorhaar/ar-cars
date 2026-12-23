@@ -176,6 +176,14 @@ export function paintAtlas(
     }
     swatches.push(...colorsOf(prop).map((color) => (crayon ? css(crayon) : color)));
   }
+  // A boat has portholes in its cabins, which should not get the color of a cabin left blank.
+  if (def.boat)
+    for (const { path } of def.accents ?? []) {
+      ctx.save();
+      ctx.clip(new Path2D(path));
+      drawSource();
+      ctx.restore();
+    }
   paintEdge(ctx, outline, edgeColors, 3.2);
   for (const wheel of def.wheels) {
     disc(ctx, wheel, wheel.radius + (def.arches === false ? 0.6 : ARCH_GAP * 0.75));
@@ -324,7 +332,7 @@ function paintShell(
     if (direction > 0 && faceDef && faceDef.x === undefined)
       paintFace(ctx, faceDef, outline, arcs, shellWidth);
     // Trains have glass only on the front of a unit; all other ends are coupled to something.
-    if (def.rail && (def.rail.role !== 'unit' || direction < 0)) continue;
+    if (def.boat || (def.rail && (def.rail.role !== 'unit' || direction < 0))) continue;
     const glass = glassFront?.span ?? endWindow(outline, normals, windows, direction, nearArch);
     if (glass && glassFront) {
       const x = arcs[glass.from]!;

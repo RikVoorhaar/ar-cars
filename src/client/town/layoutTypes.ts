@@ -101,6 +101,11 @@ export interface CityLayout {
    */
   railYard: { sidings: { points: SolidPoint[]; from: number; to: number }[] };
   /**
+   * The sea. Boats follow the lane, a closed line; each berth is a way from the quay onto the lane,
+   * which they also take backwards to moor.
+   */
+  port: { lane: SolidPoint[]; berths: SolidPoint[][] };
+  /**
    * Many small places all over the city where a butterfly can sit, in plain view of the camera
    * but not obvious: on roofs, walls, trees, benches, flower beds, bridges.
    */
@@ -150,6 +155,19 @@ export interface GuestTrains {
   locate(id: string): Vector3 | null;
 }
 
+/** Boats that sail the sea and moor in the port. */
+export interface Boats {
+  /**
+   * With `entrance` it appears in the port with some fanfare, and sets sail. `onTap` plays its
+   * sound; the rest of the fun is up to the implementation.
+   */
+  add(id: string, boat: Vehicle, options: { entrance: boolean; onTap: () => void }): void;
+  /** Takes it out of the water and disposes it. Unknown ids are ignored. */
+  remove(id: string): void;
+  /** Where it is now, for the camera; null for unknown ids. The same vector may be reused. */
+  locate(id: string): Vector3 | null;
+}
+
 /** What `createLife(layout, effects)` in ./life/createLife.ts returns. */
 export interface Life {
   object: Object3D;
@@ -157,5 +175,6 @@ export interface Life {
   /** Live: grows and shrinks as scanned trains come and go. */
   targets: readonly TapTarget[];
   trains: GuestTrains;
+  boats: Boats;
   dispose(): void;
 }

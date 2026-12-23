@@ -303,6 +303,7 @@ export function createTown(canvas: HTMLCanvasElement, callbacks: TownCallbacks):
 
   function removeCar(id: string): void {
     life.trains.remove(id);
+    life.boats.remove(id);
     const resident = residents.get(id);
     if (!resident) return;
     residents.delete(id);
@@ -362,6 +363,12 @@ export function createTown(canvas: HTMLCanvasElement, callbacks: TownCallbacks):
       removeCar(id);
       life.trains.add(id, cars, rail, { entrance, onTap: () => callbacks.onCarTap(id) });
       if (entrance) gestures.watch(() => life.trains.locate(id), ARRIVAL_SECONDS);
+    },
+    addBoat(id, vehicle, { entrance = false } = {}) {
+      if (disposed) return;
+      removeCar(id);
+      life.boats.add(id, vehicle, { entrance, onTap: () => callbacks.onCarTap(id) });
+      if (entrance) gestures.watch(() => life.boats.locate(id), ARRIVAL_SECONDS);
     },
     removeCar,
     showButterfly() {

@@ -17,6 +17,12 @@ import { steamengine } from './steamengine.ts';
 import { tram } from './tram.ts';
 import type { VehicleDef, VehicleType } from './types.ts';
 import { van } from './van.ts';
+import { sailboat } from './sailboat.ts';
+import { tugboat } from './tugboat.ts';
+import { ferry } from './ferry.ts';
+import { submarine } from './submarine.ts';
+import { pirateship } from './pirateship.ts';
+import { containership } from './containership.ts';
 
 export * from './types.ts';
 
@@ -40,6 +46,12 @@ export const VEHICLES: readonly VehicleDef[] = [
   redtrain,
   metrotrain,
   tram,
+  sailboat,
+  tugboat,
+  ferry,
+  submarine,
+  pirateship,
+  containership,
 ];
 
 export function vehicleByPageIndex(index: number): VehicleDef | undefined {

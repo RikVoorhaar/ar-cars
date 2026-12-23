@@ -25,6 +25,7 @@ import {
   addWindmill,
   SAILS,
 } from './scenery/landmarks.ts';
+import { addPort } from './scenery/port.ts';
 import { addGround, addStreets } from './scenery/roads.ts';
 
 /**
@@ -39,11 +40,11 @@ export interface Scenery {
 
 export const GROUND_COLOR = GRASS;
 
-/** The city in 4 x 3 parts, so that what is out of view is not drawn. */
+/** The city in 5 x 3 parts, so that what is out of view is not drawn. */
 function partOf(x: number, z: number): string {
   const { minX, maxX, minZ, maxZ } = LAYOUT.bounds;
   const cell = (at: number, n: number) => Math.min(n - 1, Math.max(0, Math.floor(at * n)));
-  return `${cell((x - minX) / (maxX - minX), 4)} ${cell((z - minZ) / (maxZ - minZ), 3)}`;
+  return `${cell((x - minX) / (maxX - minX), 5)} ${cell((z - minZ) / (maxZ - minZ), 3)}`;
 }
 
 export function createScenery(network: Network): Scenery {
@@ -84,6 +85,7 @@ export function createScenery(network: Network): Scenery {
   addTrainStations(city);
   addTramStops(city);
   addYardFurniture(city);
+  addPort(city);
   for (const building of BUILDINGS) addBuilding(city, building);
   addGreenery(city, random);
   for (const [name, geometry] of city.build()) {

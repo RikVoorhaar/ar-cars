@@ -16,3 +16,12 @@ export const TOWN_BUSES: readonly { id: string; vehicleType: VehicleType; drawin
   { id: 'town-bus-1', vehicleType: 'citybus', drawingUrl: '/starters/town-citybus.png' },
   { id: 'town-bus-2', vehicleType: 'citybus', drawingUrl: '/starters/town-citybus.png' },
 ];
+
+/** The boats that belong to the port. They leave when there are many children's boats. */
+export const FLEET: readonly { id: string; vehicleType: VehicleType; drawingUrl: string }[] = (
+  ['tugboat', 'pirateship', 'ferry', 'sailboat', 'containership', 'submarine'] as const
+).map((type) => ({
+  id: `town-${type}`,
+  vehicleType: type,
+  drawingUrl: `/starters/town-${type}.png`,
+}));

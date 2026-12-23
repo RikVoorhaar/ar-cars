@@ -1,7 +1,17 @@
 import type { CityLayout, Crossing, FlatPoint, RailLine, SolidPoint } from './layoutTypes.ts';
 import { trace } from './path.ts';
 import { PERCHES } from './perches.ts';
-import { blocks, footpaths, HEIGHT, NODES, PLAN, RIVER, riverX, roundedRoute } from './plan.ts';
+import {
+  blocks,
+  footpaths,
+  HEIGHT,
+  NODES,
+  PLAN,
+  RIVER,
+  riverX,
+  roundedRoute,
+  SEA,
+} from './plan.ts';
 
 /**
  * Where everything in the city is. The scenery draws exactly these buildings, and leaves the
@@ -376,11 +386,40 @@ const sidings = Array.from({ length: 7 }, (_, i) => {
   };
 });
 
+/** Middles of the places along the quay, between the jetties. */
+export const BERTHS = Array.from({ length: 6 }, (_, i) => -11.5 + i * 4.5);
+/** How far the jetties reach into the sea, and where the boats pass them. */
+export const JETTY_END = 68.6;
+const LANE = 71.6;
+/** Boats go around an island, southwards along the port. */
+const seaLane = level(
+  closedLine({ x: LANE, z: 3 }, [
+    { x: LANE, z: 25, r: 4 },
+    { x: 84, z: 25, r: 4 },
+    { x: 84, z: -15, r: 4 },
+    { x: LANE, z: -15, r: 3 },
+  ]),
+  SEA.level,
+);
+/** From the quay, with the bow to the sea, onto the lane. */
+const berths = BERTHS.map((z) => {
+  const { start, heading, pieces } = roundedRoute(
+    [
+      { x: SEA.quay + 0.3, z },
+      { x: LANE, z, r: 2.6 },
+      { x: LANE, z: z + 3 },
+    ],
+    0,
+    0,
+  );
+  return level(evenly(trace(start, heading, pieces)), SEA.level);
+});
+
 /** Where the platform is. */
 export const PLATFORM = { x: -6.2, z: 21.5, width: 7.6, depth: 1.1, y: 0.17 } as const;
 
 export const LAYOUT: CityLayout = {
-  bounds: { minX: -45, maxX: 73, minZ: -48.6, maxZ: 27.5 },
+  bounds: { minX: -45, maxX: 86, minZ: -48.6, maxZ: 27.5 },
   sites: {
     fair: { x: -22.2, z: -11.3, turn: 0, width: 8.2, depth: 7.2, y: HEIGHT.country },
     construction: { x: -6.15, z: -10.1, turn: 0, width: 8, depth: 6, y: IN },
@@ -413,6 +452,7 @@ export const LAYOUT: CityLayout = {
     })),
     closed: false,
   },
+  port: { lane: seaLane, berths },
   buildings: BUILDINGS.map(({ x, z, width, depth, height, turn, kind }) => ({
     x,
     z,

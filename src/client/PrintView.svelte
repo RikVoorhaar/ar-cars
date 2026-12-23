@@ -5,7 +5,11 @@
   let { onclose }: { onclose: () => void } = $props();
 
   /** Trains on top: they are the favorite. */
-  const pages = [...VEHICLES.filter((v) => v.rail), ...VEHICLES.filter((v) => !v.rail)];
+  const pages = [
+    ...VEHICLES.filter((v) => v.rail),
+    ...VEHICLES.filter((v) => v.boat),
+    ...VEHICLES.filter((v) => !v.rail && !v.boat),
+  ];
 
   /** Fetched up front: Safari only opens the share sheet directly from a tap, not after a download. */
   const files = new Map<string, File>();

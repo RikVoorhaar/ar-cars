@@ -65,7 +65,8 @@ export function vehicleFrame(def: VehicleDef, outline: readonly Point[]): Frame 
       axles.length && !def.rail
         ? (Math.min(...axles) + Math.max(...axles)) / 2
         : (left + right) / 2,
-    groundY: Math.max(box.y + box.height, ...def.wheels.map((w) => w.y + w.radius)),
+    groundY:
+      def.boat?.waterline ?? Math.max(box.y + box.height, ...def.wheels.map((w) => w.y + w.radius)),
   };
 }
 
@@ -220,7 +221,10 @@ export function bodyGeometry(
 ): BufferGeometry {
   const { outline, normals, arcs } = silhouette;
   const bed = bedSpan(def, silhouette);
-  const kept = simplifyIndices(outline, 0.25, def.rail ? 40 : 16, bed ? [bed.from, bed.to] : []);
+  const kept = simplifyIndices(outline, 0.25, def.rail ? 40 : 16, [
+    ...(bed ? [bed.from, bed.to] : []),
+    ...prowPoints(def, outline),
+  ]);
   const total = arcs[outline.length]!;
   const along = [...kept.map((i) => arcs[i]! / total), 1];
   const width = shellWidth(def);
@@ -262,7 +266,57 @@ export function bodyGeometry(
   def.props?.forEach((prop, i) => {
     if (!prop.lamp && !prop.crank) addProp(mesh, frame, def, prop, i);
   });
-  return mesh.build();
+  const geometry = mesh.build();
+  if (def.boat?.prow) sharpen(geometry, frame, def.boat.prow, Math.max(...outline.map((p) => p.x)));
+  return geometry;
+}
+
+/** The outline needs a point where the hull starts to narrow, on deck and below. */
+function prowPoints(def: VehicleDef, outline: readonly Point[]): number[] {
+  const from = def.boat?.prow?.from;
+  if (from === undefined) return [];
+  const middle = bounds(outline).y + bounds(outline).height / 2;
+  return [-1, 1].map((side) => {
+    let best = 0;
+    let distance = Infinity;
+    outline.forEach((p, i) => {
+      const d = Math.abs(p.x - from);
+      if ((p.y - middle) * side > 0 && d < distance) {
+        distance = d;
+        best = i;
+      }
+    });
+    return best;
+  });
+}
+
+/** Narrows everything in front of the hull's shoulders, like the bow of a ship. */
+function sharpen(
+  geometry: BufferGeometry,
+  frame: Frame,
+  { from, width }: { from: number; width: number },
+  front: number,
+): void {
+  const start = (from - frame.originX) * frame.scale;
+  const end = (front - frame.originX) * frame.scale;
+  const position = geometry.getAttribute('position');
+  const normal = geometry.getAttribute('normal');
+  const slope = (width - 1) / (end - start);
+  const n = new Vector3();
+  for (let i = 0; i < position.count; i++) {
+    const x = position.getX(i);
+    if (x <= start + 1e-6) continue;
+    const z = position.getZ(i);
+    const narrow = 1 + slope * (x - start);
+    position.setZ(i, z * narrow);
+    n.set(
+      normal.getX(i) - (normal.getZ(i) * z * slope) / narrow,
+      normal.getY(i),
+      normal.getZ(i) / narrow,
+    );
+    n.normalize();
+    normal.setXYZ(i, n.x, n.y, n.z);
+  }
 }
 
 /** The lamps, which glow with a material of their own. */
@@ -316,7 +370,7 @@ export function eyeGeometry(face: FaceDef, scale: number): BufferGeometry {
         return mesh.vertex(
           [-face.radius * scale, y * face.radius * scale, (middle + z * face.radius) * scale],
           [0, y, z],
-          eyeUv(z * 0.8, y * 0.8),
+          eyeUv(z, y),
         );
       }),
     );

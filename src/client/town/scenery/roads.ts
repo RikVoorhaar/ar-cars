@@ -15,6 +15,8 @@ import {
   raisedBlocks,
   RIVER,
   riverX,
+  coastX,
+  SEA,
   ROUNDABOUT,
   shifted,
   simplify,
@@ -58,10 +60,11 @@ export function addGround(b: Builder, random: Random): void {
   b.ribbon(
     east,
     base,
-    east.map((p) => ({ x: 130, z: p.z })),
+    east.map((p) => ({ x: SEA.quay, z: p.z })),
     base,
     GRASS,
   );
+  addSea(b, base, random);
   // Lighter and darker patches in the countryside.
   let layer = 0;
   for (let i = 0; i < 130; i++) {
@@ -96,7 +99,8 @@ export function addGround(b: Builder, random: Random): void {
       country + 0.006 + up,
     );
   const { zoo } = LAYOUT.sites;
-  paved(27.5, 53.9, -42.1, -32.35, 0xd8c9b0);
+  paved(27.5, 64.6, -42.9, -31.4, 0xd8c9b0);
+  paved(59.9, SEA.quay, SEA.north + 0.1, SEA.south - 0.1, COLORS.paving);
   paved(zoo.x - zoo.width / 2, zoo.x + zoo.width / 2, zoo.z + zoo.depth / 2, -23.1, COLORS.paving);
   paved(36.1, 48.1, -21.7, -17.4, COLORS.paving);
   paved(37, 46, -4.4, 2.9, COLORS.paving);
@@ -145,6 +149,54 @@ export function addGround(b: Builder, random: Random): void {
     const z = basin ? minZ + 1 + random() * (maxZ - minZ - 2) : -58 + i * 1.18 + random();
     const x = basin ? 11 + random() * 14 : riverX(z) + (random() - 0.5) * 2.2;
     b.box(0.07, 0.01, 0.4 + random() * 0.5, COLORS.foam, x, RIVER.level + 0.006, z);
+  }
+}
+
+/** Beaches, the walls of the port, and water as far as one can see. */
+function addSea(b: Builder, base: number, random: Random): void {
+  const { country } = HEIGHT;
+  const { quay, north, south, level } = SEA;
+  const line = (rows: readonly number[], out: number) =>
+    rows.map((z) => ({ x: coastX(z) + out, z }));
+  for (const rows of [
+    [...ROWS.filter((z) => z < north - 0.1), north - 1e-3],
+    [south + 1e-3, ...ROWS.filter((z) => z > south + 0.1)],
+  ]) {
+    b.ribbon(
+      rows.map((z) => ({ x: quay, z })),
+      base,
+      line(rows, 0),
+      base,
+      GRASS,
+    );
+    b.ribbon(line(rows, -1.6), country + 0.004, line(rows, 0), country + 0.004, COLORS.sand);
+    b.ribbon(line(rows, 0), country + 0.004, line(rows, 2), level, COLORS.sand);
+    b.ribbon(line(rows, 1.9), level + 0.012, line(rows, 2.35), level + 0.012, COLORS.foam);
+  }
+  const wall = [
+    { x: coastX(north - 1e-3) + 2, z: north },
+    { x: quay, z: north },
+    { x: quay, z: south },
+    { x: coastX(south) + 2.2, z: south },
+  ];
+  b.ribbon(wall, country, wall, level - 0.1, 0xcdb898);
+  b.ribbon(
+    [
+      { x: quay - 1, z: -130 },
+      { x: quay - 1, z: 150 },
+    ],
+    level,
+    [
+      { x: 220, z: -130 },
+      { x: 220, z: 150 },
+    ],
+    level,
+    COLORS.water,
+  );
+  for (let i = 0; i < 260; i++) {
+    const z = -60 + random() * 110;
+    const x = coastX(z) + 3 + random() * 38;
+    b.box(0.07, 0.01, 0.5 + random() * 0.9, COLORS.foam, x, level + 0.006, z);
   }
 }
 

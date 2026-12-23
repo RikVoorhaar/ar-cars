@@ -316,6 +316,19 @@ function addWild(b: Builder, garden: Garden, random: Random): void {
         addTree(b, random, x, OUT, z, size);
     }
   }
+  // Between the last tracks and the sea.
+  for (let i = 0; i < 700; i++) {
+    const x = 54 + random() * 20;
+    const z = -44 + random() * 71;
+    const kind = random();
+    if (kind < 0.2) {
+      const size = 0.5 + random() * 0.35;
+      if (!hidesStreet(x, z, size * 1.8) && garden.claim(x, z, size * 0.74))
+        addTree(b, random, x, OUT, z, size);
+    } else if (kind < 0.4) {
+      if (garden.claim(x, z, 0.42)) addBush(b, random, x, OUT, z);
+    } else if (garden.claim(x, z, 0.15)) addFlower(b, x, OUT, z, pick(FLOWERS, random));
+  }
   // Reeds along the water.
   for (let i = 0; i < 62; i++) {
     const z = -42 + random() * 66;

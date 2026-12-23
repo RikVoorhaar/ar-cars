@@ -14,6 +14,7 @@ import { createFootball } from './football.ts';
 import { createHelipad } from './helipad.ts';
 import { createPlayground } from './playground.ts';
 import { createPond } from './pond.ts';
+import { createDolphin, Port } from './port.ts';
 import { createRiver } from './river.ts';
 import { RailGuests, sharedTunnels } from './railGuests.ts';
 import { createRailYard } from './railYard.ts';
@@ -67,6 +68,7 @@ export function createLife(layout: CityLayout, effects: Effects, crossings: Cros
     createDino,
     createBuildings,
     createZoo,
+    createDolphin,
   ].map((create) => create(world));
   const guests = new RailGuests(
     world,
@@ -78,9 +80,10 @@ export function createLife(layout: CityLayout, effects: Effects, crossings: Cros
     targets,
   );
   // Guests come last: they follow the lines once these have moved.
-  actors.push(rails, yard, guests);
+  const boats = new Port(world, targets);
+  actors.push(rails, yard, guests, boats);
   stage.build();
-  stage.object.add(guests.object);
+  stage.object.add(guests.object, boats.object);
 
   let time = 0;
   function update(dt: number): void {
@@ -101,8 +104,10 @@ export function createLife(layout: CityLayout, effects: Effects, crossings: Cros
     update,
     targets,
     trains: guests,
+    boats,
     dispose() {
       guests.dispose();
+      boats.dispose();
       stage.dispose();
     },
   };

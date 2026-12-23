@@ -47,7 +47,14 @@ export function addHarbor(b: Builder): void {
 }
 
 /** A hull pointing along x, with its deck `h` above the water. */
-function hull(b: Builder, length: number, w: number, h: number, color: number, deck: number): void {
+export function hull(
+  b: Builder,
+  length: number,
+  w: number,
+  h: number,
+  color: number,
+  deck: number,
+): void {
   const outline = (scale: number) => {
     const l = (length / 2) * scale;
     const half = (w / 2) * scale;
@@ -142,7 +149,7 @@ function addJetty(b: Builder, x: number, z: number, length: number): void {
 }
 
 /** A harbor crane on four legs, with a crate over the water. */
-function addCrane(b: Builder, x: number, z: number, color: number, turn: number): void {
+export function addCrane(b: Builder, x: number, z: number, color: number, turn: number): void {
   b.place(x, OUT, z);
   for (const sx of [-1, 1])
     for (const sz of [-1, 1])

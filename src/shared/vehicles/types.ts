@@ -68,7 +68,8 @@ export interface FaceDef {
   x?: number;
 }
 
-export type SoundKind = 'honk' | 'siren' | 'jingle' | 'whistle' | 'horn' | 'metro' | 'bell';
+export type SoundKind =
+  'honk' | 'siren' | 'jingle' | 'whistle' | 'horn' | 'metro' | 'bell' | 'toot' | 'sonar';
 
 /**
  * A vehicle that runs on rails instead of streets.
@@ -81,7 +82,17 @@ export interface RailRole {
   line: 'railway' | 'sTrain' | 'metro' | 'lightRail';
 }
 
+/** A vehicle that floats instead of driving. It has no wheels. */
+export interface BoatRole {
+  /** Height in the drawing where the water is; what is below cannot be seen in the town. */
+  waterline: number;
+  /** Seen from above, the hull narrows from here to this fraction of its width at the front. */
+  prow?: { from: number; width: number };
+}
+
 export interface VehicleDef {
+  /** Set for boats only. */
+  boat?: BoatRole;
   /** Set for trains only. */
   rail?: RailRole;
   id: VehicleType;
@@ -143,5 +154,11 @@ export const VEHICLE_TYPES = [
   'redtrain',
   'metrotrain',
   'tram',
+  'sailboat',
+  'tugboat',
+  'ferry',
+  'submarine',
+  'pirateship',
+  'containership',
 ] as const;
 export type VehicleType = (typeof VEHICLE_TYPES)[number];

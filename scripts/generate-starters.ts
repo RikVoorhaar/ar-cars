@@ -9,7 +9,7 @@ import { Resvg } from '@resvg/resvg-js';
 import { HUB_RATIO, bodyOutline, bounds, flattenPath } from '../src/shared/outline.ts';
 import { DRAWING, TEXTURE, type Point } from '../src/shared/page.ts';
 import { pageSvg } from '../src/shared/pageSvg.ts';
-import { STARTERS, TOWN_BUSES } from '../src/shared/starters.ts';
+import { FLEET, STARTERS, TOWN_BUSES } from '../src/shared/starters.ts';
 import { vehicleById, type VehicleDef, type VehicleType } from '../src/shared/vehicles/index.ts';
 
 interface Crayons {
@@ -282,5 +282,5 @@ for (const { id, vehicleType } of STARTERS) {
   if (!def || !crayons) throw new Error(`No crayons for ${vehicleType}`);
   await write(`${id}.png`, drawStarter(def, crayons));
 }
-for (const type of new Set(TOWN_BUSES.map((bus) => bus.vehicleType)))
+for (const type of new Set([...TOWN_BUSES, ...FLEET].map((v) => v.vehicleType)))
   await write(`town-${type}.png`, drawPainted(vehicleById(type)!));

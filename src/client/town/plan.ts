@@ -376,8 +376,29 @@ export function riverX(z: number): number {
 export const HARBOR = { maxX: 26, minZ: -33.35, maxZ: -26.4 } as const;
 export const isHarbor = (x: number, z: number, margin = 0) =>
   x > riverX(z) && x < HARBOR.maxX + margin && z > HARBOR.minZ - margin && z < HARBOR.maxZ + margin;
+/**
+ * The sea in the east. A straight quay between two heights on the map; north of it the land goes on
+ * for a bit, with the rail yard, and south of it is a beach.
+ */
+export const SEA = {
+  quay: 62.2,
+  north: -17.6,
+  south: 14.6,
+  corner: 74.4,
+  level: RIVER.level,
+} as const;
+/** Where the land ends. */
+export function coastX(z: number): number {
+  if (z < SEA.north) return SEA.corner + Math.sin((z - SEA.north) * 0.16) * 1.1;
+  if (z <= SEA.south) return SEA.quay;
+  const t = Math.min(1, (z - SEA.south) / 12);
+  return SEA.quay + 4.5 * t * t * (3 - 2 * t) + Math.sin((z - SEA.south) * 0.2) * 1.3 * t;
+}
+export const isSea = (x: number, z: number, margin = 0) =>
+  x > SEA.quay - margin && [z - margin, z, z + margin].some((v) => x > coastX(v) - margin);
+/** Whether there is water here, or a bank or quay wall that goes down to it. */
 export const isRiver = (x: number, z: number, margin = 0) =>
-  Math.abs(x - riverX(z)) < RIVER.bank + margin || isHarbor(x, z, margin);
+  Math.abs(x - riverX(z)) < RIVER.bank + margin || isHarbor(x, z, margin) || isSea(x, z, margin);
 
 export function insidePolygon(points: readonly Vec[], x: number, z: number): boolean {
   let inside = false;
