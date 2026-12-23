@@ -12,10 +12,10 @@
 html,
 body {
   margin: 0;
-  height: 100%;
+  height: var(--screen-height, 100%);
   overflow: hidden;
   overscroll-behavior: none;
-  background: #8fd3f4;
+  background: #9be060;
   -webkit-user-select: none;
   user-select: none;
   -webkit-touch-callout: none;
@@ -29,9 +29,10 @@ a {
 }
 .town {
   position: fixed;
-  inset: 0;
+  top: 0;
+  left: 0;
   width: 100%;
-  height: 100%;
+  height: var(--screen-height, 100%);
   touch-action: none;
   display: block;
 }
