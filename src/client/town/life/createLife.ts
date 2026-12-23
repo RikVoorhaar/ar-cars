@@ -25,6 +25,7 @@ import { createSquare } from './square.ts';
 import { Stage, type Part } from './stage.ts';
 import { createWalkers } from './walkers.ts';
 import { createZoo } from './zoo.ts';
+import { annexes, boundsOf } from '../annexes.ts';
 
 /** Longer frames are played in slow motion instead of making everything jump. */
 const LONGEST_STEP = 0.1;
@@ -74,11 +75,13 @@ export function createLife(layout: CityLayout, effects: Effects, crossings: Cros
     createSky,
     createDino,
     createBuildings,
-    createZoo,
     createDolphin,
   ].map((create) => create(world));
-  // The Halloween neighborhood has a stage of its own, as it is out of view most of the time.
+  // The other half of the zoo and the Halloween neighborhood each have a stage of their own, as
+  // they are out of view most of the time.
   const annex = new Stage();
+  const beyond = new Stage();
+  actors.push(createZoo(world, beyond));
   const spooky = layout.spooky && createSpooky({ ...world, stage: annex }, layout.spooky);
   if (spooky) actors.push(spooky);
   const guests = new RailGuests(
@@ -94,6 +97,10 @@ export function createLife(layout: CityLayout, effects: Effects, crossings: Cros
   const boats = new Port(world, targets);
   actors.push(rails, yard, guests, boats);
   stage.build();
+  if (layout.zooWest) {
+    beyond.build(sphereOf(boundsOf(layout.zooWest)));
+    stage.object.add(beyond.object);
+  }
   if (layout.spooky) annex.build(sphereOf(layout.spooky.bounds));
   stage.object.add(guests.object, boats.object);
   if (spooky) stage.object.add(annex.object, spooky.object);
@@ -105,6 +112,7 @@ export function createLife(layout: CityLayout, effects: Effects, crossings: Cros
     for (let i = 0; i < actors.length; i++) actors[i]!.update(step, time);
     bits.update(step);
     stage.update();
+    if (layout.zooWest) beyond.update();
     annex.update();
     for (let i = 0; i < followed.length; i++) {
       const { target, part, height } = followed[i]!;
@@ -124,6 +132,7 @@ export function createLife(layout: CityLayout, effects: Effects, crossings: Cros
       boats.dispose();
       spooky?.dispose();
       annex.dispose();
+      beyond.dispose();
       stage.dispose();
     },
   };

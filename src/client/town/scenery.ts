@@ -28,6 +28,7 @@ import {
 import { addPort } from './scenery/port.ts';
 import { addGround, addStreets } from './scenery/roads.ts';
 import { addSpooky, addSpookyGround } from './scenery/spooky.ts';
+import { addZooBridges, addZooWoods } from './scenery/zooWest.ts';
 import { isInSpooky, isSpookyPaved } from './spooky.ts';
 
 /**
@@ -93,7 +94,11 @@ export function createScenery(network: Network): Scenery {
   for (const building of BUILDINGS) addBuilding(city, building);
   addGreenery(city, random);
   addSpooky(city, createRandom(31));
-  for (const [name, geometry] of city.build()) {
+  addZooWoods(city, createRandom(8));
+  // They stand on the sites of the zoo, where nothing else of the scenery may be.
+  const bridges = new Builder(() => 'zoo bridges');
+  addZooBridges(bridges);
+  for (const [name, geometry] of [...city.build(), ...bridges.build()]) {
     const mesh = add(geometry, name);
     mesh.castShadow = true;
     mesh.matrixAutoUpdate = false;

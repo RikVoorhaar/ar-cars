@@ -30,7 +30,7 @@ export interface Zoo {
   puff(part: Part, x: number, y: number, z: number, size: number, color?: number): void;
 }
 
-export function openZoo(world: World, plan: ZooPlan, root: Part): Zoo {
+export function openZoo(world: World, plan: ZooPlan, root: Part, feasts: Zoo['feasts'] = []): Zoo {
   const at = newVector();
   const { bits } = world;
   return {
@@ -39,7 +39,7 @@ export function openZoo(world: World, plan: ZooPlan, root: Part): Zoo {
     root,
     front: TO_CAMERA - root.ry,
     residents: [],
-    feasts: [],
+    feasts,
     updates: [],
     tappable(_kind, part, height, radius, tap) {
       world.tappable(part, height, radius, tap);

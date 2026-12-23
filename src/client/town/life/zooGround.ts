@@ -3,7 +3,7 @@ import { Hop, PALETTE } from './common.ts';
 import { sculpt, type Sculpt } from './sculpt.ts';
 import { Fun, type Zoo, leap } from './zooCreature.ts';
 import * as kinds from './zooKinds.ts';
-import type { Enclosure, Spot } from './zooPlan.ts';
+import type { Enclosure, Spot, ZooPlan } from './zooPlan.ts';
 import { playZoo } from './zooSounds.ts';
 
 const PATH = 0xffe9c4;
@@ -174,6 +174,17 @@ const trees = {
       .tube(0.06, 0.08, 0.25, 0x8a5a36, x, 0.12, z, undefined, 5, true)
       .cone(0.4 * k, 0.7 * k, 0x3c9a5f, x, 0.5 * k, z, undefined, 7)
       .cone(0.3 * k, 0.6 * k, 0x49ac6c, x, 0.9 * k, z, undefined, 8),
+  /** Bare rocks with snow on them. */
+  peak: (s: Sculpt, x: number, z: number, k: number) =>
+    s
+      .cone(0.6 * k, 1.1 * k, 0xa9b0ba, x, 0.5 * k, z, undefined, 6)
+      .cone(0.27 * k, 0.45 * k, 0xffffff, x, 0.86 * k, z, undefined, 6)
+      .cone(0.4 * k, 0.65 * k, 0xbfc5cd, x + 0.5 * k, 0.3 * k, z + 0.08, undefined, 6),
+  snowy: (s: Sculpt, x: number, z: number, k: number) =>
+    s
+      .tube(0.06, 0.08, 0.25, 0x8a5a36, x, 0.12, z, undefined, 5, true)
+      .cone(0.4 * k, 0.7 * k, 0x3c9a5f, x, 0.5 * k, z, undefined, 7)
+      .cone(0.3 * k, 0.6 * k, 0xf6fcff, x, 0.92 * k, z, undefined, 8),
   bamboo: (s: Sculpt, x: number, z: number, k: number) => {
     for (let i = 0; i < 4; i++) {
       const h = (1.05 + ((i * 3) % 4) * 0.18) * k;
@@ -268,7 +279,138 @@ const PLANTS: Partial<
     ['bush', -0.72, 0.0, 0.8],
     ['round', 0.7, -0.7, 0.9],
   ],
+  highland: [
+    ['fir', -0.8, -0.74, 1.4],
+    ['peak', 0.05, -0.74, 0.75],
+    ['fir', 0.78, -0.76, 1.2],
+  ],
+  muskOx: [
+    ['peak', -0.55, -0.72, 1],
+    ['snowy', 0.35, -0.78, 1.1],
+    ['snowy', 0.72, -0.72, 1.4],
+  ],
+  moose: [
+    ['fir', -0.7, -0.74, 1.5],
+    ['round', 0.05, -0.8, 1.05],
+    ['fir', 0.7, -0.76, 1.25],
+  ],
+  sloth: [
+    ['palm', -0.66, -0.74, 1.2],
+    ['bush', -0.2, -0.8, 1.2],
+    ['bush', 0.72, 0.3, 0.9],
+  ],
+  redPanda: [
+    ['bamboo', -0.6, -0.7, 1.1],
+    ['round', 0.1, -0.78, 1.15],
+    ['bamboo', 0.62, -0.7, 0.95],
+  ],
+  alpacas: [
+    ['peak', -0.3, -0.74, 0.85],
+    ['cactus', 0.7, -0.72, 0.9],
+  ],
+  capybaras: [
+    ['palm', 0.1, -0.84, 0.95],
+    ['bush', 0.8, -0.82, 0.9],
+  ],
+  anteater: [
+    ['acacia', -0.55, -0.76, 1.05],
+    ['bush', 0.68, -0.8, 0.8],
+  ],
+  bigEars: [
+    ['round', -0.55, -0.68, 1.15],
+    ['palm', 0.55, -0.72, 1.05],
+  ],
+  otter: [['bush', -0.75, -0.84, 0.8]],
+  boars: [
+    ['round', -0.66, -0.76, 1.1],
+    ['fir', 0.0, -0.82, 1],
+  ],
+  lemurs: [
+    ['palm', -0.6, -0.7, 1.1],
+    ['round', 0.55, -0.74, 0.95],
+  ],
+  porcupine: [
+    ['bush', -0.55, -0.74, 1],
+    ['fir', 0.5, -0.74, 0.95],
+  ],
+  armadillo: [
+    ['cactus', -0.6, -0.68, 1],
+    ['cactus', 0.55, -0.74, 0.8],
+  ],
+  koala: [['bush', -0.6, -0.76, 0.8]],
+  reindeer: [
+    ['snowy', -0.7, -0.72, 1.25],
+    ['snowy', -0.2, -0.78, 0.95],
+    ['snowy', 0.72, -0.74, 1.15],
+  ],
+  fennecs: [
+    ['cactus', 0.6, -0.76, 0.85],
+    ['palm', -0.6, -0.78, 0.8],
+  ],
+  raccoon: [['round', 0.5, -0.72, 0.95]],
 };
+
+/** A rock for the lions and what else belongs to one enclosure only. */
+function eastern(plan: ZooPlan, floors: Sculpt, low: Sculpt): void {
+  const n = plan.near;
+  // A rock for the lions, ice for the polar bear, mud for the rhino, lily pads for the hippos.
+  const { lions, polar, rhino, hippos, seaLion } = plan.rooms;
+  low
+    .ball(0.5, 0xd8c3a0, lions.x + n * 0.05, 0.05, lions.z - lions.hd * 0.76, [1.3, 0.75, 0.6], 7)
+    .ball(0.3, 0xc4ad88, lions.x - n * 0.75, 0.05, lions.z - lions.hd * 0.8, [1.2, 0.8, 0.7], 6)
+    .ball(0.5, 0xffffff, polar.x - n * 0.65, 0.05, polar.z - polar.hd * 0.74, [1.1, 1.3, 0.7], 6)
+    .ball(0.42, 0xdff3fd, polar.x + n * 0.1, 0.05, polar.z - polar.hd * 0.8, [1.2, 1.7, 0.6], 6)
+    .ball(0.36, 0xffffff, polar.x + n * 0.8, 0.05, polar.z - polar.hd * 0.76, [1.1, 1.1, 0.7], 6);
+  floors
+    .disc(0.62, 0xb58a5c, rhino.x + n * 0.75, 0.042, rhino.z + rhino.hd * 0.52, [1.1, 1, 0.75], 14)
+    .disc(0.2, 0x57c163, hippos.x - n * 1.15, 0.058, hippos.z - 0.85, undefined, 9)
+    .disc(0.16, 0x57c163, hippos.x - n * 0.75, 0.058, hippos.z - 1.1, undefined, 9)
+    .dot(0.07, 0xff9ec0, hippos.x - n * 1.15, 0.1, hippos.z - 0.85);
+  low.ball(0.3, 0x9aa6b2, seaLion.x - n * 0.8, 0.05, seaLion.z - 1.2, [1.2, 0.8, 0.9], 6);
+}
+
+/** Mud for the boars, an ant hill, snow, melons and the bank of a stream. */
+function western(plan: ZooPlan, floors: Sculpt, low: Sculpt): void {
+  const { boars, anteater, muskOx, walrus, reindeer, capybaras, otter, porcupine } = plan.rooms;
+  floors
+    .disc(0.7, 0x9c7449, boars.x - 0.5, 0.042, boars.z + 0.5, [1.35, 1, 1], 14)
+    .disc(0.4, 0x9c7449, boars.x + 0.9, 0.043, boars.z + 0.1, [1.2, 1, 0.8], 12)
+    .disc(0.7, 0xffffff, muskOx.x - 0.5, 0.042, muskOx.z + 0.6, [1.2, 1, 0.8], 12)
+    .disc(0.5, 0xd9ecf6, reindeer.x + 0.6, 0.042, reindeer.z + 0.7, [1.3, 1, 0.7], 12);
+  low
+    .cone(0.3, 0.55, 0xb0703f, anteater.x + 1.1, 0.26, anteater.z - 0.95, undefined, 7)
+    .cone(0.2, 0.36, 0xc4824c, anteater.x + 0.82, 0.17, anteater.z - 0.8, undefined, 7)
+    .ball(0.55, 0xffffff, walrus.x - 1.0, 0.05, walrus.z - 1.55, [1.1, 1.3, 0.6], 6)
+    .ball(0.45, 0xdff3fd, walrus.x - 0.1, 0.05, walrus.z - 1.65, [1.2, 1.6, 0.5], 6)
+    .ball(0.42, 0xffffff, walrus.x + 0.95, 0.05, walrus.z - 1.55, [1.2, 1.1, 0.7], 6)
+    .ball(0.24, 0x9aa6b2, otter.x + 1.15, 0.04, otter.z - 1.35, [1.2, 0.9, 1], 6)
+    .ball(0.16, 0xb4bec8, otter.x + 0.8, 0.04, otter.z - 1.5, undefined, 6)
+    .bar(
+      [porcupine.x - 0.7, 0.1, porcupine.z + 1.3],
+      [porcupine.x + 0.1, 0.1, porcupine.z + 1.4],
+      0.09,
+      0x9c683d,
+      6,
+    );
+  for (let i = 0; i < 9; i++)
+    low.dot(
+      0.025,
+      0x3a2b24,
+      anteater.x + 0.5 + ((i * 5) % 7) * 0.1,
+      0.05,
+      anteater.z - 0.6 + i * 0.09,
+    );
+  // Oranges bob on the bath.
+  const { x, z } = capybaras.pool!;
+  for (const [dx, dz] of [
+    [-0.75, -0.7],
+    [0.55, -0.95],
+    [0.95, 0.35],
+    [-0.5, 1.0],
+    [0.45, 1.05],
+  ] as const)
+    low.ball(0.09, 0xff9a26, x + dx, 0.09, z + dz, undefined, 6);
+}
 
 function grounds(zoo: Zoo): void {
   const { plan, root, world } = zoo;
@@ -288,10 +430,11 @@ function grounds(zoo: Zoo): void {
     LAWN,
     0.012,
   );
-  strip(floors, plan.promenade, 1.12, EDGE, 0.018, true);
-  strip(floors, plan.entrance, 1.5, EDGE, 0.02, false);
-  strip(floors, plan.promenade, 0.98, PATH, 0.026, true);
-  strip(floors, plan.entrance, 1.36, PATH, 0.028, false);
+  const east = plan.half === 'east';
+  strip(floors, plan.promenade, 1.12, EDGE, 0.018, plan.closed);
+  if (east) strip(floors, plan.entrance, 1.5, EDGE, 0.02, false);
+  strip(floors, plan.promenade, 0.98, PATH, 0.026, plan.closed);
+  if (east) strip(floors, plan.entrance, 1.36, PATH, 0.028, false);
 
   const borders = sculpt();
   const plants = sculpt();
@@ -316,20 +459,19 @@ function grounds(zoo: Zoo): void {
       );
   }
 
-  // A rock for the lions, ice for the polar bear, mud for the rhino, lily pads for the hippos.
-  const { lions, polar, rhino, hippos, seaLion } = plan.rooms;
-  low
-    .ball(0.5, 0xd8c3a0, lions.x + n * 0.05, 0.05, lions.z - lions.hd * 0.76, [1.3, 0.75, 0.6], 7)
-    .ball(0.3, 0xc4ad88, lions.x - n * 0.75, 0.05, lions.z - lions.hd * 0.8, [1.2, 0.8, 0.7], 6)
-    .ball(0.5, 0xffffff, polar.x - n * 0.65, 0.05, polar.z - polar.hd * 0.74, [1.1, 1.3, 0.7], 6)
-    .ball(0.42, 0xdff3fd, polar.x + n * 0.1, 0.05, polar.z - polar.hd * 0.8, [1.2, 1.7, 0.6], 6)
-    .ball(0.36, 0xffffff, polar.x + n * 0.8, 0.05, polar.z - polar.hd * 0.76, [1.1, 1.1, 0.7], 6);
-  floors
-    .disc(0.62, 0xb58a5c, rhino.x + n * 0.75, 0.042, rhino.z + rhino.hd * 0.52, [1.1, 1, 0.75], 14)
-    .disc(0.2, 0x57c163, hippos.x - n * 1.15, 0.058, hippos.z - 0.85, undefined, 9)
-    .disc(0.16, 0x57c163, hippos.x - n * 0.75, 0.058, hippos.z - 1.1, undefined, 9)
-    .dot(0.07, 0xff9ec0, hippos.x - n * 1.15, 0.1, hippos.z - 0.85);
-  low.ball(0.3, 0x9aa6b2, seaLion.x - n * 0.8, 0.05, seaLion.z - 1.2, [1.2, 0.8, 0.9], 6);
+  if (east) eastern(plan, floors, low);
+  else western(plan, floors, low);
+  if (!plan.closed) {
+    // Shrubs where the way around used to be, between the two bridges.
+    const side = (east ? -1 : 1) * n;
+    for (let i = 0; i < (east ? 5 : 0); i++)
+      trees[i % 2 ? 'round' : 'bush'](
+        i % 2 ? plants : low,
+        side * (X - 0.72),
+        -1.5 + i * 0.75,
+        0.8,
+      );
+  }
 
   // A hedge around everything, with the gate left open; lower on the side of the camera.
   const hedge = (ax: number, az: number, bx: number, bz: number) => {
@@ -349,8 +491,10 @@ function grounds(zoo: Zoo): void {
   hedge(-X + e, -Z + e, X - e, -Z + e);
   hedge(-X + e, -Z + e, -X + e, Z - e);
   hedge(X - e, -Z + e, X - e, Z - e);
-  hedge(-X + e, Z - e, -1.35, Z - e);
-  hedge(1.35, Z - e, X - e, Z - e);
+  if (east) {
+    hedge(-X + e, Z - e, -1.35, Z - e);
+    hedge(1.35, Z - e, X - e, Z - e);
+  } else hedge(-X + e, Z - e, X - e, Z - e);
 
   // Flower beds in front, and benches between them.
   const petals = [0xff6f91, 0xffd23f, 0xffffff, 0xb388ff, 0xff9248];
@@ -464,5 +608,5 @@ function gate(zoo: Zoo): void {
 
 export function createGrounds(zoo: Zoo): void {
   grounds(zoo);
-  gate(zoo);
+  if (zoo.plan.half === 'east') gate(zoo);
 }

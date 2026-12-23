@@ -83,6 +83,7 @@ function otherLayout(): CityLayout {
         ],
       ],
     },
+    zooWest: null,
     spooky: null,
     perches: [],
     river: { points: square(0, 0, 18).map((p) => ({ ...p, y: -0.5 })), closed: true },
@@ -265,7 +266,7 @@ describe.each([
     for (const { position: p, radius } of life.targets) {
       expect(Number.isFinite(p.x + p.y + p.z)).toBe(true);
       expect(radius).toBeGreaterThan(0.1);
-      expect(p.x).toBeGreaterThan(bounds.minX - 12);
+      expect(p.x).toBeGreaterThan((layout.zooWest ? -70 : bounds.minX) - 12);
       expect(p.x).toBeLessThan(bounds.maxX + 12);
       expect(p.z).toBeGreaterThan(bounds.minZ - 12);
       expect(p.z).toBeLessThan((layout.spooky?.bounds ?? bounds).maxZ + 12);
@@ -314,12 +315,12 @@ describe('the budget', () => {
     let triangles = 0;
     let shadows = 0;
     let meshes = 0;
-    let elsewhere = 0;
+    const elsewhere = new Map<object, number>();
     life.object.traverse((o) => {
       if (!(o instanceof Mesh)) return;
-      // The Halloween neighborhood is only drawn when it is in view.
+      // The Halloween neighborhood and the far half of the zoo are only drawn when they are in view.
       if (o.frustumCulled) {
-        elsewhere += o.geometry.index!.count / 3;
+        elsewhere.set(o.parent!, (elsewhere.get(o.parent!) ?? 0) + o.geometry.index!.count / 3);
         return;
       }
       meshes++;
@@ -332,8 +333,8 @@ describe('the budget', () => {
     expect(meshes).toBeLessThanOrEqual(2);
     expect(triangles).toBeLessThan(180_000);
     expect(shadows).toBeLessThan(60_000);
-    expect(elsewhere).toBeGreaterThan(1000);
-    expect(elsewhere).toBeLessThan(60_000);
+    expect(Math.max(...elsewhere.values())).toBeGreaterThan(1000);
+    expect(Math.max(...elsewhere.values())).toBeLessThan(60_000);
     life.dispose();
     effects.dispose();
   });

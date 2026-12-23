@@ -41,7 +41,7 @@ export function pair(
 }
 
 /** Two dark eyes with a glint, big enough to read from far away. */
-function eyes(s: Sculpt, e: Design['eyes']): Sculpt {
+export function eyes(s: Sculpt, e: Design['eyes']): Sculpt {
   for (const side of [-1, 1]) {
     s.dot(e.r, DARK, side * e.x, e.y, e.z, [0.8, 1.2, 0.8]);
     s.dot(e.r * 0.35, WHITE, side * e.x * 1.04, e.y + e.r * 0.5, e.z + e.r * 0.62);

@@ -416,6 +416,7 @@ export const LAYOUT: CityLayout = {
     closed: false,
   },
   port: { lane: seaLane, berths },
+  zooWest: { x: -57.35, z: -33.1, turn: 0, width: 24, depth: 17, y: HEIGHT.country },
   spooky: SPOOKY,
   buildings: BUILDINGS.map(({ x, z, width, depth, height, turn, kind }) => ({
     x,

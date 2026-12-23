@@ -70,6 +70,9 @@ TypeScript, Three.js, Svelte 5 + Vite, js-aruco2, Bun + SQLite + WebSockets.
   ghosts and black cats live between ordinary houses, graveyards, dead trees and a haunted house,
   and children walk there as everywhere. Friendly spooky: every tap ends in a laugh. Its streets are
   not connected to the city, so scanned cars do not get there.
+- **Zoo in two halves:** the railways run between them, and two footbridges connect them; visitors
+  walk around both. Over 40 kinds of animals, each with a reaction of its own. The keeper's bell
+  feeds both halves.
 - **Following:** tapping a train makes the view follow it until a one-finger drag.
 - **Butterflies:** they hide at random places and come back elsewhere. Ten make a collection.
 - Page numbers of printed pages never change, so old printouts keep working.

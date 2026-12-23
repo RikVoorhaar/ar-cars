@@ -106,6 +106,8 @@ export interface CityLayout {
    * which they also take backwards to moor.
    */
   port: { lane: SolidPoint[]; berths: SolidPoint[][] };
+  /** The other half of the zoo, across the railways and reached by bridges; null leaves it out. */
+  zooWest: Site | null;
   /** The Halloween neighborhood, a small world of its own; null leaves it out. */
   spooky: SpookyTown | null;
   /**

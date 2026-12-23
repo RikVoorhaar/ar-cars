@@ -71,7 +71,9 @@ const TO_CAMERA = new THREE.Vector3(
 const scenery = createScenery(network);
 const meshes = scenery.object.children as THREE.Mesh<THREE.BufferGeometry>[];
 const vertices = meshes
-  .filter((m) => m.name !== 'ground' && !m.name.startsWith('streets') && m.name !== 'sails')
+  .filter(
+    (m) => !['ground', 'sails', 'zoo bridges'].includes(m.name) && !m.name.startsWith('streets'),
+  )
   .flatMap((m) => {
     const p = m.geometry.getAttribute('position');
     return Array.from({ length: p.count }, (_, i) => ({
@@ -188,7 +190,7 @@ describe('layout', () => {
           if (Math.hypot(i, j) * 0.2 < 0.65)
             cells.add(`${Math.round(q.x / 0.2) + i},${Math.round(q.z / 0.2) + j}`);
     for (const mesh of meshes) {
-      if (mesh.name === 'ground' || mesh.name === 'sails' || mesh.name.startsWith('streets'))
+      if (['ground', 'sails', 'zoo bridges'].includes(mesh.name) || mesh.name.startsWith('streets'))
         continue;
       const position = mesh.geometry.getAttribute('position');
       const index = mesh.geometry.getIndex();
@@ -468,7 +470,7 @@ describe('scenery', () => {
   it('is light enough for a phone', () => {
     const triangles = meshes.reduce((n, m) => n + m.geometry.getIndex()!.count / 3, 0);
     console.log(`${Math.round(triangles)} triangles in ${meshes.length} meshes`);
-    expect(meshes.length).toBeLessThanOrEqual(21);
+    expect(meshes.length).toBeLessThanOrEqual(22);
     expect(triangles).toBeLessThan(210_000);
     for (const mesh of meshes) {
       mesh.geometry.computeBoundingBox();

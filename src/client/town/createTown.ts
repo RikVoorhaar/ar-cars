@@ -5,6 +5,7 @@ import { Butterflies } from './butterflies.ts';
 import { Clouds } from './clouds.ts';
 import { Effects } from './effects.ts';
 import { Gestures } from './gestures.ts';
+import { annexes } from './annexes.ts';
 import { LAYOUT } from './layout.ts';
 import type { TapTarget } from './layoutTypes.ts';
 import { createLife } from './life/createLife.ts';
@@ -75,7 +76,7 @@ export function createTown(canvas: HTMLCanvasElement, callbacks: TownCallbacks):
   sun.shadow.intensity = 0.55;
   scene.add(sun, sun.target);
 
-  const view = new View(LAYOUT.bounds, LAYOUT.spooky?.bounds);
+  const view = new View(LAYOUT.bounds, ...annexes(LAYOUT));
   const facing = new THREE.Vector3(
     Math.cos(AZIMUTH) * Math.cos(ELEVATION),
     Math.sin(ELEVATION),

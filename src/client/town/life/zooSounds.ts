@@ -30,7 +30,20 @@ export type ZooSound =
   | 'bubble'
   | 'bell'
   | 'click'
-  | 'gate';
+  | 'gate'
+  | 'moo'
+  | 'bellow'
+  | 'jingle'
+  | 'slow'
+  | 'slurp'
+  | 'giggle'
+  | 'oink'
+  | 'squeak'
+  | 'slap'
+  | 'yip'
+  | 'clang'
+  | 'tumble'
+  | 'blub';
 
 /** From [start, length, from semitone, to semitone, gain] with one kind of wave. */
 type Slide = readonly [number, number, number, number, number];
@@ -286,6 +299,99 @@ const SOUNDS: Record<ZooSound, () => Note[]> = {
       type: 'triangle' as const,
       ...pluck,
     })),
+  moo: () => [
+    ...slides('sawtooth', [
+      [0, 0.25, -12, -8, 0.2],
+      [0.24, 0.75, -8, -13, 0.22],
+    ]),
+    ...slides('triangle', [
+      [0, 0.25, 0, 4, 0.3],
+      [0.24, 0.75, 4, -1, 0.32],
+    ]),
+  ],
+  bellow: () => [
+    ...slides('triangle', [
+      [0, 0.45, -10, 2, 0.45],
+      [0.44, 0.35, 2, -12, 0.45],
+      [0.9, 0.3, -9, -14, 0.4],
+    ]),
+    ...slides('sawtooth', [[0, 0.45, -10, 2, 0.12]]),
+  ],
+  // Sleigh bells.
+  jingle: () =>
+    repeat(12, 0.09, (i) => ({
+      length: 0.22,
+      frequency: pitch(24 + [0, 4, 7, 4][i % 4]!),
+      gain: i % 2 ? 0.13 : 0.22,
+      type: 'triangle',
+      ...pluck,
+    })),
+  slow: () =>
+    slides('triangle', [
+      [0, 0.6, 0, 7, 0.4],
+      [0.6, 0.85, 7, -3, 0.42],
+    ]),
+  slurp: () => [
+    ...slides('sine', [
+      [0, 0.38, -2, 19, 0.45],
+      [0.46, 0.38, 0, 21, 0.45],
+    ]),
+    ...slides('sine', [[0.92, 0.09, 12, -4, 0.5]]),
+  ],
+  giggle: () =>
+    [0, 0.13, 0.26, 0.5, 0.63, 0.76].flatMap((at, i) =>
+      slides('triangle', [[at, 0.11, 14 + (i % 3) * 2, 10 + (i % 3) * 2, 0.42]]),
+    ),
+  oink: () =>
+    [0, 0.24, 0.42].flatMap((at, i) => [
+      ...slides('sawtooth', [[at, 0.13, i ? -6 : -9, i ? -11 : -3, 0.22]]),
+      ...slides('triangle', [[at, 0.13, i ? 4 : 0, i ? -1 : 7, 0.35]]),
+    ]),
+  squeak: () =>
+    slides('sine', [
+      [0, 0.12, 14, 20, 0.35],
+      [0.17, 0.12, 15, 21, 0.35],
+      [0.38, 0.28, 17, 12, 0.38],
+    ]),
+  slap: () =>
+    repeat(3, 0.25, () => ({
+      length: 0.16,
+      frequency: pitch(-3),
+      to: pitch(-18),
+      gain: 0.55,
+      type: 'triangle',
+      ...pluck,
+    })),
+  yip: () =>
+    slides('triangle', [
+      [0, 0.09, 12, 19, 0.4],
+      [0.16, 0.09, 12, 19, 0.4],
+      [0.36, 0.3, 14, 21, 0.38],
+    ]),
+  clang: () =>
+    [0, 0.32, 0.5, 0.6].flatMap((at, i) => [
+      { at, length: 0.3, frequency: pitch(9 - i), gain: 0.3, type: 'square' as const, ...pluck },
+      { at, length: 0.35, frequency: pitch(20 - i), gain: 0.2, type: 'sine' as const, ...pluck },
+    ]),
+  tumble: () =>
+    repeat(10, 0.085, (i) => ({
+      length: 0.1,
+      frequency: pitch(-2 + (i < 5 ? i : 10 - i) * 2),
+      to: pitch(-6 + (i < 5 ? i : 10 - i) * 2),
+      gain: 0.42,
+      type: 'triangle',
+      ...pluck,
+    })),
+  blub: () => [
+    ...repeat(6, 0.12, (i) => ({
+      length: 0.13,
+      frequency: pitch(i % 2 ? -10 : -5),
+      to: pitch(i % 2 ? -14 : -9),
+      gain: 0.45,
+      type: 'triangle',
+    })),
+    ...slides('sine', [[0.75, 0.3, -4, 6, 0.4]]),
+  ],
 };
 export const ZOO_SOUNDS = Object.keys(SOUNDS) as ZooSound[];
 

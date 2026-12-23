@@ -4,7 +4,9 @@ import { Person, randomLook } from './person.ts';
 import { sculpt } from './sculpt.ts';
 import { newSpot, Track } from './track.ts';
 import { Procession, type Stroller } from './walkers.ts';
+import { bridgeHeight, type ZooBridge } from '../zooBridges.ts';
 import { Fun, type Zoo } from './zooCreature.ts';
+import type { ZooPlan } from './zooPlan.ts';
 import { playZoo } from './zooSounds.ts';
 
 const camera = () =>
@@ -24,21 +26,37 @@ function greet(person: Person): void {
   else person.cheering = 1.5;
 }
 
+/** What the visitors need to know about the half across the railways, from the middle of this one. */
+export interface OtherHalf {
+  plan: ZooPlan;
+  x: number;
+  z: number;
+  bridges: ZooBridge[];
+}
+
 /** Families that stroll around the enclosures and stop to point and take pictures. */
-function strollers(zoo: Zoo): void {
+function strollers(zoo: Zoo, west: OtherHalf | null): void {
   const { world, plan, root } = zoo;
   const { stage, random } = world;
-  const track = new Track(
-    plan.promenade.map(([x, z]) => ({ x, z })),
-    true,
-    1,
-  );
+  const spots = plan.promenade.map(([x, z]) => ({ x, z }));
+  // Over one bridge, around the other half and back over the other one.
+  if (west) for (const [x, z] of west.plan.promenade) spots.push({ x: x + west.x, z: z + west.z });
+  const track = new Track(spots, true, 1);
   const place = newSpot();
-  const rooms = Object.values(plan.rooms);
+  const rooms: { x: number; z: number; hw: number; hd: number }[] = Object.values(plan.rooms);
+  if (west)
+    for (const { x, z, hw, hd } of Object.values(west.plan.rooms))
+      rooms.push({ x: x + west.x, z: z + west.z, hw, hd });
+  /** Above the ground, in the zoo's own coordinates. */
+  const climb = (x: number, z: number): number => {
+    if (!west) return 0;
+    const [north, south] = west.bridges as [ZooBridge, ZooBridge];
+    return bridgeHeight(root.z + z < (north.east.z + south.east.z) / 2 ? north : south, root.x + x);
+  };
   const walkers: Stroller[] = [];
   const group = new Procession(track.length, walkers);
   zoo.updates.push((dt) => group.step(dt));
-  const COUNT = 8;
+  const COUNT = west ? 18 : 8;
   for (let i = 0; i < COUNT; i++) {
     const kid = i % 2 === 1;
     // A child right behind each grown-up.
@@ -68,7 +86,7 @@ function strollers(zoo: Zoo): void {
     });
     zoo.updates.push((dt) => {
       next -= dt;
-      if (next <= 0 && me.wait <= 0) {
+      if (next <= 0 && me.wait <= 0 && person.ground < 0.05) {
         next = 8 + random() * 12;
         me.wait = 2.5 + random() * 2.5;
         shot = 1.1;
@@ -87,6 +105,7 @@ function strollers(zoo: Zoo): void {
       track.sample(me.s, place);
       person.root.x = place.x;
       person.root.z = place.z;
+      person.ground = 0.03 + climb(place.x, place.z);
       const standing = me.wait > 0;
       person.walk(dt, me.moved, standing ? looking : Math.atan2(place.tx, place.tz));
       if (held) {
@@ -252,8 +271,8 @@ function benches(zoo: Zoo): void {
   }
 }
 
-export function createVisitors(zoo: Zoo): void {
-  strollers(zoo);
+export function createVisitors(zoo: Zoo, west: OtherHalf | null): void {
+  strollers(zoo, west);
   iceCart(zoo);
   keeper(zoo);
   benches(zoo);

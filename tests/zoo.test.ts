@@ -7,15 +7,16 @@ import { Bits } from '../src/client/town/life/bits.ts';
 import type { World } from '../src/client/town/life/common.ts';
 import type { Part } from '../src/client/town/life/stage.ts';
 import { Stage } from '../src/client/town/life/stage.ts';
-import { buildZoo } from '../src/client/town/life/zoo.ts';
-import { edgeDistance, isInside, planZoo } from '../src/client/town/life/zooPlan.ts';
+import { buildZoo, buildZooWest } from '../src/client/town/life/zoo.ts';
+import { edgeDistance, type Half, isInside, planZoo } from '../src/client/town/life/zooPlan.ts';
 import { zooNotes, ZOO_SOUNDS } from '../src/client/town/life/zooSounds.ts';
+import { bridgeHeight, DECK, zooBridges } from '../src/client/town/zooBridges.ts';
 import { createRandom } from '../src/client/town/random.ts';
 
 const FRAME = 1 / 60;
 
-/** The zoo by itself, without the rest of the city. */
-function openGates(site: Site) {
+/** One half of the zoo by itself, without the rest of the city. */
+function openGates(site: Site, half: Half = 'east') {
   const stage = new Stage();
   const random = createRandom(11);
   const bits = new Bits(stage, random);
@@ -25,7 +26,11 @@ function openGates(site: Site) {
     stage,
     bits,
     effects: new Effects(),
-    layout: { ...LAYOUT, sites: { ...LAYOUT.sites, zoo: site } },
+    layout: {
+      ...LAYOUT,
+      sites: { ...LAYOUT.sites, zoo: site },
+      zooWest: half === 'west' ? site : null,
+    },
     crossings: { setCrossingClosed() {}, isCrossingOccupied: () => false },
     random,
     tappable(part, height, radius, tap) {
@@ -35,7 +40,7 @@ function openGates(site: Site) {
     },
     play() {},
   };
-  const zoo = buildZoo(world);
+  const zoo = half === 'west' ? buildZooWest(world, [])! : buildZoo(world);
   stage.build();
   let time = 0;
   const step = (dt: number) => {
@@ -62,17 +67,23 @@ function openGates(site: Site) {
   return { zoo, stage, targets, step, check, random };
 }
 
-const SITES: [string, Site][] = [
+const WEST = LAYOUT.zooWest!;
+const HALVES: [Half, Site][] = [
+  ['east', LAYOUT.sites.zoo],
+  ['west', WEST],
+];
+const SITES: [string, Site, Half?][] = [
+  ['the real site in the west', WEST, 'west'],
   ['the real site', LAYOUT.sites.zoo],
   ['the smallest site', { x: 0, z: 0, turn: 0, width: 24, depth: 17, y: 0 }],
   ['a turned, larger site', { x: 40, z: -70, turn: 0.4, width: 29, depth: 19, y: 0.2 }],
   ['a site seen from its other side', { x: -9, z: 5, turn: 2, width: 25, depth: 18, y: 1 }],
 ];
 
-describe.each(SITES)('the zoo on %s', (_name, site) => {
+describe.each(SITES)('the zoo on %s', (_name, site, half = 'east') => {
   it('gives every animal a home within its enclosure, apart from its neighbors', () => {
     for (const near of [1, -1] as const) {
-      const plan = planZoo(site.width, site.depth, near);
+      const plan = planZoo(site.width, site.depth, near, half);
       const around = Array.from({ length: 36 }, (_, i) => (i / 36) * Math.PI * 2);
       const homes = Object.entries(plan.homes);
       for (const [, h] of homes)
@@ -114,7 +125,7 @@ describe.each(SITES)('the zoo on %s', (_name, site) => {
   });
 
   it('keeps the animals at home and apart for a long time', () => {
-    const { zoo, step, check, targets, random } = openGates(site);
+    const { zoo, step, check, targets, random } = openGates(site, half);
     const { residents, plan } = zoo;
     let closest = Infinity;
     for (let i = 0; i < 9000; i++) {
@@ -144,7 +155,7 @@ describe.each(SITES)('the zoo on %s', (_name, site) => {
   });
 
   it('survives a thousand taps on everything and odd frame times', () => {
-    const { zoo, step, check, targets } = openGates(site);
+    const { zoo, step, check, targets } = openGates(site, half);
     for (const target of targets) for (let i = 0; i < 1000; i++) target.tap();
     for (let i = 0; i < 200; i++) {
       for (const target of targets) target.tap();
@@ -160,8 +171,8 @@ describe.each(SITES)('the zoo on %s', (_name, site) => {
   });
 });
 
-it('has at least twenty kinds of animals, and each one can be tapped', () => {
-  const { zoo, targets } = openGates(LAYOUT.sites.zoo);
+it.each(HALVES)('has at least twenty kinds in the %s, and each one can be tapped', (half, site) => {
+  const { zoo, targets } = openGates(site, half);
   const kinds = new Set(zoo.residents.map((r) => r.kind));
   expect(kinds.size).toBeGreaterThanOrEqual(20);
   for (const r of zoo.residents) {
@@ -173,8 +184,8 @@ it('has at least twenty kinds of animals, and each one can be tapped', () => {
   }
 });
 
-it('reacts at once to a tap', () => {
-  const { zoo, targets, step } = openGates(LAYOUT.sites.zoo);
+it.each(HALVES)('reacts at once to a tap in the %s', (half, site) => {
+  const { zoo, targets, step } = openGates(site, half);
   const inside = new Set(zoo.residents.map((r) => r.root));
   for (const target of targets) {
     if (!inside.has(target.part)) continue;
@@ -195,8 +206,8 @@ it('reacts at once to a tap', () => {
   }
 });
 
-it('feeds everybody without upsetting anything', () => {
-  const { zoo, step, check } = openGates(LAYOUT.sites.zoo);
+it.each(HALVES)('feeds everybody in the %s without upsetting anything', (half, site) => {
+  const { zoo, step, check } = openGates(site, half);
   for (let round = 0; round < 3; round++) {
     zoo.feasts.forEach((feast, i) => feast((i % 9) * 0.16));
     for (let i = 0; i < 400; i++) step(FRAME);
@@ -204,8 +215,8 @@ it('feeds everybody without upsetting anything', () => {
   }
 });
 
-it('stays small enough for a phone', () => {
-  const { stage, zoo } = openGates(LAYOUT.sites.zoo);
+it.each(HALVES)('stays small enough for a phone in the %s', (half, site) => {
+  const { stage, zoo } = openGates(site, half);
   const empty = new Stage();
   new Bits(empty, createRandom(1));
   empty.build();
@@ -233,4 +244,60 @@ it('has short sounds that are neither shrill nor loud', () => {
         expect(together, kind).toBeLessThan(1.1);
       }
     }
+});
+
+it('has bridges that clear every train', () => {
+  const bridges = zooBridges(LAYOUT.sites.zoo, WEST);
+  expect(bridges).toHaveLength(2);
+  for (const bridge of bridges) {
+    expect(bridgeHeight(bridge, bridge.east.x)).toBe(0);
+    expect(bridgeHeight(bridge, bridge.west.x)).toBeCloseTo(0);
+    let crossed = 0;
+    for (const line of [LAYOUT.railway, LAYOUT.rails.sTrain.points])
+      for (const p of line) {
+        if (p.x < bridge.west.x || p.x > bridge.east.x) continue;
+        const t = (bridge.east.x - p.x) / (bridge.east.x - bridge.west.x);
+        if (Math.abs(p.z - bridge.east.z - (bridge.west.z - bridge.east.z) * t) > 1) continue;
+        crossed++;
+        for (const side of [-0.9, 0, 0.9])
+          expect(bridgeHeight(bridge, p.x + side)).toBeGreaterThan(DECK - 0.05);
+      }
+    expect(crossed).toBeGreaterThan(1);
+  }
+});
+
+it('lets the visitors walk around both halves', () => {
+  const stage = new Stage();
+  const random = createRandom(5);
+  const roots: Part[] = [];
+  const world: World = {
+    stage,
+    bits: new Bits(stage, random),
+    effects: new Effects(),
+    layout: LAYOUT,
+    crossings: { setCrossingClosed() {}, isCrossingOccupied: () => false },
+    random,
+    tappable(part, height, radius, tap) {
+      if (height === 0.5 && radius === 0.32) roots.push(part);
+      return { position: new Vector3(), radius, tap };
+    },
+    play() {},
+  };
+  const zoo = buildZoo(world);
+  stage.build();
+  const seen = { east: false, west: false, high: false };
+  const at = new Vector3();
+  for (let i = 0; i < 12_000; i++) {
+    for (const update of zoo.updates) update(0.05, i * 0.05);
+    if (i % 20) continue;
+    stage.update();
+    roots[0]!.locate(at);
+    if (at.x > -34) seen.east = true;
+    if (at.x < -50) seen.west = true;
+    if (at.x < -40 && at.x > -44) {
+      seen.high = true;
+      expect(at.y).toBeGreaterThan(DECK - 0.1);
+    } else if (at.x > -35 || at.x < -49.5) expect(at.y).toBeLessThan(1);
+  }
+  expect(seen).toEqual({ east: true, west: true, high: true });
 });

@@ -52,9 +52,9 @@ export class View {
   private centre: Flat;
   private readonly box: { x0: number; x1: number; y0: number; y1: number };
 
-  /** The city, and possibly a neighborhood outside of it. */
-  constructor(bounds: Bounds, annex: Bounds = bounds) {
-    const corners = [bounds, annex].flatMap(({ minX, maxX, minZ, maxZ }) => [
+  /** The city, and possibly neighborhoods outside of it. */
+  constructor(...areas: readonly Bounds[]) {
+    const corners = areas.flatMap(({ minX, maxX, minZ, maxZ }) => [
       project(minX, 0, minZ),
       project(maxX, 0, minZ),
       project(maxX, 0, maxZ),
