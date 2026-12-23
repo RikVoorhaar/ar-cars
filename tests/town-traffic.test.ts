@@ -34,8 +34,10 @@ describe('network', () => {
   });
 
   it('reaches every road from every road', () => {
-    const roads = network.lanes.filter((l) => l.kind === 'road').length;
-    for (const start of network.lanes) {
+    // The inner lane of the circuit is for race cars, which never leave it.
+    const all = network.lanes.filter((l) => l.race !== 'inner');
+    const roads = all.filter((l) => l.kind === 'road').length;
+    for (const start of all) {
       const seen = new Set<number>();
       const queue = [...start.next];
       while (queue.length) {
@@ -142,7 +144,9 @@ describe('traffic', () => {
           if (last)
             sharpestTurn = Math.max(
               sharpestTurn,
-              Math.abs(last.hx * c.pose.hz - last.hz * c.pose.hx),
+              // Everything goes faster on the circuit.
+              Math.abs(last.hx * c.pose.hz - last.hz * c.pose.hx) /
+                (state.lane.pace?.(state.s) ?? 1),
             );
           lastHeading.set(c.id, c.pose);
           if (i % window === 0) {

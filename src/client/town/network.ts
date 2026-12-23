@@ -1,13 +1,6 @@
 import { Path, reversed, trace, type PathPoint, type Piece, type Vec } from './path.ts';
-import {
-  NODES,
-  PLAN,
-  ROUNDABOUT,
-  roundaboutPieces,
-  streets,
-  type PlanNode,
-  type Street,
-} from './plan.ts';
+import { PLAN, ROUNDABOUT, roundaboutPieces, type PlanNode, type Street } from './plan.ts';
+import { ALL_NODES, ALL_STREETS, RACE_PACE, racePace } from './race.ts';
 
 /** Widest vehicle that fits everywhere without touching oncoming traffic. */
 export const MAX_CAR_WIDTH = 1.1;
@@ -29,6 +22,10 @@ export interface Lane {
   next: number[];
   /** For the short lanes across the light rail: the id of that crossing. */
   crossing?: number;
+  /** In the racing area. Only race cars use the inner lane of the circuit. */
+  race?: 'bridge' | 'inner' | 'outer';
+  /** How many times faster cars go here than elsewhere. */
+  pace?: (s: number) => number;
   /** Turn lanes that share space with this one. */
   conflicts: ReadonlyMap<number, Conflict>;
 }
@@ -97,8 +94,8 @@ export function overlapDepth(
 
 /** Of the city, or of another set of streets without a tunnel. */
 export function createNetwork(
-  nodes: readonly PlanNode[] = NODES,
-  plan: readonly Street[] = streets,
+  nodes: readonly PlanNode[] = ALL_NODES,
+  plan: readonly Street[] = ALL_STREETS,
 ): Network {
   const lanes: (Omit<Lane, 'conflicts'> & { conflicts: Map<number, Conflict> })[] = [];
   const add = (kind: Lane['kind'], points: PathPoint[]) => {
@@ -118,7 +115,7 @@ export function createNetwork(
   const arriving = nodes.map((): number[] => []);
   const leaving = nodes.map((): number[] => []);
   let entrance = 0;
-  for (const { from, to, start, heading, pieces } of plan) {
+  for (const { from, to, start, heading, pieces, race } of plan) {
     const ahead = trace(start, heading, pieces, PLAN.laneOffset);
     if (nodes[from]!.kind === 'tunnel') {
       entrance = add('entrance', ahead).id;
@@ -126,11 +123,28 @@ export function createNetwork(
       centrelines.push(trace(start, heading, pieces).filter((p) => p.x > PLAN.tunnelX));
       continue;
     }
-    centrelines.push(trace(start, heading, pieces));
+    // The racing area has markings of its own.
+    if (!race) centrelines.push(trace(start, heading, pieces));
+    const other = trace(start, heading, pieces, -PLAN.laneOffset);
     const there = add('road', ahead).id;
-    const back = add('road', reversed(trace(start, heading, pieces, -PLAN.laneOffset))).id;
+    const back = add('road', race === 'circuit' ? other : reversed(other)).id;
     leaving[from]!.push(there);
     arriving[to]!.push(there);
+    if (race === 'circuit') {
+      leaving[from]!.push(back);
+      arriving[to]!.push(back);
+      Object.assign(lanes[there]!, { race: 'outer', pace: () => RACE_PACE });
+      Object.assign(lanes[back]!, { race: 'inner', pace: () => RACE_PACE });
+      continue;
+    }
+    if (race)
+      for (const lane of [lanes[there]!, lanes[back]!]) {
+        lane.race = 'bridge';
+        lane.pace = (s) => {
+          const { x, z } = lane.path.pointAt(s);
+          return racePace(x, z);
+        };
+      }
     leaving[to]!.push(back);
     arriving[from]!.push(back);
   }
@@ -149,6 +163,9 @@ export function createNetwork(
         const dot = a.tx * b.tx + a.tz * b.tz;
         if (dot < -0.5) continue; // no U-turns
         const ahead = (b.x - a.x) * a.tx + (b.z - a.z) * a.tz;
+        const aside = Math.abs((b.z - a.z) * a.tx - (b.x - a.x) * a.tz);
+        // Nobody changes lanes on a junction of the circuit.
+        if ((from.race || to.race) && Math.abs(aside - (dot > 0.5 ? 0 : ahead)) > 0.01) continue;
         const bend = dot > 0.5 ? 0 : (Math.sign(a.tx * b.tz - a.tz * b.tx) * Math.PI) / 2;
         const pieces: Piece[] =
           node.kind === 'roundabout'
@@ -156,6 +173,10 @@ export function createNetwork(
             : [bend ? { radius: ahead, turn: bend } : { line: ahead }];
         const turn = add('turn', trace(a, { x: a.tx, z: a.tz }, pieces));
         if (crossing !== undefined) turn.crossing = crossing;
+        if (from.race && to.race) {
+          turn.race = to.race;
+          turn.pace = () => RACE_PACE;
+        }
         from.next.push(turn.id);
         turn.next.push(to.id);
         turns.push(turn.id);

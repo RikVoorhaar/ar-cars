@@ -70,6 +70,12 @@ TypeScript, Three.js, Svelte 5 + Vite, js-aruco2, Bun + SQLite + WebSockets.
   ghosts and black cats live between ordinary houses, graveyards, dead trees and a haunted house,
   and children walk there as everywhere. Friendly spooky: every tap ends in a laugh. Its streets are
   not connected to the city, so scanned cars do not get there.
+- **Racing area:** in the north, behind the red city train. A bridge connects its circuit to the street
+  along the harbor, so scanned cars drive there by themselves, do some laps and come back. The steam
+  railway runs around it, side by side with the loop of a bullet train, so every train on that line
+  races along once per round; signals guard the two places where it crosses the red train. Everything
+  goes 2.5 times as fast there. Five race cars and the bullet train never leave; their tricks and
+  sounds are those of a race, and so are those of the audience, the pits, the podium and the start.
 - **Zoo in two halves:** the railways run between them, and two footbridges connect them; visitors
   walk around both. Over 40 kinds of animals, each with a reaction of its own. The keeper's bell
   feeds both halves.

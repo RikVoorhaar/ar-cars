@@ -49,6 +49,9 @@ function createLine(world: World, id: RailLineId) {
     trains: count,
     length,
     ...(id === 'lightRail' && { crossings: layout.crossings, control: world.crossings }),
+    ...(id === 'sTrain' && {
+      diamonds: (layout.race?.diamonds ?? []).map((d, i) => ({ ...d, lock: world.locks[i]! })),
+    }),
   });
   const { track } = run;
   const ranges = tunnelRanges(track, line);

@@ -27,6 +27,7 @@ import {
 } from './scenery/landmarks.ts';
 import { addPort } from './scenery/port.ts';
 import { addGround, addStreets } from './scenery/roads.ts';
+import { addCircuit, addRaceArea } from './scenery/race.ts';
 import { addSpooky, addSpookyGround } from './scenery/spooky.ts';
 import { addZooBridges, addZooWoods } from './scenery/zooWest.ts';
 import { isInSpooky, isSpookyPaved } from './spooky.ts';
@@ -74,7 +75,9 @@ export function createScenery(network: Network): Scenery {
   addStreets(streets, network);
   const grim = new Builder(() => 'streets spooky');
   addSpookyGround(grim, createRandom(5));
-  for (const flat of [ground, streets, grim])
+  const circuit = new Builder(() => 'streets race');
+  addCircuit(circuit);
+  for (const flat of [ground, streets, grim, circuit])
     for (const [name, geometry] of flat.build()) add(geometry, name).matrixAutoUpdate = false;
 
   const city = new Builder((x, z) => (isInSpooky(x, z) ? 'spooky' : partOf(x, z)));
@@ -98,7 +101,9 @@ export function createScenery(network: Network): Scenery {
   // They stand on the sites of the zoo, where nothing else of the scenery may be.
   const bridges = new Builder(() => 'zoo bridges');
   addZooBridges(bridges);
-  for (const [name, geometry] of [...city.build(), ...bridges.build()]) {
+  const racing = new Builder(() => 'race');
+  addRaceArea(racing, createRandom(12));
+  for (const [name, geometry] of [...city.build(), ...bridges.build(), ...racing.build()]) {
     const mesh = add(geometry, name);
     mesh.castShadow = true;
     mesh.matrixAutoUpdate = false;

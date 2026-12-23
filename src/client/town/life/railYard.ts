@@ -45,7 +45,7 @@ export function createRailYard(
   world: World,
 ): Actor & { line: RailRun; siding: GuestSiding | null; depot: RailDepot } {
   const { stage, layout, bits, effects } = world;
-  const run = new TrainRun(layout);
+  const run = new TrainRun(layout, world.locks);
   const { line } = run;
   const sidings = makeSidings(line.track, layout.railYard);
   stage.part(trackShape(line.track)).fix();

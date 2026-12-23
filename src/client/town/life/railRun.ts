@@ -1,5 +1,5 @@
 import type { Crossing, CrossingControl, RailLine } from '../layoutTypes.ts';
-import { Track } from './track.ts';
+import { newSpot, Track } from './track.ts';
 
 /** Pure timetable maths for lines with several trains: no shapes, no sounds. */
 export interface RailRunOptions {
@@ -15,6 +15,22 @@ export interface RailRunOptions {
   smooth?: number;
   crossings?: readonly Crossing[];
   control?: CrossingControl;
+  /** Where another line crosses at the same level. */
+  diamonds?: readonly { x: number; z: number; lock: Lock }[];
+  /** How many times faster trains go at a place on the map. */
+  pace?: (x: number, z: number) => number;
+}
+
+/** Shared by the two lines that cross somewhere: one train at a time. */
+export interface Lock {
+  owner: RailTrain | null;
+}
+interface Diamond {
+  start: number;
+  end: number;
+  lock: Lock;
+  /** Where the owner's nose reaches the start, counted like its `s`; only if it is one of ours. */
+  enterAt: number;
 }
 
 export interface RailTrain {
@@ -66,6 +82,8 @@ const HURRY_SECONDS = 7;
 const APART = 1.6;
 /** Between the edge of the street and a waiting tram. */
 const MARGIN = 0.95;
+/** From the middle of a crossing of two lines to where trains wait. */
+const DIAMOND = 2;
 /** How long the barriers take to come down. */
 export const LOWERING = 1.3;
 /** The street has to be empty this long, so that a car just rolling up is seen. */
@@ -88,6 +106,9 @@ export class RailRun {
   private readonly accelerate: number;
   private readonly dwell: number;
   private readonly control: CrossingControl | undefined;
+  private readonly diamonds: Diamond[];
+  /** How much faster trains go, for every bit of the track. */
+  private readonly paces: readonly number[];
   /** Where the nose stops at each station, for every length of train. */
   private readonly stops = new Map<number, (number | null)[]>();
 
@@ -102,6 +123,18 @@ export class RailRun {
     this.control = control;
     const round = this.track.length;
     this.gates = control ? makeGates(this.track, crossings, length) : [];
+    this.diamonds = (options.diamonds ?? []).map(({ x, z, lock }) => {
+      const at = this.track.nearest(x, z);
+      return { start: at - DIAMOND, end: at + DIAMOND, lock, enterAt: 0 };
+    });
+    const { pace } = options;
+    const spot = newSpot();
+    this.paces = pace
+      ? Array.from({ length: Math.ceil(round * 2) }, (_, i) => {
+          this.track.sample(i / 2, spot);
+          return pace(spot.x, spot.z);
+        })
+      : [];
     this.stations = line.stations
       .map((index) => line.points[index])
       .filter((p) => p !== undefined)
@@ -162,6 +195,7 @@ export class RailRun {
     if (i < 0) return;
     this.trains.splice(i, 1);
     for (const gate of this.gates) if (gate.owner === train) this.setGate(gate, false, null);
+    for (const { lock } of this.diamonds) if (lock.owner === train) lock.owner = null;
   }
 
   /** Spare room around a train that would stand here; below zero it does not fit. */
@@ -191,7 +225,7 @@ export class RailRun {
 
   /** The track that a train needs before its nose at this moment. */
   private needs(train: RailTrain): number {
-    let need = APART + 0.5 + train.speed ** 2 / (2 * this.brake) + train.speed * 2 * TICK;
+    let need = APART + 0.5 + train.speed ** 2 / (2 * this.brake) + this.speedOf(train) * 2 * TICK;
     // Once let onto a street, it must be able to get off again.
     for (const gate of this.gates)
       if (gate.owner === train)
@@ -199,7 +233,19 @@ export class RailRun {
           need,
           gate.enterAt - train.s + gate.end - gate.start + train.length + APART + 0.5,
         );
+    for (const { lock, enterAt, start, end } of this.diamonds)
+      if (lock.owner === train)
+        need = Math.max(need, enterAt - train.s + end - start + train.length + APART + 0.5);
     return need;
+  }
+
+  private paceAt(s: number): number {
+    const { paces } = this;
+    return paces.length ? paces[Math.floor(mod(s, this.track.length) * 2) % paces.length]! : 1;
+  }
+  /** Distance per second. A train's own `speed` does not count the pace of where it is. */
+  speedOf(train: RailTrain): number {
+    return train.speed * this.paceAt(train.s);
   }
 
   /** Goes a little faster, and leaves the station sooner. */
@@ -215,7 +261,9 @@ export class RailRun {
 
   private onStreet(nose: number, length: number): boolean {
     const round = this.track.length;
-    return this.gates.some((g) => mod(g.end - (nose - length), round) < g.end - g.start + length);
+    return [...this.gates, ...this.diamonds].some(
+      (g) => mod(g.end - (nose - length), round) < g.end - g.start + length,
+    );
   }
 
   /** Where the nose stops at each of the `stations`; null where a train of this length cannot. */
@@ -255,14 +303,17 @@ export class RailRun {
     train.stopAt = train.s + best;
   }
 
-  private step(dt: number): void {
+  private step(seconds: number): void {
     const { trains, brake } = this;
-    this.updateGates(dt);
+    this.updateGates(seconds);
+    this.updateDiamonds();
     for (let i = 0; i < trains.length; i++) {
       const train = trains[i]!;
-      if (train.hurry > 0) train.hurry -= dt;
+      // Where trains go faster, time itself does: they still stop within the same distances.
+      const dt = seconds * this.paceAt(train.s);
+      if (train.hurry > 0) train.hurry -= seconds;
       if (train.wait > 0) {
-        train.wait -= dt;
+        train.wait -= seconds;
         if (train.wait > 0) continue;
         train.wait = 0;
         this.aim(train, true);
@@ -276,6 +327,8 @@ export class RailRun {
       for (const gate of this.gates)
         if (!(gate.owner === train && gate.granted))
           room = Math.min(room, this.before(gate, train));
+      for (const diamond of this.diamonds)
+        if (diamond.lock.owner !== train) room = Math.min(room, this.before(diamond, train));
       // The highest speed from which it can still stop in time, whatever the next step brings.
       const safe = -brake * dt + Math.sqrt((brake * dt) ** 2 + 2 * brake * Math.max(0, room));
       const want = Math.min(this.cruise * (train.hurry > 0 ? HURRY : 1), safe);
@@ -295,7 +348,7 @@ export class RailRun {
   }
 
   /** From the nose to a gate; a hair too far still counts as in front of it. */
-  private before(gate: Gate, train: RailTrain): number {
+  private before(gate: { start: number }, train: RailTrain): number {
     return mod(gate.start - train.s + 0.02, this.track.length) - 0.02;
   }
 
@@ -305,6 +358,30 @@ export class RailRun {
     if (trains.length < 2) return Infinity;
     const ahead = trains[(i + 1) % trains.length]!;
     return mod(ahead.s - trains[i]!.s, this.track.length) - ahead.length;
+  }
+
+  /** Hands out the crossings with other lines, and takes them back behind a train's tail. */
+  private updateDiamonds(): void {
+    const { trains, brake } = this;
+    for (const diamond of this.diamonds) {
+      const { lock, start, end } = diamond;
+      if (lock.owner) {
+        const past = lock.owner.s - diamond.enterAt - (end - start) - lock.owner.length;
+        if (past >= 0 && trains.includes(lock.owner)) lock.owner = null;
+        continue;
+      }
+      for (let i = 0; i < trains.length; i++) {
+        const train = trains[i]!;
+        const before = this.before(diamond, train);
+        const lead = train.speed ** 2 / (2 * brake) + this.speedOf(train) * 3 * TICK + 0.5;
+        if (before > lead || train.wait > 0 || train.stopAt - train.s < before) continue;
+        // It must be able to get off again.
+        if (this.roomBefore(i) - APART < before + end - start + train.length) continue;
+        lock.owner = train;
+        diamond.enterAt = train.s + before;
+        break;
+      }
+    }
   }
 
   private updateGates(dt: number): void {

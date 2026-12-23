@@ -31,6 +31,7 @@ function openGates(site: Site, half: Half = 'east') {
       sites: { ...LAYOUT.sites, zoo: site },
       zooWest: half === 'west' ? site : null,
     },
+    locks: [],
     crossings: { setCrossingClosed() {}, isCrossingOccupied: () => false },
     random,
     tappable(part, height, radius, tap) {
@@ -275,6 +276,7 @@ it('lets the visitors walk around both halves', () => {
     bits: new Bits(stage, random),
     effects: new Effects(),
     layout: LAYOUT,
+    locks: [],
     crossings: { setCrossingClosed() {}, isCrossingOccupied: () => false },
     random,
     tappable(part, height, radius, tap) {

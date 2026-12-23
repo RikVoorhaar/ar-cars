@@ -3,10 +3,11 @@ import type { CityLayout } from '../layoutTypes.ts';
 import { BRIGHT, clamp, Hop, newVector, PALETTE } from './common.ts';
 import type { Actor, World } from './common.ts';
 import type { Mover } from './railDepot.ts';
-import { RailRun, type RailTrain } from './railRun.ts';
+import { RailRun, type Lock, type RailTrain } from './railRun.ts';
 import { RAIL_TOP } from './railTrack.ts';
 import { sculpt, type Sculpt } from './sculpt.ts';
 import { newSpot, type Track } from './track.ts';
+import { racePace } from '../race.ts';
 
 export const CRUISE = 2.9;
 const STOP = 5;
@@ -19,17 +20,31 @@ export const OFFSETS: readonly number[] = LENGTHS.map(
 );
 const TRAIN = OFFSETS[OFFSETS.length - 1]! + LENGTHS[LENGTHS.length - 1]! / 2;
 
+/** The fast lap around the racing area, and the crossings with the S-train on both ends of it. */
+export const raceOptions = (race: CityLayout['race'], locks: readonly Lock[] = []) =>
+  race && {
+    pace: racePace,
+    diamonds: race.diamonds.map((d, i) => ({ ...d, lock: locks[i] ?? { owner: null } })),
+  };
+
 /** Keeps the time table: around and around, with a stop at the station. */
 export class TrainRun {
   /** The whole line; scanned trains join it. */
   readonly line: RailRun;
   private readonly train: RailTrain;
 
-  constructor(layout: Pick<CityLayout, 'railway' | 'station'>) {
-    const { railway, station } = layout;
+  constructor(layout: Pick<CityLayout, 'railway' | 'station' | 'race'>, locks?: readonly Lock[]) {
+    const { railway, station, race } = layout;
     this.line = new RailRun(
       { points: railway, stations: [railway[station] ? station : 0], tunnels: [] },
-      { length: TRAIN, trains: 1, cruise: CRUISE, dwell: STOP, accelerate: 1.1 },
+      {
+        length: TRAIN,
+        trains: 1,
+        cruise: CRUISE,
+        dwell: STOP,
+        accelerate: 1.1,
+        ...raceOptions(race, locks),
+      },
     );
     this.train = this.line.trains[0]!;
   }

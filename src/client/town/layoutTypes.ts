@@ -1,6 +1,7 @@
 import type { Object3D, Vector3 } from 'three';
 import type { RailRole } from '../../shared/vehicles/types.ts';
 import type { Vehicle } from '../vehicle/types.ts';
+import type { RaceTown } from './race.ts';
 import type { SpookyTown } from './spooky.ts';
 
 /**
@@ -91,8 +92,8 @@ export interface CityLayout {
   station: number;
   /**
    * More lines. The metro runs on a viaduct (deck about 3.2 up, clear of all vehicles) and dives
-   * into a tunnel for part of its round. The S-train is at ground level and crosses nothing at the
-   * same level. The light rail runs beside and across the streets.
+   * into a tunnel for part of its round. The S-train is at ground level and only crosses the
+   * railway, on both sides of the racing area. The light rail runs beside and across the streets.
    */
   rails: Record<RailLineId, RailLine>;
   crossings: Crossing[];
@@ -110,6 +111,8 @@ export interface CityLayout {
   zooWest: Site | null;
   /** The Halloween neighborhood, a small world of its own; null leaves it out. */
   spooky: SpookyTown | null;
+  /** The racing area behind the harbor, which the railway runs through; null leaves it out. */
+  race: RaceTown | null;
   /**
    * Many small places all over the city where a butterfly can sit, in plain view of the camera
    * but not obvious: on roofs, walls, trees, benches, flower beds, bridges.

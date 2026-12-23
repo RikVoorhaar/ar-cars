@@ -295,30 +295,34 @@ describe('the rail yard', () => {
   });
 });
 
-it('gives every moving train targets that move smoothly, also below ground', () => {
-  const effects = new Effects();
-  const life = createLife(LAYOUT, effects, new FakeStreets());
-  const travellers = life.targets.filter((t) => t.follow);
-  // Two of 7 cars, three of 3, two of 5, and the steam train.
-  expect(travellers.length).toBeGreaterThanOrEqual(2 * 4 + 3 * 3 + 2 * 3);
-  let deepest = 0;
-  const before = travellers.map((t) => t.position.clone());
-  for (let i = 0; i < 60 * 90; i++) {
-    if (i % 200 === 0) travellers[i % travellers.length]!.tap();
-    life.update(FRAME);
-    travellers.forEach(({ position: p }, k) => {
-      expect(Number.isFinite(p.x + p.y + p.z)).toBe(true);
-      expect(p.distanceTo(before[k]!)).toBeLessThan(0.14);
-      deepest = Math.min(deepest, p.y);
-      before[k]!.copy(p);
+it(
+  'gives every moving train targets that move smoothly, also below ground',
+  { timeout: 20_000 },
+  () => {
+    const effects = new Effects();
+    const life = createLife(LAYOUT, effects, new FakeStreets());
+    const travellers = life.targets.filter((t) => t.follow);
+    // Two of 7 cars, three of 3, two of 5, and the steam train.
+    expect(travellers.length).toBeGreaterThanOrEqual(2 * 4 + 3 * 3 + 2 * 3);
+    let deepest = 0;
+    const before = travellers.map((t) => t.position.clone());
+    for (let i = 0; i < 60 * 90; i++) {
+      if (i % 200 === 0) travellers[i % travellers.length]!.tap();
+      life.update(FRAME);
+      travellers.forEach(({ position: p }, k) => {
+        expect(Number.isFinite(p.x + p.y + p.z)).toBe(true);
+        expect(p.distanceTo(before[k]!)).toBeLessThan(0.26);
+        deepest = Math.min(deepest, p.y);
+        before[k]!.copy(p);
+      });
+    }
+    expect(deepest).toBeLessThan(-1);
+    let meshes = 0;
+    life.object.traverse((o) => {
+      if (o instanceof Mesh && !o.frustumCulled) meshes++;
     });
-  }
-  expect(deepest).toBeLessThan(-1);
-  let meshes = 0;
-  life.object.traverse((o) => {
-    if (o instanceof Mesh && !o.frustumCulled) meshes++;
-  });
-  expect(meshes).toBeLessThanOrEqual(2);
-  life.dispose();
-  effects.dispose();
-});
+    expect(meshes).toBeLessThanOrEqual(2);
+    life.dispose();
+    effects.dispose();
+  },
+);

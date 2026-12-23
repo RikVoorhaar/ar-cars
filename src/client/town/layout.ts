@@ -13,6 +13,7 @@ import {
   roundedRoute,
   SEA,
 } from './plan.ts';
+import { RACE, RACE_DETOUR } from './race.ts';
 import { SPOOKY } from './spooky.ts';
 
 /**
@@ -184,7 +185,8 @@ const railway = level(
   closedLine({ x: -34.2, z: 2.75 }, [
     { x: -34.2, z: -4.5, r: 6 },
     { x: -40.6, z: -13, r: 6 },
-    { x: -40.6, z: -44, r: 5 },
+    // Straight across the S-train and around the racing area.
+    ...RACE_DETOUR,
     // Around the rail yard.
     { x: 68, z: -44, r: 5 },
     { x: 68, z: -24, r: 5 },
@@ -196,7 +198,9 @@ const railway = level(
   HEIGHT.country,
 );
 
-/** The S-train stays outside the railway all the way around, so it never meets a street. */
+/**
+ * The S-train stays outside the railway, except around the racing area, so it never meets a street.
+ */
 const sTrain: RailLine = (() => {
   const points = level(
     closedLine({ x: -38.2, z: 2.75 }, [
@@ -418,6 +422,7 @@ export const LAYOUT: CityLayout = {
   port: { lane: seaLane, berths },
   zooWest: { x: -57.35, z: -33.1, turn: 0, width: 24, depth: 17, y: HEIGHT.country },
   spooky: SPOOKY,
+  race: RACE,
   buildings: BUILDINGS.map(({ x, z, width, depth, height, turn, kind }) => ({
     x,
     z,

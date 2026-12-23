@@ -1,14 +1,15 @@
 import { BUILDINGS, LAYOUT } from '../layout.ts';
 import type { FlatPoint } from '../layoutTypes.ts';
 import { trace } from '../path.ts';
-import { footpaths, isRiver, NODES, PLAN, ROUNDABOUT, streets } from '../plan.ts';
+import { footpaths, isRiver, NODES, PLAN, ROUNDABOUT } from '../plan.ts';
+import { ALL_NODES, ALL_STREETS } from '../race.ts';
 
 /** What is on the ground where, as a coarse map of the city. */
 export type Surface = 'grass' | 'sidewalk' | 'road';
 
 const CELL = 0.2;
-const MIN = { x: -46, z: -50 };
-const SIZE = { x: 680, z: 450 };
+const MIN = { x: -46, z: -90 };
+const SIZE = { x: 680, z: 650 };
 type Mark = (x: number, z: number, radius: number, value: number) => void;
 const drawMap = (draw: (mark: Mark) => void): Uint8Array => {
   const cells = new Uint8Array(SIZE.x * SIZE.z);
@@ -36,12 +37,12 @@ const map = drawMap((mark) => {
     mark(p.x, p.z, PLAN.roadHalfWidth + PLAN.sidewalk, 1);
     mark(p.x, p.z, PLAN.roadHalfWidth, 2);
   };
-  for (const s of streets) {
+  for (const s of ALL_STREETS) {
     const line = trace(s.start, s.heading, s.pieces);
     for (let i = 0; i < line.length; i += 2) along(line[i]!);
     for (const [node, end] of [
-      [NODES[s.from]!, line[0]!],
-      [NODES[s.to]!, line[line.length - 1]!],
+      [ALL_NODES[s.from]!, line[0]!],
+      [ALL_NODES[s.to]!, line[line.length - 1]!],
     ] as const) {
       if (node.kind === 'roundabout') {
         mark(node.x, node.z, ROUNDABOUT.kerb + PLAN.sidewalk, 1);
@@ -63,7 +64,7 @@ const map = drawMap((mark) => {
 /** Tracks on the ground (2), and the strip under the viaduct (1). */
 const RAIL_HALF_WIDTH = 0.8;
 const tracks = drawMap((mark) => {
-  const { railway, rails, railYard } = LAYOUT;
+  const { railway, rails, railYard, race } = LAYOUT;
   const hidden = new Set(
     Object.values(rails).flatMap(({ points, tunnels }) =>
       tunnels.flatMap(([a, b]) => points.slice(a, b + 1)),
@@ -75,6 +76,7 @@ const tracks = drawMap((mark) => {
     rails.metro.points,
     rails.lightRail.points,
     ...railYard.sidings.map((s) => s.points),
+    race?.line.points ?? [],
   ])
     for (const p of line) if (!hidden.has(p)) mark(p.x, p.z, RAIL_HALF_WIDTH, p.y > 1.8 ? 1 : 2);
 });

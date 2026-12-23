@@ -11,6 +11,7 @@ import {
   shifted,
   outside,
 } from '../plan.ts';
+import { isInRace } from '../race.ts';
 import type { Random } from '../random.ts';
 import { isInSpooky } from '../spooky.ts';
 import { Builder } from './builder.ts';
@@ -301,13 +302,15 @@ function addWild(b: Builder, garden: Garden, random: Random): void {
   }
 
   // The countryside: woods in clumps, thinner further away. What would grow in the Halloween
-  // neighborhood or in the other half of the zoo is not drawn, but keeps its place so that everything else does too.
+  // neighborhood, the racing area or the other half of the zoo is not drawn, but keeps its place so
+  // that everything else does too.
   const nowhere = new Builder(String);
   const country = b;
   for (let i = 0; i < 4200; i++) {
     const x = (minX + maxX) / 2 + (random() - 0.5) * 140;
     const z = (minZ + maxZ) / 2 + (random() - 0.5) * 112;
-    const b = isInSpooky(x, z, 0.8) || isInZooWest(x, z, 0.8) ? nowhere : country;
+    const b =
+      isInSpooky(x, z, 0.8) || isInZooWest(x, z, 0.8) || isInRace(x, z, 0.8) ? nowhere : country;
     const gap = Math.max(minX + 1.5 - x, x - maxX + 1, minZ + 1 - z, z - maxZ + 1);
     if (gap < 0 || nearHill(x, z)) continue;
     const front = x > maxX - 1 || z > maxZ - 1;

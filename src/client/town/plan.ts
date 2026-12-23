@@ -37,6 +37,9 @@ export interface PlanNode extends Vec {
   /** At 'rails' the light rail crosses a street; cars go straight on, one way or the other. */
   kind: 'cross' | 'roundabout' | 'tunnel' | 'rails';
 }
+/** The street along the harbor. */
+export const QUAY_Z = -35.5;
+
 export const NODES: readonly PlanNode[] = [
   { x: -25, z: 5.3, kind: 'cross' }, // 0, where the tunnel road arrives
   { x: -12.5, z: -5, kind: 'cross' }, // 1
@@ -58,11 +61,9 @@ export const NODES: readonly PlanNode[] = [
   { x: 48, z: 5.15, kind: 'rails' }, // 17
   { x: 43, z: 16.8, kind: 'rails' }, // 18
   { x: 34.6, z: 16.8, kind: 'rails' }, // 19
+  { x: -12.5, z: QUAY_Z, kind: 'cross' }, // 20, where the bridge to the racing area begins
 ];
 const TUNNEL_NODE = 12;
-
-/** The street along the harbor. */
-export const QUAY_Z = -35.5;
 
 /** Streets as [from, to, rounded corners on the way]. */
 export type StreetPlan = readonly (readonly [
@@ -95,11 +96,11 @@ const STREETS: StreetPlan = [
   [10, 15, []],
   [11, 15, []],
   // Along the harbor and back past the farm.
+  [13, 20, []],
   [
-    13,
+    20,
     14,
     [
-      { x: -12.5, z: QUAY_Z, r: 5 },
       { x: 29.4, z: QUAY_Z, r: 4 },
       { x: 29.4, z: -14.9, r: 4 },
       { x: 26, z: -11.5, r: 4 },
@@ -121,6 +122,8 @@ export interface Street {
   start: Vec;
   heading: Vec;
   pieces: Piece[];
+  /** Part of the racing area: the bridge to it, or the circuit, which goes one way. */
+  race?: 'bridge' | 'circuit';
 }
 
 const reachOf = (node: PlanNode) =>
@@ -249,6 +252,7 @@ function corner(from: Way, to: Way, offset: number): PathPoint[] {
     z: node.z - a.z * reach + a.x * offset,
   };
   const straight = a.x === to.heading.x && a.z === to.heading.z;
+  const left = to.heading.x === a.z && to.heading.z === -a.x;
   const extra = offset - PLAN.roadHalfWidth;
   const pieces: Piece[] = straight
     ? [{ line: 2 * reach }]
@@ -259,7 +263,11 @@ function corner(from: Way, to: Way, offset: number): PathPoint[] {
           ROUNDABOUT.kerbFillet - extra,
           Math.PI / 2,
         )
-      : [{ radius: reach - offset, turn: Math.PI / 2 }];
+      : [
+          left
+            ? { radius: reach + offset, turn: -Math.PI / 2 }
+            : { radius: reach - offset, turn: Math.PI / 2 },
+        ];
   return trace(start, a, pieces);
 }
 

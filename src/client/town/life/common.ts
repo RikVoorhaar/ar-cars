@@ -5,6 +5,7 @@ import type { CityLayout, CrossingControl, Site, TapTarget } from '../layoutType
 import type { Random } from '../random.ts';
 import type { Bits } from './bits.ts';
 import { sculpt } from './sculpt.ts';
+import type { Lock } from './railRun.ts';
 import type { Part, Stage } from './stage.ts';
 
 /** What every lively thing is made with. */
@@ -14,6 +15,8 @@ export interface World {
   effects: Effects;
   layout: CityLayout;
   crossings: CrossingControl;
+  /** For each place where the railway and the S-train cross. */
+  locks: readonly Lock[];
   random: Random;
   /** Makes something tappable; the target follows the part. */
   tappable(part: Part, height: number, radius: number, tap: () => void): TapTarget;

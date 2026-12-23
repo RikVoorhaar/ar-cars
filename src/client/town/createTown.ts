@@ -12,6 +12,7 @@ import { createLife } from './life/createLife.ts';
 import { createNetwork } from './network.ts';
 import { Quality } from './quality.ts';
 import { createScenery, GROUND_COLOR, isPaved } from './scenery.ts';
+import { roadHeight } from './race.ts';
 import { Traffic } from './traffic.ts';
 import type { Town, TownCallbacks } from './types.ts';
 import { AZIMUTH, ELEVATION, View } from './view.ts';
@@ -149,13 +150,16 @@ export function createTown(canvas: HTMLCanvasElement, callbacks: TownCallbacks):
       const { object, length } = vehicle;
       if (
         !object.parent ||
-        object.position.x < network.lanes[network.entrance]!.path.pointAt(network.tunnelMouth).x - 1
+        // Still in the tunnel; the racing area lies further to the north.
+        (object.position.z > -20 &&
+          object.position.x <
+            network.lanes[network.entrance]!.path.pointAt(network.tunnelMouth).x - 1)
       )
         continue;
       // Distance to the line through the middle of the car, from bumper to bumper.
       const reach = Math.max(0, length / 2 - 0.4);
       const nose = new THREE.Vector3(reach, 0, 0).applyQuaternion(object.quaternion);
-      const centre = object.position.clone().setY(height / 2);
+      const centre = object.position.clone().setY(object.position.y + height / 2);
       const a = view.toScreen(...centre.clone().add(nose).toArray());
       const b = view.toScreen(...centre.sub(nose).toArray());
       const dx = b.x - a.x;
@@ -203,7 +207,8 @@ export function createTown(canvas: HTMLCanvasElement, callbacks: TownCallbacks):
       const { vehicle, height } = residents.get(car.id)!;
       vehicle.hop();
       traffic.boost(car.id);
-      effects.sparkle(vehicle.object.position.clone().setY(height + 0.2));
+      const { position } = vehicle.object;
+      effects.sparkle(position.clone().setY(position.y + height + 0.2));
       callbacks.onCarTap(car.id);
       return;
     }
@@ -269,7 +274,12 @@ export function createTown(canvas: HTMLCanvasElement, callbacks: TownCallbacks):
       const pose = traffic.pose(id);
       if (!car || !pose) continue; // still waiting for a gap
       if (!vehicle.object.parent) scene.add(vehicle.object);
-      vehicle.object.position.set(pose.x, 0, pose.z);
+      // Over the bridge it follows the slopes.
+      const reach = car.length * 0.28;
+      const front = roadHeight(pose.x + pose.hx * reach, pose.z + pose.hz * reach);
+      const back = roadHeight(pose.x - pose.hx * reach, pose.z - pose.hz * reach);
+      vehicle.object.position.set(pose.x, (front + back) / 2, pose.z);
+      vehicle.object.rotation.z = Math.atan2(front - back, 2 * reach);
       vehicle.object.rotation.y = Math.atan2(-pose.hz, pose.hx);
       vehicle.update(dt, car.travelled - resident.travelled);
       resident.travelled = car.travelled;

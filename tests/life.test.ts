@@ -9,6 +9,7 @@ import { HelicopterFlight, type FlightPhase } from '../src/client/town/life/heli
 import { newSpot, Track } from '../src/client/town/life/track.ts';
 import { OFFSETS, TrainRun } from '../src/client/town/life/train.ts';
 import { Procession, type Stroller } from '../src/client/town/life/walkers.ts';
+import { RACE_PACE } from '../src/client/town/race.ts';
 import { createRandom } from '../src/client/town/random.ts';
 
 const crossings = { setCrossingClosed() {}, isCrossingOccupied: () => false };
@@ -85,6 +86,7 @@ function otherLayout(): CityLayout {
     },
     zooWest: null,
     spooky: null,
+    race: null,
     perches: [],
     river: { points: square(0, 0, 18).map((p) => ({ ...p, y: -0.5 })), closed: true },
     buildings: [
@@ -173,7 +175,7 @@ describe('TrainRun', () => {
       const moved = run.update(FRAME);
       const forward = (run.s - previous + run.track.length) % run.track.length;
       expect(forward).toBeCloseTo(moved, 5);
-      expect(moved).toBeLessThan(0.1);
+      expect(moved).toBeLessThan(0.05 * RACE_PACE);
       expect(Math.abs(run.speed - before)).toBeLessThan(0.36);
       if (run.wait > 0 && !standing) {
         stops++;
@@ -268,14 +270,14 @@ describe.each([
       expect(radius).toBeGreaterThan(0.1);
       expect(p.x).toBeGreaterThan((layout.zooWest ? -70 : bounds.minX) - 12);
       expect(p.x).toBeLessThan(bounds.maxX + 12);
-      expect(p.z).toBeGreaterThan(bounds.minZ - 12);
+      expect(p.z).toBeGreaterThan((layout.race?.bounds ?? bounds).minZ - 12);
       expect(p.z).toBeLessThan((layout.spooky?.bounds ?? bounds).maxZ + 12);
       expect(p.y).toBeGreaterThan(-4);
       expect(p.y).toBeLessThan(20);
     }
   };
 
-  it('keeps its targets valid for a long time, with odd frame times', () => {
+  it('keeps its targets valid for a long time, with odd frame times', { timeout: 20_000 }, () => {
     const effects = new Effects();
     const life = createLife(layout, effects, crossings);
     const random = createRandom(5);

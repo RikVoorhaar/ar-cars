@@ -2,14 +2,16 @@ import type { CityLayout } from '../layoutTypes.ts';
 import { ease, easeAngle, Hop, isHidden, newVector, TO_CAMERA } from './common.ts';
 import type { Actor, World } from './common.ts';
 import { sculpt } from './sculpt.ts';
+import { isOnBridge } from '../race.ts';
 import { Track } from './track.ts';
 
 /** A quiet place in the woods: as far as possible from everything the layout mentions. */
 export function findHideout(layout: CityLayout): { x: number; z: number; room: number } {
-  const { bounds } = layout;
+  const { bounds, race } = layout;
   const lines = [
     ...layout.walkways.map((w) => new Track(w.points, true)),
     new Track(layout.railway, true),
+    new Track(layout.rails.sTrain.points, true),
     new Track(layout.river.points, layout.river.closed),
   ];
   const best = { x: bounds.minX + 3, z: bounds.minZ + 3, room: -Infinity, score: -Infinity };
@@ -20,6 +22,7 @@ export function findHideout(layout: CityLayout): { x: number; z: number; room: n
         room = Math.min(room, Math.hypot(s.x - x, s.z - z) - Math.hypot(s.width, s.depth) / 2);
       for (const b of layout.buildings)
         room = Math.min(room, Math.hypot(b.x - x, b.z - z) - Math.hypot(b.width, b.depth) / 2);
+      if (race && isOnBridge(x, z, 2.5)) continue;
       if (room < 1 || isHidden(layout, x, z)) continue;
       for (const line of lines) room = Math.min(room, line.distanceTo(x, z));
       // At equal room rather at the back, where it can be taller than everything.

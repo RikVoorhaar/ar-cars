@@ -53,6 +53,8 @@ interface Car extends TrafficCar {
   trail: Lane[];
   /** The granted turn, from the stop line until the tail has left it. */
   turn: Lane | null;
+  /** A race car, which never leaves its lane of the circuit. */
+  racing: boolean;
   /** Counts up with every granted turn; lower goes first. */
   order: number;
   requestedAt: number | null;
@@ -61,7 +63,9 @@ interface Waiting {
   id: string;
   length: number;
   entrance: boolean;
+  race: RaceLane | null;
 }
+export type RaceLane = 'inner' | 'outer';
 
 export class Traffic implements CrossingControl {
   private readonly cars = new Map<string, Car>();
@@ -78,9 +82,10 @@ export class Traffic implements CrossingControl {
   }
 
   /** The car appears as soon as there is room, possibly right away. */
-  add(id: string, length: number, options: { entrance?: boolean } = {}): void {
+  add(id: string, length: number, options: { entrance?: boolean; race?: RaceLane } = {}): void {
     this.remove(id);
-    this.waiting.push({ id, length, entrance: options.entrance ?? false });
+    const { entrance = false, race = null } = options;
+    this.waiting.push({ id, length, entrance, race });
     this.admitWaiting();
   }
 
@@ -198,8 +203,10 @@ export class Traffic implements CrossingControl {
     return true;
   }
 
-  private placeAnywhere({ id, length }: Waiting): boolean {
-    const roads = this.network.lanes.filter((l) => l.kind === 'road');
+  private placeAnywhere({ id, length, race }: Waiting): boolean {
+    const roads = this.network.lanes.filter(
+      (l) => l.kind === 'road' && (race ? l.race === race : l.race !== 'inner'),
+    );
     for (let attempt = 0; attempt < 40; attempt++) {
       const lane = roads[Math.floor(this.random() * roads.length)]!;
       const room = lane.path.length - STOP_LINE_MARGIN - length;
@@ -212,13 +219,13 @@ export class Traffic implements CrossingControl {
         return rear === null || rear > s + GAP || rear + other.length < s - length - GAP;
       });
       if (!free) continue;
-      this.place(id, length, lane, s);
+      this.place(id, length, lane, s, race !== null);
       return true;
     }
     return false;
   }
 
-  private place(id: string, length: number, lane: Lane, s: number): void {
+  private place(id: string, length: number, lane: Lane, s: number, racing = false): void {
     this.cars.set(id, {
       id,
       length,
@@ -228,6 +235,7 @@ export class Traffic implements CrossingControl {
       travelled: 0,
       trail: [],
       turn: null,
+      racing,
       order: 0,
       requestedAt: null,
       boost: 0,
@@ -294,7 +302,9 @@ export class Traffic implements CrossingControl {
     const held = new Set<number>();
     const heldRoads = new Set<number>();
     for (const car of requests) {
-      const options = car.lane.next.map((id) => this.network.lanes[id]!);
+      const options = car.lane.next
+        .map((id) => this.network.lanes[id]!)
+        .filter((turn) => !car.racing || turn.race === car.lane.race);
       if (options.every((turn) => turn.crossing !== undefined && this.barred.has(turn.crossing))) {
         continue;
       }
@@ -330,13 +340,20 @@ export class Traffic implements CrossingControl {
   private choose(turns: Lane[]): Lane | undefined {
     const weights = turns.map((turn) => {
       const road = this.network.lanes[turn.next[0]!]!;
-      return 0.15 + Math.max(0, this.roomOn(road)) / road.path.length;
+      // Racing is fun, so nobody drives past the bridge too often.
+      const fun = road.race === 'bridge' && !turn.race ? 2.5 : 1;
+      return fun * (0.15 + Math.max(0, this.roomOn(road)) / road.path.length);
     });
     let pick = this.random() * weights.reduce((a, b) => a + b, 0);
     return turns.find((_, i) => (pick -= weights[i]!) < 0) ?? turns[turns.length - 1];
   }
 
-  private drive(car: Car, dt: number): void {
+  /**
+   * Where everything goes faster, time itself does for whoever drives there. So a car still brakes
+   * and bends within the same distances.
+   */
+  private drive(car: Car, seconds: number): void {
+    const dt = seconds * (car.lane.pace?.(car.s) ?? 1);
     // How far the road ahead is free, looking through a granted turn.
     let { distance, blocked } = this.clearance(car.lane, car.s, car);
     let lane = car.lane;
@@ -357,7 +374,7 @@ export class Traffic implements CrossingControl {
     const free = Math.max(0, Math.min(distance - margin, this.yielding(car)));
 
     const boosted = car.boost > 0;
-    if (boosted) car.boost -= dt;
+    if (boosted) car.boost -= seconds;
     const cruise = car.cruise * (boosted ? BOOST : 1);
     const target = Math.min(cruise, this.bendSpeed(car), Math.sqrt(2 * BRAKING * free));
     car.speed =

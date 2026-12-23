@@ -17,6 +17,7 @@ import { createPond } from './pond.ts';
 import { createDolphin, Port } from './port.ts';
 import { createRiver } from './river.ts';
 import { RailGuests, sharedTunnels } from './railGuests.ts';
+import { createRace } from './race.ts';
 import { createRailYard } from './railYard.ts';
 import { createRails } from './rails.ts';
 import { createSky } from './sky.ts';
@@ -49,6 +50,7 @@ export function createLife(layout: CityLayout, effects: Effects, crossings: Cros
     effects,
     layout,
     crossings,
+    locks: (layout.race?.diamonds ?? []).map(() => ({ owner: null })),
     random,
     tappable(part, height, radius, tap) {
       const target: TapTarget = { position: new THREE.Vector3(), radius, tap };
@@ -77,11 +79,13 @@ export function createLife(layout: CityLayout, effects: Effects, crossings: Cros
     createBuildings,
     createDolphin,
   ].map((create) => create(world));
-  // The other half of the zoo and the Halloween neighborhood each have a stage of their own, as
+  // The other half of the zoo, the racing area and the Halloween neighborhood each have a stage of their own, as
   // they are out of view most of the time.
   const annex = new Stage();
   const beyond = new Stage();
   actors.push(createZoo(world, beyond));
+  const circuit = new Stage();
+  if (layout.race) actors.push(createRace({ ...world, stage: circuit }, layout.race));
   const spooky = layout.spooky && createSpooky({ ...world, stage: annex }, layout.spooky);
   if (spooky) actors.push(spooky);
   const guests = new RailGuests(
@@ -101,6 +105,10 @@ export function createLife(layout: CityLayout, effects: Effects, crossings: Cros
     beyond.build(sphereOf(boundsOf(layout.zooWest)));
     stage.object.add(beyond.object);
   }
+  if (layout.race) {
+    circuit.build(sphereOf(layout.race.bounds));
+    stage.object.add(circuit.object);
+  }
   if (layout.spooky) annex.build(sphereOf(layout.spooky.bounds));
   stage.object.add(guests.object, boats.object);
   if (spooky) stage.object.add(annex.object, spooky.object);
@@ -113,6 +121,7 @@ export function createLife(layout: CityLayout, effects: Effects, crossings: Cros
     bits.update(step);
     stage.update();
     if (layout.zooWest) beyond.update();
+    if (layout.race) circuit.update();
     annex.update();
     for (let i = 0; i < followed.length; i++) {
       const { target, part, height } = followed[i]!;
@@ -133,6 +142,7 @@ export function createLife(layout: CityLayout, effects: Effects, crossings: Cros
       spooky?.dispose();
       annex.dispose();
       beyond.dispose();
+      circuit.dispose();
       stage.dispose();
     },
   };

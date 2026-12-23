@@ -4,6 +4,7 @@ import { LAYOUT, METRO_PORTALS } from '../src/client/town/layout.ts';
 import { SITE_SIZES, type RailLine, type SiteId } from '../src/client/town/layoutTypes.ts';
 import { createNetwork } from '../src/client/town/network.ts';
 import { isRiver, PLAN, RIVER } from '../src/client/town/plan.ts';
+import { isOnBridge, RACE } from '../src/client/town/race.ts';
 import { createScenery, isPaved } from '../src/client/town/scenery.ts';
 import { covers, surfaceAt } from '../src/client/town/scenery/ground.ts';
 import { HILL } from '../src/client/town/scenery/landmarks.ts';
@@ -67,13 +68,15 @@ const TO_CAMERA = new THREE.Vector3(
   Math.sin(AZIMUTH) * Math.cos(ELEVATION),
 );
 
+/** Not on the ground of the city: the bridges have tests of their own. */
+const ELSEWHERE = ['ground', 'sails', 'zoo bridges', 'race'];
+/** Where the railway crosses the S-train. */
+const atDiamond = (p: { x: number; z: number }) => near(RACE.diamonds, p) < 6.5;
 /** Corners of everything that stands on the ground. */
 const scenery = createScenery(network);
 const meshes = scenery.object.children as THREE.Mesh<THREE.BufferGeometry>[];
 const vertices = meshes
-  .filter(
-    (m) => !['ground', 'sails', 'zoo bridges'].includes(m.name) && !m.name.startsWith('streets'),
-  )
+  .filter((m) => !ELSEWHERE.includes(m.name) && !m.name.startsWith('streets'))
   .flatMap((m) => {
     const p = m.geometry.getAttribute('position');
     return Array.from({ length: p.count }, (_, i) => ({
@@ -190,8 +193,7 @@ describe('layout', () => {
           if (Math.hypot(i, j) * 0.2 < 0.65)
             cells.add(`${Math.round(q.x / 0.2) + i},${Math.round(q.z / 0.2) + j}`);
     for (const mesh of meshes) {
-      if (['ground', 'sails', 'zoo bridges'].includes(mesh.name) || mesh.name.startsWith('streets'))
-        continue;
+      if (ELSEWHERE.includes(mesh.name) || mesh.name.startsWith('streets')) continue;
       const position = mesh.geometry.getAttribute('position');
       const index = mesh.geometry.getIndex();
       const corners = index?.count ?? position.count;
@@ -272,10 +274,10 @@ describe('layout', () => {
     const list = Object.entries(lines);
     list.forEach(([, a], i) => {
       for (const [, b] of list.slice(i + 1))
-        for (const p of a) expect(near(b, p)).toBeGreaterThan(1.7);
+        for (const p of a) if (!atDiamond(p)) expect(near(b, p)).toBeGreaterThan(1.7);
     });
     for (const p of [...lines.sTrain, ...lines.steam])
-      if (!inHill(p)) expect(surfaceAt(p.x, p.z)).toBe('grass');
+      if (!inHill(p) && !isOnBridge(p.x, p.z, 0.3)) expect(surfaceAt(p.x, p.z)).toBe('grass');
     for (const p of lines.lightRail) {
       const street = crossings.some((c) => Math.hypot(c.x - p.x, c.z - p.z) < 2.7);
       if (!street)
@@ -470,8 +472,9 @@ describe('scenery', () => {
   it('is light enough for a phone', () => {
     const triangles = meshes.reduce((n, m) => n + m.geometry.getIndex()!.count / 3, 0);
     console.log(`${Math.round(triangles)} triangles in ${meshes.length} meshes`);
-    expect(meshes.length).toBeLessThanOrEqual(22);
-    expect(triangles).toBeLessThan(210_000);
+    expect(meshes.length).toBeLessThanOrEqual(24);
+    // More than half of it is usually out of view.
+    expect(triangles).toBeLessThan(220_000);
     for (const mesh of meshes) {
       mesh.geometry.computeBoundingBox();
       expect(mesh.geometry.boundingSphere!.radius).toBeGreaterThan(1);

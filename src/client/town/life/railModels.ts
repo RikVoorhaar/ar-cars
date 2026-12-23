@@ -29,7 +29,7 @@ type Triple = [number, number, number];
 type Profile = readonly (readonly [number, number])[];
 
 /** One slice of a hull. */
-interface Slice {
+export interface Slice {
   z: number;
   /** Width and height compared to the full profile. */
   wide?: number;
@@ -44,7 +44,7 @@ interface Slice {
  * A smooth hull through slices of one profile, from front to back. `paint` colors the strip above
  * profile point `band`; the flat ends count as a cab if their slice does.
  */
-function hull(
+export function hull(
   s: Sculpt,
   profile: Profile,
   slices: readonly Slice[],
@@ -143,7 +143,7 @@ function hull(
 }
 
 /** The same end of a car, but at the back. */
-const flip = (slices: readonly Slice[]): Slice[] =>
+export const flip = (slices: readonly Slice[]): Slice[] =>
   slices.map((q, i) => ({ ...q, z: -q.z, lean: -(q.lean ?? 0), as: slices[i - 1]?.as })).reverse();
 
 const doorway = (z: number, half: number): Slice[] => [
@@ -154,7 +154,15 @@ const doorway = (z: number, half: number): Slice[] => [
 ];
 
 /** Somebody at a window: a round face with hair, on a side or on the front of a car. */
-function face(s: Sculpt, seed: number, x: number, y: number, z: number, r = 0.13, front = false) {
+export function face(
+  s: Sculpt,
+  seed: number,
+  x: number,
+  y: number,
+  z: number,
+  r = 0.13,
+  front = false,
+) {
   const hair = HAIRS[(seed * 3 + 1) % HAIRS.length]!;
   const skin = SKINS[seed % SKINS.length]!;
   if (front) {
@@ -219,7 +227,7 @@ function doorsAt(
   return leaves;
 }
 
-function bogies(s: Sculpt, places: readonly number[]): void {
+export function bogies(s: Sculpt, places: readonly number[]): void {
   for (const z of places) {
     s.box(0.72, 0.12, 0.62, UNDER, 0, 0.15, z);
     for (const side of [-1, 1])
@@ -234,12 +242,12 @@ function bogies(s: Sculpt, places: readonly number[]): void {
   }
 }
 
-function bellows(s: Sculpt, z: number, w: number, low: number, high: number): void {
+export function bellows(s: Sculpt, z: number, w: number, low: number, high: number): void {
   s.box(w, high - low, 0.34, 0x3c3a4a, 0, (low + high) / 2, z);
   s.box(w + 0.05, high - low + 0.04, 0.07, 0x5b586b, 0, (low + high) / 2, z);
 }
 
-const smile = (s: Sculpt, r: number, color: number, y: number, z: number) =>
+export const smile = (s: Sculpt, r: number, color: number, y: number, z: number) =>
   s.add(new THREE.TorusGeometry(r, r * 0.15, 4, 7, Math.PI * 0.8), color, 0, y, z, [
     0,
     0,

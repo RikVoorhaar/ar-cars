@@ -10,6 +10,7 @@ import {
   junctionOutline,
   NODES,
   lowBlocks,
+  QUAY_Z,
   outside,
   PLAN,
   raisedBlocks,
@@ -21,6 +22,7 @@ import {
   shifted,
   simplify,
 } from '../plan.ts';
+import { BRIDGE } from '../race.ts';
 import type { Random } from '../random.ts';
 import type { Builder } from './builder.ts';
 import { COLORS, FLOWERS, GRASS, nth } from './colors.ts';
@@ -260,8 +262,11 @@ export function addStreets(b: Builder, network: Network): void {
 
   // Sidewalks with their kerbs, open where the light rail passes.
   const crossings = NODES.filter((n) => n.kind === 'rails');
+  // The bridge to the racing area starts on the corner of the street along the harbor.
+  const mouth = (p: Vec) =>
+    p.x < BRIDGE.x + PLAN.roadHalfWidth + 0.8 && p.z < QUAY_Z + PLAN.junction && p.z > QUAY_Z - 3;
   const walk = (middle: readonly PathPoint[], closed: boolean, sunk: boolean) => {
-    for (const { line, whole } of cutAt(middle, crossings, closed)) {
+    for (const { line, whole } of cutAt(middle, crossings, closed, mouth)) {
       into(line[line.length >> 1]!);
       const kerb = shifted(line, -HALF_WALK);
       const inner = shifted(line, HALF_WALK);
@@ -314,7 +319,7 @@ export function addStreets(b: Builder, network: Network): void {
     }
   }
   for (const lane of network.lanes) {
-    if (lane.kind === 'turn') continue;
+    if (lane.kind === 'turn' || lane.race) continue;
     const end = lane.path.end;
     const node = NODES.find((n) => Math.hypot(n.x - end.x, n.z - end.z) < 5)!;
     const crossing = node.kind === 'cross' && lane.kind === 'road';
@@ -383,9 +388,11 @@ function cutAt(
   middle: readonly PathPoint[],
   places: readonly Vec[],
   closed: boolean,
+  also: (p: Vec) => boolean,
 ): { line: PathPoint[]; whole: boolean }[] {
   const near = PLAN.roadHalfWidth + PLAN.sidewalk;
   const isCut = (p: Vec) =>
+    also(p) ||
     places.some((q) => {
       const [u, v] = [Math.abs(p.x - q.x), Math.abs(p.z - q.z)];
       return (u < 0.95 && v < near) || (v < 0.95 && u < near);
