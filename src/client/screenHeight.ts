@@ -22,23 +22,30 @@ export function trackScreenHeight(): void {
     'position:fixed;top:0;left:0;width:0;height:100%;visibility:hidden;pointer-events:none;' +
     'box-sizing:border-box;padding-top:env(safe-area-inset-top)';
   document.body.append(probe);
+  // A correction makes iOS report the full height from then on, so it has to stay until the screen
+  // turns or the window changes. Taking it away again would start all over, forever.
+  let corrected = '';
   const update = () => {
     const { width, height } = window.screen; // iOS does not swap these when the device turns
     const portrait = window.matchMedia('(orientation: portrait)').matches;
     const full = portrait ? Math.max(width, height) : Math.min(width, height);
-    const page = Math.min(window.innerHeight, probe.offsetHeight);
-    const wanted = missingHeight(page, full, parseFloat(getComputedStyle(probe).paddingTop) || 0);
+    const shape = `${window.innerWidth} ${full}`;
+    if (shape === corrected) return;
     const { style } = document.documentElement;
-    if (wanted) style.setProperty('--screen-height', `${wanted}px`);
-    else style.removeProperty('--screen-height');
+    if (corrected) style.removeProperty('--screen-height');
+    corrected = '';
+    const inset = parseFloat(getComputedStyle(probe).paddingTop) || 0;
+    // Keeps the buttons out of the blur, see app.css.
+    document.documentElement.classList.toggle('under-status-bar', inset > 0);
+    const page = Math.min(window.innerHeight, probe.offsetHeight);
+    const wanted = missingHeight(page, full, inset);
+    if (!wanted) return;
+    corrected = shape;
+    style.setProperty('--screen-height', `${wanted}px`);
   };
   update();
   // The first sizes after a start or a turn may still change, and not always with an event.
-  new ResizeObserver(update).observe(probe);
   for (const event of ['resize', 'orientationchange', 'pageshow'])
-    window.addEventListener(event, () => {
-      update();
-      setTimeout(update, 600);
-    });
-  setTimeout(update, 600);
+    window.addEventListener(event, update);
+  for (const delay of [300, 1000, 3000]) setTimeout(update, delay);
 }

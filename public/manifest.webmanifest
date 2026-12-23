@@ -2,7 +2,7 @@
   "name": "AR Cars",
   "short_name": "AR Cars",
   "start_url": "/",
-  "display": "fullscreen",
+  "display": "standalone",
   "background_color": "#9be060",
   "theme_color": "#9be060",
   "icons": [

@@ -6,6 +6,10 @@
   font-family: ui-rounded, system-ui, sans-serif;
   color: #2b2b3a;
 }
+/* iOS blurs the page near a translucent status bar, further down than the bar itself. */
+:root.under-status-bar {
+  --top: calc(env(safe-area-inset-top) + 40px);
+}
 * {
   box-sizing: border-box;
 }
