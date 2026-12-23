@@ -6,7 +6,6 @@ import type { GuestSiding } from './railGuests.ts';
 import { METRO, metroCar, S_TRAIN, sTrainCar } from './railModels.ts';
 import type { RailRun } from './railRun.ts';
 import {
-  brush,
   OLD_ENGINE,
   oldEngine,
   passenger,
@@ -16,17 +15,18 @@ import {
   snowPlough,
   WAGON,
   wagon,
-  WASH,
-  washArch,
   type Load,
 } from './railStock.ts';
 import { onStreet, RAIL_TOP, trackShape } from './railTrack.ts';
 import { newSpot } from './track.ts';
+import { createWash, HIGH, LOW, washesOn, type Wash } from './wash.ts';
 import { CRUISE, createRedTrain, TrainRun } from './train.ts';
 
 const GAP = 0.14;
-/** Counted from the back: the siding with the train wash, and the one for scanned trains. */
+/** Counted from the back: the siding with the low train wash, and those with a high one. */
 const WASHING = 0;
+const WASHING_TOO = [2, 4] as const;
+/** For scanned trains. */
 const GUESTS = 6;
 
 interface Trick {
@@ -62,8 +62,8 @@ export function createRailYard(
 
   const depot = new RailDepot(line, sidings);
   const actors: Actor[] = [];
-  /** Seconds that the train wash keeps going. */
-  let busy = 0;
+  /** The one of the metro. */
+  let wash: Wash | null = null;
   const spot = newVector();
   const locate = (consist: Consist, car: number, y: number, z = 0) =>
     consist.cars[car]!.root.locate(spot, 0, y, z);
@@ -222,7 +222,13 @@ export function createRailYard(
     },
   });
 
-  /** Half a metro, next to the train wash: brushes that spin and bubbles for whoever drives in. */
+  for (const i of WASHING_TOO) {
+    const siding = sidings[i];
+    if (siding) washing(siding, siding.from + 9, HIGH);
+  }
+  const washes = washesOn(world, 'railway', line);
+
+  /** Half a metro, next to the train wash: which starts when it is tapped. */
   function metro(): void {
     const siding = sidings[WASHING];
     const train = add(
@@ -236,7 +242,7 @@ export function createRailYard(
         act(consist) {
           consist.waving = 2.6;
           consist.party = 1.6;
-          busy = 2.6;
+          wash?.start();
         },
         update(dt, _time, consist, mover) {
           consist.open = ease(consist.open, mover.wait > 0.7 ? 1 : 0, 6, dt);
@@ -244,44 +250,22 @@ export function createRailYard(
       },
     );
     if (!siding || !train) return;
-    const place = Math.min(siding.from + train.length + 1.4, siding.to - 1);
-    const at = siding.track.sample(place, newSpot());
-    const arch = stage
-      .part(washArch(), { shadow: true })
-      .at(at.x, at.y + RAIL_TOP, at.z)
-      .turn(0, Math.atan2(at.tx, at.tz), 0)
-      .fix();
-    const brushes = [-1, 1].map((side) =>
-      stage.part(brush(), { parent: arch }).at(side * 0.66, 0.76, WASH / 2 + 0.12),
-    );
-    let bubble = 0;
-    let spin = 0;
-    world.tappable(arch, 1.2, 0.9, () => {
-      busy = 2.6;
-      world.play('wash', 'yard');
-    });
+    wash = washing(siding, siding.from + train.length + 1.8, LOW);
+  }
+
+  /** A wash over a siding, for the train that goes back and forth there. */
+  function washing(siding: Siding, wish: number, high: number): Wash {
+    const place = Math.min(wish, siding.to - 1.2);
+    const made = createWash(world, siding.track, place, high);
     actors.push({
       update(dt) {
-        const inside = depot.movers.some(
-          (m) =>
-            m.siding === siding &&
-            Math.abs(m.moved) > 0 &&
-            m.nose > place &&
-            m.nose - m.length < place,
+        const guest = depot.movers.find(
+          (m) => m.siding === siding && m.nose > place && m.nose - m.length < place,
         );
-        if (inside) busy = Math.max(busy, 0.3);
-        if (busy > 0) busy -= dt;
-        spin = ease(spin, busy > 0 ? 14 : 0, 3, dt);
-        brushes.forEach((b, i) => {
-          b.ry = (b.ry + spin * dt * (i ? 1 : -1)) % (Math.PI * 2);
-        });
-        bubble -= dt * (busy > 0 ? 14 : 0.6);
-        if (bubble > 0) return;
-        bubble = 1;
-        arch.locate(spot, (world.random() - 0.5) * 1.5, 0.5 + world.random(), WASH / 2);
-        bits.puff(spot.x, spot.y, spot.z, 0.2, world.random() < 0.5 ? 0xffffff : 0xbfeaff, 0.5);
+        made.update(dt, guest && Math.abs(guest.moved) > 0 ? guest.speed : null);
       },
     });
+    return made;
   }
 
   /** Each siding, except for where it shares its way with a longer one or with the railway. */
@@ -311,6 +295,7 @@ export function createRailYard(
     update(dt, time) {
       line.update(dt);
       depot.update(dt);
+      washes(dt);
       for (let i = 0; i < actors.length; i++) actors[i]!.update(dt, time);
     },
   };

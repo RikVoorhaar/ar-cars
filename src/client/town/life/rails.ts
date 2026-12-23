@@ -8,6 +8,7 @@ import { RailRun, type RailRunOptions } from './railRun.ts';
 import { isInside, onStreet, RAIL_TOP, trackShape, tunnelRanges } from './railTrack.ts';
 import { sculpt } from './sculpt.ts';
 import { newSpot } from './track.ts';
+import { washesOn } from './wash.ts';
 
 const kindOf = (i: number, count: number) =>
   i === 0 ? 'front' : i === count - 1 ? 'back' : 'middle';
@@ -77,6 +78,7 @@ function createLine(world: World, id: RailLineId) {
     .fix();
   if (id === 'lightRail') stage.part(wires(world, track, onStreet(track, streets, 1))).fix();
 
+  const washes = washesOn(world, id, run);
   const spot = newVector();
   const trains = run.trains.map((state, index) => {
     const consist = new Consist(world, shapes[index]!, GAPS[id]);
@@ -107,6 +109,7 @@ function createLine(world: World, id: RailLineId) {
     tunnels: ranges,
     update(dt: number, time: number) {
       run.update(dt);
+      washes(dt);
       for (let i = 0; i < trains.length; i++) {
         const { state, consist } = trains[i]!;
         consist.station(dt, state.wait);

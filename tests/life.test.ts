@@ -335,7 +335,7 @@ describe('the budget', () => {
       if (o.castShadow) shadows += index!.count / 3;
     });
     expect(meshes).toBeLessThanOrEqual(2);
-    expect(triangles).toBeLessThan(180_000);
+    expect(triangles).toBeLessThan(195_000);
     expect(shadows).toBeLessThan(60_000);
     expect(Math.max(...elsewhere.values())).toBeGreaterThan(1000);
     expect(Math.max(...elsewhere.values())).toBeLessThan(60_000);

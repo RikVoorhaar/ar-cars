@@ -209,37 +209,3 @@ export function passenger(kind: 0 | 1 | 2): Sculpt {
   }
   return s;
 }
-
-export const WASH = 0.8;
-/** The arch of the train wash, over the track. */
-export function washArch(): Sculpt {
-  const s = sculpt();
-  for (const x of [-0.85, 0.85]) s.box(0.22, 1.75, WASH, 0x3aa7e8, x, 0.72, 0);
-  s.box(1.94, 0.24, WASH + 0.1, 0xffffff, 0, 1.72, 0);
-  s.box(1.96, 0.1, WASH + 0.12, 0x3aa7e8, 0, 1.64, 0);
-  // Drops on the front and on the roof, to show what it is for.
-  for (const x of [-0.5, 0, 0.5]) {
-    s.ball(0.1, 0x8fe0ff, x, 1.93, 0, undefined, 6);
-    s.cone(0.085, 0.16, 0x8fe0ff, x, 2.04, 0, undefined, 6);
-  }
-  return s;
-}
-
-/** An upright roller with soft stripes. */
-export function brush(): Sculpt {
-  const s = sculpt();
-  for (let i = 0; i < 6; i++) {
-    const turn = (i / 6) * Math.PI * 2;
-    s.box(
-      0.05,
-      1.25,
-      0.2,
-      i % 2 ? BRIGHT[6]! : 0xffffff,
-      Math.sin(turn) * 0.09,
-      0,
-      Math.cos(turn) * 0.09,
-      [0, turn, 0],
-    );
-  }
-  return s;
-}

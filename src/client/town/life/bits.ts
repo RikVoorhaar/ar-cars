@@ -96,12 +96,15 @@ const noteShape = () =>
     .box(0.07, 0.75, 0.07, 0xffffff, 0.06, 0.05, 0)
     .box(0.3, 0.12, 0.07, 0xffffff, 0.18, 0.36, 0, [0, 0, -0.5]);
 
-/** Hearts, music notes, smoke and water: small pools that never run out. */
+const SOAP = [0xffffff, 0xd3f1ff, 0xa9e4ff, 0xffd6ec, 0xe3d4ff, 0xd2fbe4] as const;
+
+/** Hearts, music notes, smoke, soap and water: small pools that never run out. */
 export class Bits {
   private readonly hearts: Pool;
   private readonly notes: Pool;
   private readonly puffs: Pool;
   private readonly drops: Pool;
+  private readonly bubbles: Pool;
 
   constructor(
     stage: Stage,
@@ -112,10 +115,16 @@ export class Bits {
     this.puffs = new Pool(
       stage,
       () => sculpt().ball(0.5, 0xffffff, 0, 0, 0, undefined, 6),
-      42,
+      90,
       false,
     );
-    this.drops = new Pool(stage, () => sculpt().dot(0.5, 0xffffff), 60, false);
+    this.drops = new Pool(stage, () => sculpt().dot(0.5, 0xffffff), 200, false);
+    this.bubbles = new Pool(
+      stage,
+      () => sculpt().ball(0.5, 0xffffff, 0, 0, 0, undefined, 6),
+      260,
+      false,
+    );
   }
 
   heart(x: number, y: number, z: number, count = 1): void {
@@ -173,7 +182,20 @@ export class Bits {
     }
   }
 
+  /** A soap bubble that floats up; `vx` and `vz` are the wind. */
+  bubble(x: number, y: number, z: number, vx = 0, vz = 0): void {
+    const bit = this.bubbles.take(x, y, z);
+    bit.part.tint(pick(SOAP, this.random), 1.1);
+    bit.life = 1.6 + this.random() * 1.6;
+    bit.size = 0.15 + this.random() ** 2 * 0.42;
+    bit.grow = 0.4;
+    bit.vx = vx + (this.random() - 0.5) * 1.3;
+    bit.vz = vz + (this.random() - 0.5) * 1.3;
+    bit.vy = 0.5 + this.random() * 0.9;
+  }
+
   update(dt: number): void {
+    this.bubbles.update(dt);
     this.hearts.update(dt);
     this.notes.update(dt);
     this.puffs.update(dt);
