@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { clamp, ease, newVector, openPlot, PALETTE, TO_CAMERA } from './common.ts';
 import type { Actor, World } from './common.ts';
 import { Person, randomLook } from './person.ts';
+import { headlights, lantern } from './shine.ts';
 import { sculpt } from './sculpt.ts';
 
 const DIRT = 0xc79a6b;
@@ -95,6 +96,8 @@ export function createConstruction(world: World): Actor {
       3,
     );
   const jib = stage.part(jibShape, { parent: root, shadow: true }).at(craneX, TOWER, craneZ);
+  lantern(world, jib, 0.55, 0xff4a3a).at(0, 1.2, 0);
+  lantern(world, jib, 0.4, 0xff4a3a).at(0, 0.8, REACH);
   const trolley = stage.part(sculpt().box(0.26, 0.12, 0.26, PALETTE.red), { parent: jib });
   const cable = stage.part(sculpt().box(0.03, 1, 0.03, 0x4c5160, 0, -0.5, 0), { parent: trolley });
   const load = stage.part(
@@ -155,6 +158,7 @@ export function createConstruction(world: World): Actor {
     { parent: root, shadow: true },
   );
   cab.at(digX, 0, digZ);
+  headlights(world, cab, { front: 0.45, width: 0.7, y: 0.75, reach: 1.8 });
   const boom = stage
     .part(
       sculpt()

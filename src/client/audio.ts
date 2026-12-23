@@ -216,6 +216,32 @@ export function playVehicleSound(kind: SoundKind, seed: string): void {
     ]);
     return;
   }
+  if (kind === 'tractor') {
+    // Putt, putt, putt-putt-putt, and a friendly horn.
+    playNotes(seed, [
+      ...[0, 0.17, 0.32, 0.45, 0.56, 0.66, 0.75, 0.84].map((at): Note => ({
+        at,
+        length: 0.09,
+        frequency: 118 * tune,
+        to: 59 * tune,
+        type: 'triangle',
+        gain: 0.45,
+        attack: 0.004,
+        pluck: true,
+      })),
+      ...[0.95, 1.2].flatMap((at) =>
+        [2, 6].map((n): Note => ({
+          at,
+          length: 0.18,
+          frequency: pitch(n) * tune,
+          type: 'triangle',
+          gain: 0.22,
+          attack: 0.01,
+        })),
+      ),
+    ]);
+    return;
+  }
   if (kind === 'sonar') {
     // A ping and its echo from the bottom of the sea.
     const ping = (at: number, gain: number) => ({

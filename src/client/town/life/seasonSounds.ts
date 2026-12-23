@@ -1,0 +1,154 @@
+import { pitch, playNotes, type Note } from '../../audio.ts';
+
+/** The sounds of the night, the seasons and the holidays, all made of a few notes. */
+const sound = (key: string, notes: readonly Note[], volume?: number) =>
+  playNotes(`season:${key}`, notes, volume);
+
+const bell = (at: number, n: number, gain = 0.22, length = 0.5): Note[] =>
+  [1, 2.76].map((times, i) => ({
+    at,
+    length: i ? length * 0.5 : length,
+    frequency: pitch(n) * times,
+    gain: i ? gain * 0.35 : gain,
+    attack: 0.003,
+    pluck: true,
+  }));
+const thud = (at: number, frequency: number, gain = 0.4, length = 0.18): Note => ({
+  at,
+  length,
+  frequency,
+  to: frequency * 0.4,
+  type: 'triangle',
+  gain,
+  attack: 0.004,
+  pluck: true,
+});
+
+/** Hoo, hoo-hoo. */
+export const playHoot = (key: string, voice = 0): void =>
+  sound(
+    key,
+    [
+      [0, 0.32],
+      [0.5, 0.16],
+      [0.72, 0.42],
+    ].map(([at, length]) => ({
+      at: at!,
+      length: length!,
+      frequency: pitch(5 + (voice % 4)),
+      to: pitch(3.4 + (voice % 4)),
+      gain: 0.45,
+      attack: 0.05,
+    })),
+  );
+export const playSqueak = (key: string): void =>
+  sound(
+    key,
+    [0, 0.11, 0.24].map((at, i) => ({
+      at,
+      length: 0.09,
+      frequency: pitch(33 + i * 2),
+      to: pitch(37 + i * 2),
+      type: 'triangle',
+      gain: 0.16,
+    })),
+  );
+/** Far away and soft: a thump and some crackling. */
+export const playBoom = (key: string): void =>
+  sound(`boom${key}`, [
+    thud(0, 105, 0.4, 0.45),
+    ...Array.from({ length: 9 }, (_, i) => ({
+      at: 0.16 + i * 0.07 + (i % 3) * 0.02,
+      length: 0.06,
+      frequency: 1500 + ((i * 733) % 1500),
+      type: 'triangle' as const,
+      gain: 0.07 * (1 - i / 12),
+      pluck: true,
+    })),
+  ]);
+/** Sleigh bells to a trot. */
+export const playSleigh = (key: string): void =>
+  sound(
+    key,
+    [0, 0.17, 0.34, 0.51, 0.68, 0.85, 1.02].flatMap((at, i) => [
+      ...bell(at, 28 + (i % 2) * 3, 0.17, 0.2),
+      ...bell(at + 0.02, 33, 0.09, 0.16),
+    ]),
+  );
+/** Clip-clop. */
+export const playTrot = (key: string): void =>
+  sound(
+    key,
+    [0, 0.14, 0.4, 0.54, 0.8, 0.94].map((at, i) => thud(at, i % 2 ? 640 : 820, 0.34, 0.08)),
+  );
+/** Ho, ho, ho. */
+export const playHoho = (key: string, tune = 1): void =>
+  sound(
+    key,
+    [0, 0.3, 0.6].flatMap((at, i): Note[] =>
+      [1, 2, 3].map((times) => ({
+        at,
+        length: 0.22,
+        frequency: 150 * tune * times * (1 - i * 0.05),
+        to: 118 * tune * times * (1 - i * 0.05),
+        type: times === 1 ? 'triangle' : 'sine',
+        gain: 0.42 / times,
+        attack: 0.03,
+      })),
+    ),
+  );
+/** Up and down in one long curve. */
+export const playGlide = (key: string, tune = 1): void =>
+  sound(key, [
+    { at: 0, length: 0.35, frequency: 420 * tune, to: 760 * tune, gain: 0.22, attack: 0.06 },
+    { at: 0.36, length: 0.5, frequency: 760 * tune, to: 380 * tune, gain: 0.22, attack: 0.04 },
+    ...bell(0.9, 24, 0.14),
+  ]);
+/** A few notes that ripple upwards, for lights and stars. */
+export const playGlitter = (key: string): void =>
+  sound(
+    key,
+    [0, 4, 7, 12, 16, 19, 24].flatMap((n, i) => bell(i * 0.075, 12 + n, 0.16, 0.45)),
+  );
+/** Soft and low: something made of snow, or a heap of leaves. */
+export const playSoft = (key: string): void =>
+  sound(key, [
+    thud(0, 210, 0.35),
+    thud(0.1, 170, 0.3),
+    { at: 0.2, length: 0.25, frequency: 330, to: 520, gain: 0.2, attack: 0.03 },
+  ]);
+/** Somebody wakes up: a yawn. */
+export const playYawn = (key: string, tune = 1): void =>
+  sound(key, [
+    {
+      at: 0,
+      length: 0.35,
+      frequency: 300 * tune,
+      to: 470 * tune,
+      type: 'triangle',
+      gain: 0.22,
+      attack: 0.1,
+    },
+    {
+      at: 0.34,
+      length: 0.55,
+      frequency: 470 * tune,
+      to: 210 * tune,
+      type: 'triangle',
+      gain: 0.22,
+      attack: 0.03,
+    },
+  ]);
+/** Up a glittering ladder, for a star that falls. */
+export const playWish = (): void =>
+  sound(
+    'wish',
+    [12, 16, 19, 24, 28, 31, 36].map((n, i) => ({
+      at: i * 0.075,
+      length: 0.7,
+      frequency: pitch(n),
+      gain: 0.2,
+      attack: 0.004,
+      pluck: true,
+    })),
+  );

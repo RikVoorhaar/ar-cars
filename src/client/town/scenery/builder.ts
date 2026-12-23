@@ -1,5 +1,7 @@
 import * as THREE from 'three';
+import type { Glow } from '../glow.ts';
 import type { Vec } from '../path.ts';
+import { isFlowerColor, KIND, kindOf, type Kind } from '../tint.ts';
 
 /**
  * Collects simple colored shapes into a few big meshes, one per part of the city, so that parts
@@ -10,6 +12,8 @@ class Chunk {
   readonly positions: number[] = [];
   readonly normals: number[] = [];
   readonly colors: number[] = [];
+  /** The kind of each corner and a number for all of its shape, see tint.ts. */
+  readonly looks: number[] = [];
   readonly indices: number[] = [];
 
   build(): THREE.BufferGeometry {
@@ -19,6 +23,7 @@ class Chunk {
     set('position', this.positions);
     set('normal', this.normals);
     set('color', this.colors);
+    geometry.setAttribute('look', new THREE.Uint8BufferAttribute(this.looks, 4));
     geometry.setIndex(this.indices);
     geometry.computeBoundingBox();
     geometry.computeBoundingSphere();
@@ -94,6 +99,13 @@ export class Builder {
   private readonly color = new THREE.Color();
   private readonly chunkOf: (x: number, z: number) => string;
   private chunk = '';
+  private shapes = 0;
+  /** What shines at night. */
+  readonly glows: Glow[] = [];
+  /** Everything is of this kind instead of what its color says. */
+  only: Kind | null = null;
+  /** For what has the color of something else: a flower, or a green door. */
+  private kind: Kind | null = null;
 
   constructor(chunkOf: (x: number, z: number) => string) {
     this.chunkOf = chunkOf;
@@ -114,10 +126,25 @@ export class Builder {
     return this;
   }
 
+  /** What `draw` adds is of this kind, whatever its color says. */
+  as(kind: Kind, draw: () => void): void {
+    this.kind = kind;
+    draw();
+    this.kind = null;
+  }
+
+  /** A light at night, relative to the current place. With a floor it also shines on that. */
+  glow(x: number, y: number, z: number, r: number, color?: number, floor?: number): void {
+    const p = this.point.set(x, y, z).applyMatrix4(this.frame);
+    this.glows.push({ x: p.x, y: p.y, z: p.z, r, color, floor });
+  }
+
   private add(template: Template, matrix: THREE.Matrix4, color: number): void {
     let chunk = this.chunks.get(this.chunk);
     if (!chunk) this.chunks.set(this.chunk, (chunk = new Chunk()));
-    const { positions, normals, colors, indices } = chunk;
+    const { positions, normals, colors, looks, indices } = chunk;
+    const kind = this.only ?? this.kind ?? kindOf(color);
+    const seed = (this.shapes++ * 97) % 256;
     const all = matrix.premultiply(this.frame);
     this.turnOnly.getNormalMatrix(all);
     const { r, g, b } = this.color.set(color);
@@ -129,6 +156,7 @@ export class Builder {
       p.copy(template.normals[i]!).applyMatrix3(this.turnOnly).normalize();
       normals.push(p.x, p.y, p.z);
       colors.push(r, g, b);
+      looks.push(kind, seed, 0, 0);
     }
     for (const i of template.indices) indices.push(offset + i);
   }
@@ -217,9 +245,13 @@ export class Builder {
     this.add(BALLS[detail], this.part, color);
   }
 
+  /** Mostly a flower. */
   gem(r: number, color: number, x: number, y: number, z: number): void {
     this.part.makeScale(r, r, r).setPosition(x, y, z);
+    const { kind } = this;
+    if (isFlowerColor(color)) this.kind ??= KIND.flowers;
     this.add(GEM, this.part, color);
+    this.kind = kind;
   }
 
   /** A roof with triangular ends; the ridge runs along x. */

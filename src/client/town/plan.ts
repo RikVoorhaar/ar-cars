@@ -38,11 +38,25 @@ export interface PlanNode extends Vec {
   kind: 'cross' | 'roundabout' | 'tunnel' | 'rails';
   /** At 'rails': how far the tracks reach along the street, from the middle. */
   half?: number;
+  /** An arm in the direction x, z that is longer, across the tracks of another node. */
+  far?: { x: number; z: number; reach: number; over: number };
 }
 /** The light rail has a single track. */
 export const SINGLE_TRACK = 0.95;
 /** The level crossing on the way to the construction site: the railway and the S-train together. */
 export const OVERPASS = { x: 21, railway: -44, sTrain: -46.8 } as const;
+/**
+ * The way to the farm crosses the same two lines in the south. There is no room for a car between
+ * the junction in front of them and the tracks, so cars cross both in one go: the southern arm of
+ * that junction reaches to the other side.
+ */
+export const FARM_ROAD = { x: 26, junction: 16.8, railway: 22.9, sTrain: 25.9 } as const;
+const FARM_CROSSING = 26;
+const farmCrossing = {
+  x: FARM_ROAD.x,
+  z: (FARM_ROAD.railway + FARM_ROAD.sTrain) / 2,
+  half: (FARM_ROAD.sTrain - FARM_ROAD.railway) / 2 + SINGLE_TRACK,
+};
 /** The street along the harbor. */
 export const QUAY_Z = -35.5;
 
@@ -62,7 +76,17 @@ export const NODES: readonly PlanNode[] = [
   { x: PLAN.tunnelX - PLAN.tunnelDepth, z: PLAN.tunnelZ, kind: 'tunnel' }, // 12
   { x: -12.5, z: -16, kind: 'cross' }, // 13, to the zoo and the harbor
   { x: 26, z: -6.5, kind: 'cross' }, // 14
-  { x: 26, z: 16.8, kind: 'cross' }, // 15
+  {
+    x: FARM_ROAD.x,
+    z: FARM_ROAD.junction,
+    kind: 'cross',
+    far: {
+      x: 0,
+      z: 1,
+      reach: farmCrossing.z + farmCrossing.half + PLAN.railCrossing - FARM_ROAD.junction,
+      over: FARM_CROSSING,
+    },
+  }, // 15, to the farm
   { x: 34.6, z: -6.5, kind: 'rails' }, // 16
   { x: 48, z: 5.15, kind: 'rails' }, // 17
   { x: 43, z: 16.8, kind: 'rails' }, // 18
@@ -78,11 +102,17 @@ export const NODES: readonly PlanNode[] = [
   { x: OVERPASS.x, z: -56, kind: 'cross' }, // 23, the construction site
   { x: 36, z: -56, kind: 'cross' }, // 24
   { x: 36, z: -76, kind: 'cross' }, // 25
+  { ...farmCrossing, kind: 'rails' }, // 26, on an arm of 15
+  { x: FARM_ROAD.x, z: 34.3, kind: 'cross' }, // 27, the farm
+  { x: 41, z: 34.3, kind: 'cross' }, // 28
+  { x: 41, z: 56, kind: 'cross' }, // 29
 ];
 /** Where the bridge to the racing area begins. */
 export const BRIDGE_NODE = 20;
 /** Junctions of the construction site. */
 export const SITE_NODES: readonly number[] = [23, 24, 25];
+/** Junctions of the farm. */
+export const FARM_NODES: readonly number[] = [27, 28, 29];
 const TUNNEL_NODE = 12;
 
 /** Streets as [from, to, rounded corners on the way]. */
@@ -148,6 +178,19 @@ const STREETS: StreetPlan = [
     ],
   ],
   [TUNNEL_NODE, 0, []],
+  // Around the fields of the farm.
+  [15, 27, []],
+  [27, 28, []],
+  [28, 29, []],
+  [27, 29, [{ x: FARM_ROAD.x, z: 56, r: 4 }]],
+  [
+    28,
+    29,
+    [
+      { x: 56, z: 34.3, r: 4 },
+      { x: 56, z: 56, r: 4 },
+    ],
+  ],
 ];
 
 /** A centreline between two stop lines, ready for `trace`. */
@@ -161,13 +204,21 @@ export interface Street {
   race?: 'bridge' | 'circuit';
 }
 
-const reachOf = (node: PlanNode) =>
-  ({
+/** How far a junction reaches on its arm in this direction. */
+const reachOf = (node: PlanNode, arm: Vec) => {
+  const { far } = node;
+  if (far && far.x * arm.x + far.z * arm.z > 0.5) return far.reach;
+  return {
     roundabout: ROUNDABOUT.reach,
     cross: PLAN.junction,
     rails: (node.half ?? SINGLE_TRACK) + PLAN.railCrossing,
     tunnel: 0,
-  })[node.kind];
+  }[node.kind];
+};
+const towards = (a: Vec, b: Vec): Vec => {
+  const d = Math.hypot(b.x - a.x, b.z - a.z);
+  return { x: (b.x - a.x) / d, z: (b.z - a.z) / d };
+};
 
 export function roundedRoute(
   points: readonly { x: number; z: number; r?: number }[],
@@ -205,15 +256,18 @@ export function roundedRoute(
 }
 
 export const layStreets = (nodes: readonly PlanNode[], plan: StreetPlan): Street[] =>
-  plan.map(([from, to, corners]) => ({
-    from,
-    to,
-    ...roundedRoute(
-      [nodes[from]!, ...corners, nodes[to]!],
-      reachOf(nodes[from]!),
-      reachOf(nodes[to]!),
-    ),
-  }));
+  plan.map(([from, to, corners]) => {
+    const [a, b] = [nodes[from]!, nodes[to]!];
+    return {
+      from,
+      to,
+      ...roundedRoute(
+        [a, ...corners, b],
+        reachOf(a, towards(a, corners[0] ?? b)),
+        reachOf(b, towards(b, corners.at(-1) ?? a)),
+      ),
+    };
+  });
 export const streets: readonly Street[] = layStreets(NODES, STREETS);
 
 /** The way around a roundabout: in at `offset` right of the arm's middle, out after `turn`. */
@@ -237,6 +291,14 @@ export function roundaboutPieces(
 }
 
 /** A street in one of its two directions. */
+/** Around a corner that is this far ahead, to a point this far beyond it. */
+export function bendPieces(ahead: number, beyond: number, turn: number): Piece[] {
+  if (Math.abs(ahead - beyond) < 1e-6) return [{ radius: ahead, turn }];
+  const radius = Math.min(ahead, beyond);
+  const bend = { radius, turn };
+  return ahead > beyond ? [{ line: ahead - radius }, bend] : [bend, { line: beyond - radius }];
+}
+
 interface Way {
   from: number;
   to: number;
@@ -280,8 +342,9 @@ function following(way: Way): Way | null {
 /** From one arm of a junction to the next, `offset` right of the middle of the streets. */
 function corner(from: Way, to: Way, offset: number): PathPoint[] {
   const node = NODES[from.to]!;
-  const reach = reachOf(node);
   const a = from.arrival;
+  const reach = reachOf(node, { x: -a.x, z: -a.z });
+  const away = reachOf(node, to.heading);
   const start = {
     x: node.x - a.x * reach - a.z * offset,
     z: node.z - a.z * reach + a.x * offset,
@@ -290,7 +353,7 @@ function corner(from: Way, to: Way, offset: number): PathPoint[] {
   const left = to.heading.x === a.z && to.heading.z === -a.x;
   const extra = offset - PLAN.roadHalfWidth;
   const pieces: Piece[] = straight
-    ? [{ line: 2 * reach }]
+    ? [{ line: reach + away }]
     : node.kind === 'roundabout'
       ? roundaboutPieces(
           offset,
@@ -298,11 +361,11 @@ function corner(from: Way, to: Way, offset: number): PathPoint[] {
           ROUNDABOUT.kerbFillet - extra,
           Math.PI / 2,
         )
-      : [
-          left
-            ? { radius: reach + offset, turn: -Math.PI / 2 }
-            : { radius: reach - offset, turn: Math.PI / 2 },
-        ];
+      : bendPieces(
+          left ? reach + offset : reach - offset,
+          left ? away + offset : away - offset,
+          left ? -Math.PI / 2 : Math.PI / 2,
+        );
   return trace(start, a, pieces);
 }
 
@@ -349,7 +412,7 @@ export const { blocks, outside } = ((): { blocks: PathPoint[][]; outside: PathPo
 })();
 
 /** The old town's blocks are raised a little; around the harbor and in the new quarter they are not. */
-const isRaised = (block: readonly Vec[]) => block.every((p) => p.z > -20 && p.x < 40);
+const isRaised = (block: readonly Vec[]) => block.every((p) => p.z > -20 && p.z < 30 && p.x < 40);
 export const raisedBlocks = blocks.filter(isRaised);
 export const lowBlocks = blocks.filter((block) => !isRaised(block));
 

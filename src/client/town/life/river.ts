@@ -3,6 +3,7 @@ import { clamp, ease, easeAngle, Hop, isHidden, newVector, PALETTE } from './com
 import type { Actor, World } from './common.ts';
 import { Person, randomLook } from './person.ts';
 import { Rainbow } from './rainbow.ts';
+import { headlights, lantern } from './shine.ts';
 import { sculpt } from './sculpt.ts';
 import { newSpot, Track } from './track.ts';
 
@@ -64,6 +65,8 @@ export function createRiver(world: World): Actor {
     0.75,
   );
   captain.root.at(0, 0.24, 0.36);
+  headlights(world, hull, { front: 1.15, width: 0.7, y: 0.42, low: 0.1, reach: 2.6 });
+  lantern(world, hull, 0.45).at(0, 0.62, -0.2);
   const hop = new Hop(1.5);
   let s = track.length * 0.62;
   let direction = 1;

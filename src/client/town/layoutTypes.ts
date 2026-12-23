@@ -2,6 +2,7 @@ import type { Object3D, Vector3 } from 'three';
 import type { RailRole } from '../../shared/vehicles/types.ts';
 import type { Vehicle } from '../vehicle/types.ts';
 import type { RaceTown } from './race.ts';
+import type { FarmTown } from './farmland.ts';
 import type { SiteTown } from './site.ts';
 import type { SpookyTown } from './spooky.ts';
 
@@ -106,7 +107,7 @@ export interface CityLayout {
   rails: Record<RailLineId, RailLine>;
   crossings: Crossing[];
   /** On the way to the construction site, across the railway and the S-train; null leaves it out. */
-  overpass: WideCrossing | null;
+  overpasses: WideCrossing[];
   /**
    * Sidings that leave the railway and join it again further on. Trains rest between the distances
    * `from` and `to` along each of them, on the railYard site.
@@ -125,6 +126,8 @@ export interface CityLayout {
   race: RaceTown | null;
   /** The construction site beside it; null leaves it out. */
   site: SiteTown | null;
+  /** The farm in the south, across the same railways; null leaves it out. */
+  farmland: FarmTown | null;
   /**
    * Many small places all over the city where a butterfly can sit, in plain view of the camera
    * but not obvious: on roofs, walls, trees, benches, flower beds, bridges.
@@ -140,7 +143,7 @@ export interface CityLayout {
     depth: number;
     height: number;
     turn: number;
-    kind: 'house' | 'shop' | 'tower' | 'station' | 'church' | 'other';
+    kind: 'house' | 'shop' | 'tower' | 'station' | 'church' | 'orthodox' | 'other';
   }[];
 }
 
@@ -154,6 +157,8 @@ export interface TapTarget {
   tap(): void;
   /** The camera travels along after a tap, until someone drags. For trains and other travellers. */
   follow?: boolean;
+  /** It is not there now: out of season, or inside for the night. */
+  off?: boolean;
 }
 
 /** Trains that were scanned from drawings. Their models are built by `createVehicle`. */

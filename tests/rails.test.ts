@@ -320,9 +320,10 @@ it(
     expect(deepest).toBeLessThan(-1);
     let meshes = 0;
     life.object.traverse((o) => {
-      if (o instanceof Mesh && !o.frustumCulled) meshes++;
+      if (o instanceof Mesh && !o.frustumCulled && o.parent!.visible) meshes++;
     });
-    expect(meshes).toBeLessThanOrEqual(2);
+    // Two for all year, and two for this season.
+    expect(meshes).toBeLessThanOrEqual(4);
     life.dispose();
     effects.dispose();
   },

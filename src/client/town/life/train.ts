@@ -5,6 +5,7 @@ import type { Actor, World } from './common.ts';
 import type { Mover } from './railDepot.ts';
 import { RailRun, type Lock, type RailRunOptions, type RailTrain } from './railRun.ts';
 import { RAIL_TOP } from './railTrack.ts';
+import { headlights, tailLights } from './shine.ts';
 import { sculpt, type Sculpt } from './sculpt.ts';
 import { newSpot, type Track } from './track.ts';
 import { racePace } from '../race.ts';
@@ -258,6 +259,9 @@ export function createRedTrain(world: World, mover: Mover, hurry: () => void): A
       offset: OFFSETS[i]!,
     };
   });
+
+  headlights(world, cars[0]!.body, { front: 1.08, y: 0.87, low: 0.04 });
+  tailLights(world, cars[cars.length - 1]!.body, -0.9);
 
   const spot = newVector();
   const a = newSpot();

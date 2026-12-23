@@ -23,7 +23,7 @@ export const WASHES: readonly {
   z: number;
   high: number;
 }[] = [
-  { line: 'railway', x: 27, z: 22.9, high: HIGH },
+  { line: 'railway', x: 20, z: 22.9, high: HIGH },
   { line: 'railway', x: -40.6, z: -60, high: HIGH },
   { line: 'sTrain', x: 14, z: 26, high: LOW + 0.3 },
   { line: 'sTrain', x: 52, z: -46.8, high: LOW + 0.3 },

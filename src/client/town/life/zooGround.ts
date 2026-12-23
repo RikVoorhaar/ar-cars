@@ -447,7 +447,7 @@ function grounds(zoo: Zoo): void {
       const { x, z, rx, rz, ice } = room.pool;
       floors
         .disc(1, ice ? 0xffffff : PALETTE.sand, x, 0.04, z, [rx + 0.13, 1, rz + 0.13], 22)
-        .disc(1, ice ? 0x4fc0ee : 0x4fb9ea, x, 0.046, z, [rx, 1, rz], 22)
+        .disc(1, ice ? 0x4fc0ee : 0x4fb9eb, x, 0.046, z, [rx, 1, rz], 22)
         .disc(1, 0x74d6f8, x, 0.052, z, [rx * 0.78, 1, rz * 0.76], 18);
     }
     for (const [kind, sx, sz, size] of PLANTS[room.id] ?? [])

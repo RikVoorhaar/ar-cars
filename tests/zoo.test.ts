@@ -1,3 +1,4 @@
+import { Fireworks } from '../src/client/town/life/night.ts';
 import { Mesh, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { Effects } from '../src/client/town/effects.ts';
@@ -11,6 +12,7 @@ import { buildZoo, buildZooWest } from '../src/client/town/life/zoo.ts';
 import { edgeDistance, type Half, isInside, planZoo } from '../src/client/town/life/zooPlan.ts';
 import { zooNotes, ZOO_SOUNDS } from '../src/client/town/life/zooSounds.ts';
 import { bridgeHeight, DECK, zooBridges } from '../src/client/town/zooBridges.ts';
+import { Mood } from '../src/client/town/mood.ts';
 import { createRandom } from '../src/client/town/random.ts';
 
 const FRAME = 1 / 60;
@@ -24,6 +26,10 @@ function openGates(site: Site, half: Half = 'east') {
   const targets: (TapTarget & { part: Part })[] = [];
   const world: World = {
     stage,
+    during: null,
+    fireworks: new Fireworks(new Stage(undefined, true), () => 0.5),
+    glow: new Stage(undefined, true),
+    mood: new Mood(),
     bits,
     effects: new Effects(),
     layout: {
@@ -33,7 +39,7 @@ function openGates(site: Site, half: Half = 'east') {
     },
     locks: [],
     crossings: { setCrossingClosed() {}, isCrossingOccupied: () => false },
-    overpass: null,
+    overpasses: [],
     pace: () => 1,
     random,
     tappable(part, height, radius, tap) {
@@ -275,12 +281,16 @@ it('lets the visitors walk around both halves', () => {
   const roots: Part[] = [];
   const world: World = {
     stage,
+    during: null,
+    fireworks: new Fireworks(new Stage(undefined, true), () => 0.5),
+    glow: new Stage(undefined, true),
+    mood: new Mood(),
     bits: new Bits(stage, random),
     effects: new Effects(),
     layout: LAYOUT,
     locks: [],
     crossings: { setCrossingClosed() {}, isCrossingOccupied: () => false },
-    overpass: null,
+    overpasses: [],
     pace: () => 1,
     random,
     tappable(part, height, radius, tap) {

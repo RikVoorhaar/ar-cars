@@ -79,7 +79,8 @@ export type SoundKind =
   | 'metro'
   | 'bell'
   | 'toot'
-  | 'sonar';
+  | 'sonar'
+  | 'tractor';
 
 /**
  * A vehicle that runs on rails instead of streets.
@@ -173,5 +174,8 @@ export const VEHICLE_TYPES = [
   'dumptruck',
   'garbagetruck',
   'excavator',
+  'tractor',
+  'farmtrailer',
+  'combine',
 ] as const;
 export type VehicleType = (typeof VEHICLE_TYPES)[number];

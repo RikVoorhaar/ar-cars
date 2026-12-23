@@ -1,6 +1,7 @@
 import type { RailLineId } from '../layoutTypes.ts';
 import { newVector, type Actor, type World } from './common.ts';
 import { Consist, type CarPlan } from './railConsist.ts';
+import { joinAll } from './overpass.ts';
 import { createCrossings } from './railCrossings.ts';
 import type { GuestLines } from './railGuests.ts';
 import { METRO, metroCar, S_TRAIN, sTrainCar, TRAM, tramCar, WIRE } from './railModels.ts';
@@ -45,12 +46,11 @@ function createLine(world: World, id: RailLineId) {
   const { trains: count, ...rest } = RUNS[id];
   const shapes = row(count, (i) => plans[id](i * 3 + 1));
   const length = shapes[0]!.reduce((sum, p) => sum + p.length + GAPS[id], -GAPS[id]);
-  const { overpass } = layout;
   const streets =
     id === 'lightRail'
       ? layout.crossings
-      : id === 'sTrain' && overpass
-        ? [{ ...overpass, ...overpass.on.sTrain, index: 0 }]
+      : id === 'sTrain'
+        ? layout.overpasses.map((o) => ({ ...o, ...o.on.sTrain, index: 0 }))
         : [];
   const run = new RailRun(line, {
     ...rest,
@@ -58,7 +58,7 @@ function createLine(world: World, id: RailLineId) {
     length,
     ...(id === 'lightRail' && { crossings: layout.crossings, control: world.crossings }),
     ...(id === 'sTrain' && {
-      ...(world.overpass && { crossings: streets, control: world.overpass.join() }),
+      ...(streets.length && { crossings: streets, control: joinAll(world.overpasses) }),
       diamonds: (layout.race?.diamonds ?? []).map((d, i) => ({ ...d, lock: world.locks[i]! })),
     }),
   });
@@ -75,7 +75,7 @@ function createLine(world: World, id: RailLineId) {
         ...(id === 'lightRail' && { bed: 0xb7dd8b }),
       }),
     )
-    .fix();
+    .clear();
   if (id === 'lightRail') stage.part(wires(world, track, onStreet(track, streets, 1))).fix();
 
   const washes = washesOn(world, id, run);
@@ -162,15 +162,16 @@ export function createRails(world: World): Actor & { lines: GuestLines } {
     .map((id) => ({ id, ...createLine(world, id) }));
   const tram = lines.find(({ id }) => id === 'lightRail');
   const members = tram?.run.gates.flatMap((g) => g.members) ?? [];
-  const { overpass } = world;
   const crossings = createCrossings(world, [
     ...(tram ? world.layout.crossings : []).map((crossing) => {
       const street = members.find((m) => m.id === crossing.id);
       return { crossing, closed: () => street?.closed ?? false };
     }),
-    ...(overpass && world.layout.overpass
-      ? [{ crossing: world.layout.overpass, closed: () => overpass.closed, lights: true }]
-      : []),
+    ...world.layout.overpasses.map((crossing, i) => ({
+      crossing,
+      closed: () => world.overpasses[i]!.closed,
+      lights: true,
+    })),
   ]);
   return {
     lines: Object.fromEntries(lines.map(({ id, run, tunnels }) => [id, { run, tunnels }])),

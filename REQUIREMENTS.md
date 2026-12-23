@@ -92,4 +92,10 @@ TypeScript, Three.js, Svelte 5 + Vite, js-aruco2, Bun + SQLite + WebSockets.
   trains, scanned ones too, get washed on their way with brushes, water, foam and lots of bubbles.
 - **Church:** beside the Ferris wheel and about as tall. Every tap rings the next note of Frère
   Jacques. Notes that are tapped too early wait for their turn, so hammering plays it in rhythm.
+- **Day, night and seasons, a farm and a drawing tool:** see
+  [docs/seasons-and-drawing.md](docs/seasons-and-drawing.md). The animals to find now depend on the season.
+  One vehicle button replaces the camera and printer buttons. Tractor, tractor with trailer and combine
+  harvester can be printed, scanned and drawn.
+- **Orthodox church:** in the modern quarter, with onion domes. It plays Kalinka the same way, and Ded
+  Moroz and his snowy owl stand there in winter.
 - Page numbers of printed pages never change, so old printouts keep working.

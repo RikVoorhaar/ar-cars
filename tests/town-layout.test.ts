@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { LAYOUT, METRO_PORTALS } from '../src/client/town/layout.ts';
 import { SITE_SIZES, type RailLine, type SiteId } from '../src/client/town/layoutTypes.ts';
 import { createNetwork } from '../src/client/town/network.ts';
-import { OVERPASS, isRiver, PLAN, RIVER } from '../src/client/town/plan.ts';
+import { FARM_ROAD, OVERPASS, isRiver, PLAN, RIVER } from '../src/client/town/plan.ts';
 import { isOnBridge, RACE } from '../src/client/town/race.ts';
 import { createScenery, isPaved } from '../src/client/town/scenery.ts';
 import { covers, surfaceAt } from '../src/client/town/scenery/ground.ts';
@@ -71,13 +71,16 @@ const TO_CAMERA = new THREE.Vector3(
 /** Not on the ground of the city: the bridges have tests of their own. */
 const ELSEWHERE = ['ground', 'sails', 'zoo bridges', 'race'];
 /** Where the railway crosses the S-train. */
-/** Where the street to the construction site crosses the railway and the S-train. */
+/** Where the streets to the construction site and to the farm cross the railway and the S-train. */
 const atOverpass = (p: { x: number; z: number }, margin = 0) =>
-  p.z < OVERPASS.railway + 1 && Math.abs(p.x - OVERPASS.x) < 2.2 + margin;
+  (p.z < OVERPASS.railway + 1 && Math.abs(p.x - OVERPASS.x) < 2.2 + margin) ||
+  (p.z > FARM_ROAD.railway - 1 && Math.abs(p.x - FARM_ROAD.x) < 2.2 + margin);
 const atDiamond = (p: { x: number; z: number }) => near(RACE.diamonds, p) < 6.5;
 /** Corners of everything that stands on the ground. */
 const scenery = createScenery(network);
-const meshes = scenery.object.children as THREE.Mesh<THREE.BufferGeometry>[];
+const meshes = (scenery.object.children as THREE.Mesh<THREE.BufferGeometry>[]).filter(
+  (m) => m.isMesh && m.name !== 'lights',
+);
 const vertices = meshes
   .filter((m) => !ELSEWHERE.includes(m.name) && !m.name.startsWith('streets'))
   .flatMap((m) => {
@@ -477,9 +480,9 @@ describe('scenery', () => {
   it('is light enough for a phone', () => {
     const triangles = meshes.reduce((n, m) => n + m.geometry.getIndex()!.count / 3, 0);
     console.log(`${Math.round(triangles)} triangles in ${meshes.length} meshes`);
-    expect(meshes.length).toBeLessThanOrEqual(26);
+    expect(meshes.length).toBeLessThanOrEqual(28);
     // More than half of it is usually out of view.
-    expect(triangles).toBeLessThan(220_000);
+    expect(triangles).toBeLessThan(245_000);
     for (const mesh of meshes) {
       mesh.geometry.computeBoundingBox();
       expect(mesh.geometry.boundingSphere!.radius).toBeGreaterThan(1);

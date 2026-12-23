@@ -1,5 +1,7 @@
 import { Path, reversed, trace, type PathPoint, type Piece, type Vec } from './path.ts';
 import {
+  bendPieces,
+  FARM_NODES,
   PLAN,
   ROUNDABOUT,
   roundaboutPieces,
@@ -33,6 +35,8 @@ export interface Lane {
   race?: 'bridge' | 'inner' | 'outer';
   /** On the construction site, whose own vehicles never leave it. */
   site?: boolean;
+  /** On the farm, whose own tractors never leave it either. */
+  farm?: boolean;
   /** How many times faster cars go here than elsewhere. */
   pace?: (s: number) => number;
   /** Turn lanes that share space with this one. */
@@ -154,8 +158,13 @@ export function createNetwork(
           return racePace(x, z);
         };
       }
-    if (!race && nodes === ALL_NODES && SITE_NODES.includes(from) && SITE_NODES.includes(to))
-      lanes[there]!.site = lanes[back]!.site = true;
+    if (!race && nodes === ALL_NODES)
+      for (const [place, own] of [
+        ['site', SITE_NODES],
+        ['farm', FARM_NODES],
+      ] as const)
+        if (own.includes(from) && own.includes(to))
+          lanes[there]![place] = lanes[back]![place] = true;
     leaving[to]!.push(back);
     arriving[from]!.push(back);
   }
@@ -181,9 +190,15 @@ export function createNetwork(
         const pieces: Piece[] =
           node.kind === 'roundabout'
             ? roundaboutPieces(PLAN.laneOffset, ROUNDABOUT.lane, ROUNDABOUT.laneFillet, bend)
-            : [bend ? { radius: ahead, turn: bend } : { line: ahead }];
+            : bend
+              ? bendPieces(ahead, aside, bend)
+              : [{ line: ahead }];
         const turn = add('turn', trace(a, { x: a.tx, z: a.tz }, pieces));
         if (crossing !== undefined) turn.crossing = crossing;
+        // One arm of it leads across the tracks.
+        const { far } = node;
+        if (far && (far.z * a.tz + far.x * a.tx < -0.5 || far.z * b.tz + far.x * b.tx > 0.5))
+          turn.crossing = nodes.slice(0, far.over).filter((n) => n.kind === 'rails').length;
         if (from.race && to.race) {
           turn.race = to.race;
           turn.pace = () => RACE_PACE;

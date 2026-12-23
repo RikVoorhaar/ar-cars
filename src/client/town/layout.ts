@@ -11,6 +11,7 @@ import { PERCHES } from './perches.ts';
 import { closedLine, type Corner, evenly, level, nearest, SPACING } from './railLines.ts';
 import {
   blocks,
+  FARM_ROAD,
   footpaths,
   HEIGHT,
   NODES,
@@ -23,6 +24,7 @@ import {
   SINGLE_TRACK,
 } from './plan.ts';
 import { RACE, RACE_DETOUR } from './race.ts';
+import { FARM } from './farmland.ts';
 import { SITE } from './site.ts';
 import { SPOOKY } from './spooky.ts';
 
@@ -56,7 +58,8 @@ export type BuildingStyle =
   | 'museum'
   | 'cafe'
   | 'greenroof'
-  | 'church';
+  | 'church'
+  | 'orthodox';
 export type Building = CityLayout['buildings'][number] & {
   style: BuildingStyle;
   /** Height of the ground here. */
@@ -76,6 +79,7 @@ const KIND: Partial<Record<BuildingStyle, Building['kind']>> = {
   boathouse: 'other',
   castle: 'other',
   church: 'church',
+  orthodox: 'orthodox',
   warehouse: 'other',
   shed: 'other',
   glasshouse: 'tower',
@@ -118,6 +122,8 @@ export const BUILDINGS: readonly Building[] = [
   building('toys', -16.1, -9, [2.4, 1.6, 1.4], 1, EAST),
   building('icecream', -16.1, -11.9, [2.4, 1.6, 1.4], 0, EAST),
   building('church', -20, -17, [6.2, 3, 5.7], 0),
+  // Behind the towers, on the way to the harbor.
+  building('orthodox', -3.2, -29.6, [3.8, 3.6, 6.4], 0),
   // On the square.
   building('bakery', -9.45, -1.5, [2.4, 1.6, 1.3], 4, EAST, IN),
   building('flowers', -9.45, 1.5, [2.4, 1.6, 1.3], 2, EAST, IN),
@@ -148,7 +154,6 @@ export const BUILDINGS: readonly Building[] = [
   building('house', 15.9, 20.8, [1.6, 1.4, 1.3], 4),
   building('house', 19.2, 20.6, [1.9, 1.4, 1.1], 5),
   building('house', 22.4, 20.3, [1.6, 1.3, 1.15], 0),
-  building('house', 26.6, 20.5, [1.9, 1.4, 1.1], 3),
   building('house', 30, 20.6, [1.6, 1.4, 1.25], 2),
   // Narrow houses in all colors along the harbor, with the river in between.
   ...[1.9, 2.3, 1.7, 2.1, 2.45].map((h, i) =>
@@ -344,20 +349,20 @@ const crossings: Crossing[] = LEVEL.filter((n) => !n.half).map(({ x, z }, id) =>
     half: SINGLE_TRACK,
   };
 });
-const overpass: WideCrossing = (() => {
-  // Traffic numbers the crossings in the order of the street plan.
-  const id = LEVEL.findIndex((n) => n.half);
-  const { x, z, half } = LEVEL[id]!;
+// Traffic numbers the crossings in the order of the street plan.
+const overpasses: WideCrossing[] = LEVEL.flatMap(({ x, z, half }, id) => {
+  if (!half) return [];
+  const on = z < 0 ? OVERPASS : FARM_ROAD;
   return {
     id,
     x,
     z,
     turn: 0,
     roadWidth: 2 * PLAN.roadHalfWidth,
-    half: half!,
-    on: { railway: { x, z: OVERPASS.railway }, sTrain: { x, z: OVERPASS.sTrain } },
+    half,
+    on: { railway: { x, z: on.railway }, sTrain: { x, z: on.sTrain } },
   };
-})();
+});
 
 /** The straight part of the sidings; their switches lie outside of it. */
 const YARD = { x: 52, z: -37.2, turn: 0, width: 22, depth: 11.86, y: HEIGHT.country };
@@ -436,15 +441,17 @@ export const LAYOUT: CityLayout = {
     railYard: YARD,
   },
   // The light rail cuts the sidewalks inside the new quarter, which has footpaths instead.
-  walkways: [...blocks.filter((b) => !b.some((p) => p.x > 40)), ...footpaths].map((points) => ({
-    points: points.map(({ x, z }) => ({ x, z })),
-    y: HEIGHT.sidewalk,
-  })),
+  walkways: [...blocks.filter((b) => !b.some((p) => p.x > 40 || p.z > 30)), ...footpaths].map(
+    (points) => ({
+      points: points.map(({ x, z }) => ({ x, z })),
+      y: HEIGHT.sidewalk,
+    }),
+  ),
   railway,
   station: nearest(railway, PLATFORM.x, 22.9),
   rails: { sTrain, metro, lightRail },
   crossings,
-  overpass,
+  overpasses,
   railYard: { sidings },
   perches: PERCHES,
   river: {
@@ -461,6 +468,7 @@ export const LAYOUT: CityLayout = {
   spooky: SPOOKY,
   race: RACE,
   site: SITE,
+  farmland: FARM,
   buildings: BUILDINGS.map(({ x, z, width, depth, height, turn, kind }) => ({
     x,
     z,

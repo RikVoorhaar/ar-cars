@@ -71,9 +71,10 @@ interface Waiting {
   entrance: boolean;
   home: Home | null;
 }
-/** A lane of the circuit, or the construction site. */
-export type Home = 'inner' | 'outer' | 'site';
-const belongs = (lane: Lane, home: Home) => (home === 'site' ? !!lane.site : lane.race === home);
+/** A lane of the circuit, the construction site or the farm. */
+export type Home = 'inner' | 'outer' | 'site' | 'farm';
+const belongs = (lane: Lane, home: Home) =>
+  home === 'site' || home === 'farm' ? !!lane[home] : lane.race === home;
 
 export class Traffic implements CrossingControl {
   private readonly cars = new Map<string, Car>();
@@ -325,10 +326,9 @@ export class Traffic implements CrossingControl {
     for (const car of requests) {
       const options = car.lane.next
         .map((id) => this.network.lanes[id]!)
-        .filter((turn) => !car.home || belongs(this.network.lanes[turn.next[0]!]!, car.home));
-      if (options.every((turn) => turn.crossing !== undefined && this.barred.has(turn.crossing))) {
-        continue;
-      }
+        .filter((turn) => !car.home || belongs(this.network.lanes[turn.next[0]!]!, car.home))
+        .filter((turn) => turn.crossing === undefined || !this.barred.has(turn.crossing));
+      if (options.length === 0) continue;
       const open = options.filter(
         (turn) =>
           !heldRoads.has(turn.next[0]!) &&

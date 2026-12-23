@@ -1,21 +1,25 @@
 import * as THREE from 'three';
 import { playFanfare, playLifeSound, playPop } from '../audio.ts';
 import type { Vehicle } from '../vehicle/types.ts';
-import { Butterflies } from './butterflies.ts';
+import { Atmosphere } from './atmosphere.ts';
 import { Clouds } from './clouds.ts';
+import { Critters } from './critters.ts';
 import { Effects } from './effects.ts';
 import { Gestures } from './gestures.ts';
 import { annexes } from './annexes.ts';
 import { LAYOUT } from './layout.ts';
 import type { TapTarget } from './layoutTypes.ts';
 import { createLife } from './life/createLife.ts';
+import { Mood } from './mood.ts';
 import { createNetwork } from './network.ts';
 import { Quality } from './quality.ts';
-import { createScenery, GROUND_COLOR, isPaved } from './scenery.ts';
+import { createScenery, isPaved } from './scenery.ts';
 import { roadHeight } from './race.ts';
 import { Traffic } from './traffic.ts';
 import type { Town, TownCallbacks } from './types.ts';
+import { nightfall } from '../vehicle/nightLights.ts';
 import { AZIMUTH, ELEVATION, View } from './view.ts';
+import { WeatherShow } from './weather.ts';
 
 /** A touch this close to a car or something else that reacts, in CSS pixels, still hits it. */
 const TOUCH_RADIUS = 36;
@@ -45,31 +49,37 @@ export function createTown(canvas: HTMLCanvasElement, callbacks: TownCallbacks):
     antialias: true,
     powerPreference: 'high-performance',
   });
-  renderer.setClearColor(GROUND_COLOR);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
 
+  const mood = new Mood();
+  const atmosphere = new Atmosphere(mood);
   const network = createNetwork();
   const traffic = new Traffic(network, Math.floor(Math.random() * 2 ** 32));
   const residents = new Map<string, Resident>();
 
   const scene = new THREE.Scene();
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 200);
-  const scenery = createScenery(network);
+  const scenery = createScenery(network, mood);
   const effects = new Effects();
   const clouds = new Clouds(LAYOUT.bounds);
-  const life = createLife(LAYOUT, effects, traffic);
+  const life = createLife(LAYOUT, effects, traffic, mood);
+  const weather = new WeatherShow(mood, LAYOUT.spooky?.bounds ?? null);
   const shadows = createCarShadows();
-  const butterflies = new Butterflies(LAYOUT.perches, (at, color) => {
-    effects.sparkle(at);
-    playLifeSound('twinkle', String(color));
-    callbacks.onButterfly(color);
-  });
-  scene.add(butterflies.object);
+  const critters = new Critters(
+    LAYOUT.perches,
+    (at, kind) => {
+      effects.sparkle(at);
+      playLifeSound('twinkle', String(kind));
+      callbacks.onCritter(kind);
+    },
+    mood,
+  );
+  scene.add(critters.object, weather.object);
   scene.add(scenery.object, effects.object, clouds.object, life.object, shadows);
 
-  scene.add(new THREE.HemisphereLight(0xffffff, 0xd8ecc8, 1.9));
-  const sun = new THREE.DirectionalLight(0xfff4de, 2.1);
+  const { sun } = atmosphere;
+  scene.add(atmosphere.sky);
   const sunDirection = new THREE.Vector3(9, 26, 14);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
@@ -184,6 +194,7 @@ export function createTown(canvas: HTMLCanvasElement, callbacks: TownCallbacks):
     let best = TOUCH_RADIUS;
     let bestMiddle = Infinity;
     const consider = (target: TapTarget) => {
+      if (target.off) return;
       const { position, radius } = target;
       if (position.y < UNDERGROUND) return;
       const p = view.toScreen(position.x, position.y, position.z);
@@ -194,7 +205,7 @@ export function createTown(canvas: HTMLCanvasElement, callbacks: TownCallbacks):
       bestMiddle = middle;
       nearest = { target, distance };
     };
-    butterflies.targets.forEach(consider);
+    critters.targets.forEach(consider);
     life.targets.forEach(consider);
     return nearest;
   }
@@ -252,15 +263,20 @@ export function createTown(canvas: HTMLCanvasElement, callbacks: TownCallbacks):
     const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
     last = now;
     resize();
+    mood.update(dt);
+    atmosphere.update();
+    renderer.setClearColor(atmosphere.far);
+    nightfall.value = mood.dark;
     traffic.step(dt);
     moveCars(dt);
     scenery.update(dt);
     effects.update(dt);
     life.update(dt);
-    butterflies.update(dt);
+    critters.update(dt);
     gestures.update(dt);
     placeCamera();
     clouds.update(dt, camera);
+    weather.update(dt, view);
     if (!renderer.getContext().isContextLost()) renderer.render(scene, camera);
   }
 
@@ -404,9 +420,17 @@ export function createTown(canvas: HTMLCanvasElement, callbacks: TownCallbacks):
       if (entrance) gestures.watch(() => life.boats.locate(id), ARRIVAL_SECONDS);
     },
     removeCar,
-    showButterfly() {
+    setClimate: (state, offset) => mood.set(state, offset),
+    visit(id) {
+      const where = () =>
+        residents.get(id)?.vehicle.object.position ??
+        life.trains.locate(id) ??
+        life.boats.locate(id);
+      gestures.travel(where, FOLLOW_SECONDS);
+    },
+    showCritter() {
       const { x, z } = view.target;
-      const spot = butterflies.nearest(x, z)?.clone();
+      const spot = critters.nearest(x, z)?.clone();
       if (spot) gestures.travel(() => spot, 2.5);
     },
     celebrate(seconds) {
@@ -436,8 +460,9 @@ export function createTown(canvas: HTMLCanvasElement, callbacks: TownCallbacks):
       scenery.dispose();
       effects.dispose();
       clouds.dispose();
+      weather.dispose();
       life.dispose();
-      butterflies.dispose();
+      critters.dispose();
       shadows.geometry.dispose();
       (shadows.material as THREE.Material).dispose();
       shadows.dispose();

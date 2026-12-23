@@ -5,7 +5,10 @@ export class SharedCrossing {
   private readonly needs: boolean[] = [];
   private shut = false;
 
-  constructor(private readonly control: CrossingControl) {}
+  constructor(
+    private readonly control: CrossingControl,
+    readonly id: number,
+  ) {}
 
   get closed(): boolean {
     return this.shut;
@@ -26,4 +29,13 @@ export class SharedCrossing {
       isCrossingOccupied: (id) => control.isCrossingOccupied(id),
     };
   }
+}
+
+/** What a line gets to control when it crosses several of these streets. */
+export function joinAll(crossings: readonly SharedCrossing[]): CrossingControl {
+  const joined = new Map(crossings.map((c) => [c.id, c.join()]));
+  return {
+    setCrossingClosed: (id, closed) => joined.get(id)?.setCrossingClosed(id, closed),
+    isCrossingOccupied: (id) => joined.get(id)?.isCrossingOccupied(id) ?? false,
+  };
 }

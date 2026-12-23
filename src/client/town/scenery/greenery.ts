@@ -11,8 +11,9 @@ import {
   shifted,
   outside,
 } from '../plan.ts';
+import { isInFarm } from '../farmland.ts';
 import { isInRace } from '../race.ts';
-import type { Random } from '../random.ts';
+import { createRandom, type Random } from '../random.ts';
 import { isInSite } from '../site.ts';
 import { isInSpooky } from '../spooky.ts';
 import { Builder } from './builder.ts';
@@ -43,6 +44,8 @@ import {
   addTrafficLight,
 } from './props.ts';
 import { insideBlock } from './roads.ts';
+import { SPOTS } from '../seasonSpots.ts';
+import { addSeasons, type LampPost, type SeasonBuilders } from './seasons.ts';
 import { isInZooWest } from './zooWest.ts';
 
 const EAST = Math.PI / 2;
@@ -51,7 +54,14 @@ const { block: IN, country: OUT } = HEIGHT;
 
 /** Remembers what stands where, so that nothing grows into something else. */
 class Garden {
-  private readonly taken: { x: number; z: number; r: number }[] = [];
+  private taken: { x: number; z: number; r: number }[] = [];
+
+  /** Whatever is planted in it does not change this one. */
+  copy(): Garden {
+    const other = new Garden();
+    other.taken = [...this.taken];
+    return other;
+  }
 
   /** Reserves a round spot if there is room. */
   claim(x: number, z: number, r: number): boolean {
@@ -72,7 +82,7 @@ class Garden {
 }
 
 /** Furniture with a place of its own. */
-function addStreetFurniture(b: Builder, garden: Garden): void {
+function addStreetFurniture(b: Builder, garden: Garden): LampPost[] {
   // Traffic lights on the four corners of the big junctions.
   for (const node of NODES.filter((_, i) => [1, 2, 6, 13, 14, 15].includes(i))) {
     for (const [sx, sz] of [
@@ -158,7 +168,8 @@ function addStreetFurniture(b: Builder, garden: Garden): void {
   put(addPicnic, 3, 8.4, 0.3, 0.7);
 
   // Street lamps at the grass edge of the sidewalks, reaching over them.
-  for (const walk of [...blocks, outside]) {
+  const lamps: LampPost[] = [];
+  for (const [row, walk] of [...blocks, outside].entries()) {
     const edge = shifted(walk, PLAN.sidewalk / 2 + 0.12);
     let since = 3;
     edge.forEach((p, i) => {
@@ -175,10 +186,14 @@ function addStreetFurniture(b: Builder, garden: Garden): void {
         if (!garden.claim(x, z, 0.05)) continue;
         since = 0;
         // Towards the street, which is on the left.
-        addLamp(b, x, insideBlock(x, z) ? IN : OUT, z, Math.atan2(p.tz, -p.tx));
+        const y = insideBlock(x, z) ? IN : OUT;
+        const turn = Math.atan2(p.tz, -p.tx);
+        addLamp(b, x, y, z, turn);
+        lamps.push({ x, y, z, turn, row });
       }
     });
   }
+  return lamps;
 }
 
 function addGardens(builder: Builder, garden: Garden, random: Random): void {
@@ -276,8 +291,8 @@ function addGardens(builder: Builder, garden: Garden, random: Random): void {
     garden.take(x, z, Math.hypot(length, rows * 0.7) / 2);
   };
   tulips(-12, 30, 7, 11);
-  tulips(17.5, 29.8, 6, 10);
-  tulips(-4.6, -30.2, 5, 8);
+  // The yard around the church with the onion domes.
+  garden.take(-4.6, -30.2, 4.4);
 }
 
 /** Trees, bushes and flowers wherever there is room and nothing hides behind them. */
@@ -310,7 +325,11 @@ function addWild(b: Builder, garden: Garden, random: Random): void {
     const x = (minX + maxX) / 2 + (random() - 0.5) * 140;
     const z = (minZ + maxZ) / 2 + (random() - 0.5) * 112;
     const b =
-      isInSpooky(x, z, 0.8) || isInZooWest(x, z, 0.8) || isInRace(x, z, 0.8) || isInSite(x, z, 2.5)
+      isInSpooky(x, z, 0.8) ||
+      isInZooWest(x, z, 0.8) ||
+      isInRace(x, z, 0.8) ||
+      isInSite(x, z, 2.5) ||
+      isInFarm(x, z, 0.8)
         ? nowhere
         : country;
     const gap = Math.max(minX + 1.5 - x, x - maxX + 1, minZ + 1 - z, z - maxZ + 1);
@@ -328,6 +347,18 @@ function addWild(b: Builder, garden: Garden, random: Random): void {
       if (!hidesStreet(x, z, size * 1.8) && garden.claim(x, z, size * 0.72))
         addTree(b, random, x, OUT, z, size);
     }
+  }
+  // Woods beyond the farm.
+  const south = createRandom(41);
+  for (let i = 0; i < 900; i++) {
+    const x = 14 + south() * 56;
+    const z = 29 + south() * 58;
+    if (isInFarm(x, z, 0.8)) continue;
+    const size = 0.75 + south() * 0.55;
+    const clump = Math.sin(x * 0.4 + 2) + Math.sin(z * 0.45 + x * 0.2);
+    if (south() < 0.25) {
+      if (garden.claim(x, z, 0.15)) addFlower(b, x, OUT, z, pick(FLOWERS, south), 0.16);
+    } else if (clump > 0 && garden.claim(x, z, size * 0.74)) addTree(b, south, x, OUT, z, size);
   }
   // Between the last tracks and the sea.
   for (let i = 0; i < 700; i++) {
@@ -362,9 +393,30 @@ function addWild(b: Builder, garden: Garden, random: Random): void {
   }
 }
 
-export function addGreenery(b: Builder, random: Random): void {
+/** With `seasons` it also plants what is only there in one of them. */
+export function addGreenery(b: Builder, random: Random, seasons?: SeasonBuilders): void {
   const garden = new Garden();
-  addStreetFurniture(b, garden);
+  const lamps = addStreetFurniture(b, garden);
   addGardens(b, garden, random);
   addWild(b, garden, random);
+  if (!seasons) return;
+  for (const { x, z, r } of Object.values(SPOTS)) garden.take(x, z, r);
+  let season = garden.copy();
+  addSeasons(
+    seasons,
+    {
+      claim: (x, z, r) => season.claim(x, z, r),
+      clear: () => (season = garden.copy()),
+      height: (x, z) => (insideBlock(x, z) ? IN : OUT),
+      hides: hidesStreet,
+      elsewhere: (x, z) =>
+        isInSpooky(x, z, 0.8) ||
+        isInZooWest(x, z, 0.8) ||
+        isInRace(x, z, 0.8) ||
+        isInSite(x, z, 2.5) ||
+        isInFarm(x, z, 0.8),
+    },
+    lamps,
+    createRandom(44),
+  );
 }

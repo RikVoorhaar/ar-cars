@@ -31,5 +31,6 @@ export default defineConfig({
     proxy: { '/api': { target: 'http://127.0.0.1:3017', ws: true } },
   },
   worker: { format: 'es', plugins: () => [jsAruco2()] },
-  test: { include: ['tests/**/*.test.ts'] },
+  // Some of them play minutes of town life, several at a time.
+  test: { include: ['tests/**/*.test.ts'], testTimeout: 60_000 },
 });

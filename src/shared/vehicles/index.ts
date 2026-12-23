@@ -26,6 +26,9 @@ import { containership } from './containership.ts';
 import { dumptruck } from './dumptruck.ts';
 import { garbagetruck } from './garbagetruck.ts';
 import { excavator } from './excavator.ts';
+import { tractor } from './tractor.ts';
+import { farmtrailer } from './farmtrailer.ts';
+import { combine } from './combine.ts';
 
 export * from './types.ts';
 
@@ -58,6 +61,9 @@ export const VEHICLES: readonly VehicleDef[] = [
   dumptruck,
   garbagetruck,
   excavator,
+  tractor,
+  farmtrailer,
+  combine,
 ];
 
 export function vehicleByPageIndex(index: number): VehicleDef | undefined {

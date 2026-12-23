@@ -1,5 +1,6 @@
 import { clamp, ease, easeAngle, Hop, newVector, TO_CAMERA, Wander, type World } from './common.ts';
 import { sculpt } from './sculpt.ts';
+import { Sleep } from './sleep.ts';
 import type { Part } from './stage.ts';
 import { lids, type Design } from './zooKinds.ts';
 import type { HomeId, ZooPlan } from './zooPlan.ts';
@@ -128,6 +129,8 @@ export function rearUp(part: Part, height: number, hind: number, angle: number):
   part.z = hind * (1 - Math.cos(angle)) + height * Math.sin(angle);
 }
 
+const spot = newVector();
+
 export interface CreatureOptions {
   kind: string;
   home: HomeId;
@@ -145,6 +148,8 @@ export interface CreatureOptions {
   bounce?: number;
   /** Stays on its spot, looking at the camera and a little around. */
   settled?: boolean;
+  /** Does not sleep at night. */
+  awake?: boolean;
   food?: number;
   /** How far it turns away from the camera for its reaction, to be seen from the side. */
   pose?: number;
@@ -169,6 +174,7 @@ export class Creature {
   meal = 0;
   private lid: Part | null = null;
   private blink: number;
+  private readonly sleep: Sleep;
   private step = 0;
   private look = 0;
   /** Where it looks while it rests: always more or less at us, so that we see its face. */
@@ -213,6 +219,7 @@ export class Creature {
     this.heading = zoo.front + (settled ? 0 : random() * 1.8 - 0.9);
     if (this.wander) this.wander.heading = this.heading;
     this.time = random() * 40;
+    this.sleep = new Sleep(world, options.awake);
     this.blink = random() * 4;
     zoo.residents.push({
       kind: options.kind,
@@ -236,6 +243,7 @@ export class Creature {
   }
 
   tap(): void {
+    this.sleep.wake();
     this.fun.start();
     leap(this.hop, this.options.bounce ?? 0.8);
     playZoo(this.options.sound, this.options.id ?? this.options.home, this.options.higher ?? 0);
@@ -263,8 +271,10 @@ export class Creature {
     if (this.food.visible) this.food.scale(clamp(this.meal / 2.4, 0.05, 1));
 
     const busy = fun.level > 0.05 || this.meal > 0;
+    const asleep = this.sleep.update(dt, () => root.locate(spot, 0.1, design.height + 0.35, 0.1));
     if (busy)
       this.heading = easeAngle(this.heading, this.zoo.front + (this.options.pose ?? 0), 8, dt);
+    else if (asleep) this.heading = easeAngle(this.heading, this.zoo.front + this.side, 1, dt);
     else if (wander) {
       const before = wander.walked;
       wander.heading = this.heading;
@@ -292,19 +302,19 @@ export class Creature {
     body.y = this.walking ? Math.abs(Math.cos(this.step)) * 0.025 : 0;
     body.rz = s * 0.035;
     // Breathing, looking around and now and then a bite.
-    body.sy = 1 + Math.sin(this.time * 2.1) * 0.012;
+    body.sy = 1 + Math.sin(this.time * (asleep ? 1.4 : 2.1)) * (asleep ? 0.03 : 0.012);
     const bite = Math.sin(this.time * 0.6);
     const down =
       eating || (!this.walking && !busy && wander !== null) ? clamp((bite - 0.25) * 4, 0, 1) : 0;
     const low = eating ? 1 : down;
-    this.look = ease(this.look, low * design.graze, 7, dt);
+    this.look = ease(this.look, asleep ? 0.3 : low * design.graze, asleep ? 2 : 7, dt);
     head.rx = this.look + (low > 0.5 ? Math.sin(this.time * 9) * 0.06 : 0);
-    head.ry = Math.sin(this.time * 0.8) * 0.3 * (1 - low);
+    head.ry = asleep ? 0 : Math.sin(this.time * 0.8) * 0.3 * (1 - low);
 
     if (this.lid) {
       this.blink -= dt;
       if (this.blink < 0) this.blink = 2.4 + ((this.time * 7.3) % 2.6);
-      this.lid.visible = this.blink < 0.14;
+      this.lid.visible = asleep || this.blink < 0.14;
     }
     this.act?.(dt, time);
   }

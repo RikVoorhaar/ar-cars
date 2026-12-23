@@ -1,15 +1,19 @@
 <script lang="ts">
   import type { CarRecord } from '../shared/api.ts';
   import { vehicleById } from '../shared/vehicles/index.ts';
-  import { deleteCar, setParked } from './api.ts';
+  import type { ClimateChange, ClimateState } from '../shared/climate.ts';
+  import { deleteCar, restoreCar, setParked } from './api.ts';
   import { isMuted, setMuted } from './audio.ts';
 
   interface Props {
     cars: CarRecord[];
     open: boolean;
     hidden: boolean;
+    climate: ClimateState;
+    onedit: (car: CarRecord) => void;
+    onclimate: (change: ClimateChange) => Promise<void>;
   }
-  let { cars, open = $bindable(), hidden }: Props = $props();
+  let { cars, open = $bindable(), hidden, climate, onedit, onclimate }: Props = $props();
 
   const HOLD_MS = 900;
   const HINT_MS = 2500;
@@ -74,6 +78,22 @@
     </header>
     <section class="actions">
       <button onclick={toggleMute}>{muted ? '🔇 Sound is off' : '🔊 Sound is on'}</button>
+      <label>
+        <input
+          type="checkbox"
+          checked={climate.autoDay}
+          onchange={(e) => attempt(onclimate({ autoDay: e.currentTarget.checked }))}
+        />
+        Day and night change by themselves
+      </label>
+      <label>
+        <input
+          type="checkbox"
+          checked={climate.autoSeason}
+          onchange={(e) => attempt(onclimate({ autoSeason: e.currentTarget.checked }))}
+        />
+        Seasons change by themselves
+      </label>
     </section>
     {#if failed}<p class="failed">That didn't work. Check the connection and try again.</p>{/if}
     <h2>Cars ({cars.length})</h2>
@@ -82,16 +102,20 @@
         <li class={{ parked: car.parked }}>
           <img src={car.drawingUrl} alt={vehicleById(car.vehicleType)?.name} loading="lazy" />
           <div>
+            <button onclick={() => onedit(car)}>Edit</button>
             <button onclick={() => attempt(setParked(car.id, !car.parked))}>
               {car.parked ? 'Drive' : 'Park'}
             </button>
+            {#if car.versions > 1}
+              <button onclick={() => attempt(restoreCar(car.id))}>Previous version</button>
+            {/if}
             <button class="danger" onclick={() => remove(car.id)}>
               {confirming === car.id ? 'Really delete?' : 'Delete'}
             </button>
           </div>
         </li>
       {:else}
-        <li class="empty">No cars yet. Print a page, color it and scan it.</li>
+        <li class="empty">No cars yet. Draw one, or print a page, color it and scan it.</li>
       {/each}
     </ul>
   </div>

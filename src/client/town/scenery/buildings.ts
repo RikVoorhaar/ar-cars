@@ -13,6 +13,8 @@ import {
   addShed,
   addWarehouse,
 } from './modern.ts';
+import { addOrthodox } from './orthodox.ts';
+import { KIND } from '../tint.ts';
 
 /**
  * Every building is drawn around its own middle with the front towards +z. The far side and,
@@ -31,6 +33,7 @@ export function addBuilding(b: Builder, building: Building): void {
   else if (style === 'boathouse') addBoathouse(b, building);
   else if (style === 'castle') addCastle(b, building);
   else if (style === 'church') addChurch(b, building);
+  else if (style === 'orthodox') addOrthodox(b, building);
   else if (style === 'warehouse') addWarehouse(b, building);
   else if (style === 'shed') addShed(b, building);
   else if (style === 'glasshouse') addGlasshouse(b, building);
@@ -566,9 +569,13 @@ function addChurch(b: Builder, { width: w, depth: d, height: h }: Building): voi
         .quadraticCurveTo(-half, shoulder + width * 0.55, -half, shoulder)
         .closePath();
       const g = new THREE.ShapeGeometry(s, 3);
-      const fill = grow ? stone : color;
-      if (side === 'z') b.shape(g, fill, at, y, out + up);
-      else b.shape(g.rotateY(Math.PI / 2), fill, out + up, y, at);
+      const draw = () =>
+        side === 'z'
+          ? b.shape(g, grow ? stone : color, at, y, out + up)
+          : b.shape(g.rotateY(Math.PI / 2), grow ? stone : color, out + up, y, at);
+      // Stained glass shines in its own colors at night.
+      if (!grow && color !== COLORS.wood) b.as(KIND.bulb, draw);
+      else draw();
     }
   };
   const disc = (side: 'z' | 'x', r: number, color: number, x: number, y: number, z: number) => {
@@ -625,17 +632,11 @@ function addChurch(b: Builder, { width: w, depth: d, height: h }: Building): voi
     d / 2 - 0.08,
   );
   disc('z', 0.31, stone, cross, 1.52, d / 2 + 0.012);
-  disc('z', 0.25, glass[0], cross, 1.52, d / 2 + 0.022);
+  b.as(KIND.bulb, () => disc('z', 0.25, glass[0], cross, 1.52, d / 2 + 0.022));
   for (let i = 0; i < 6; i++) {
     const a = (i / 6) * Math.PI * 2;
-    disc(
-      'z',
-      0.075,
-      nth(glass, i + 1),
-      cross + Math.cos(a) * 0.15,
-      1.52 + Math.sin(a) * 0.15,
-      d / 2 + 0.032,
-    );
+    const [x, y] = [cross + Math.cos(a) * 0.15, 1.52 + Math.sin(a) * 0.15];
+    b.as(KIND.bulb, () => disc('z', 0.075, nth(glass, i + 1), x, y, d / 2 + 0.032));
   }
   arch('z', cross, 0, d / 2, 0.52, 0.95, COLORS.wood);
   b.box(0.8, 0.06, 0.24, stone, cross, 0, d / 2 + 0.05);

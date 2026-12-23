@@ -55,8 +55,8 @@ describe('the construction site', () => {
     const back = new Set<string>();
     for (let i = 0; i < 30 * 900; i++) {
       // A train every now and then.
-      if (i % 900 === 0) traffic.setCrossingClosed(LAYOUT.overpass!.id, true);
-      if (i % 900 === 300) traffic.setCrossingClosed(LAYOUT.overpass!.id, false);
+      if (i % 900 === 0) traffic.setCrossingClosed(LAYOUT.overpasses[0]!.id, true);
+      if (i % 900 === 300) traffic.setCrossingClosed(LAYOUT.overpasses[0]!.id, false);
       traffic.step(1 / 30);
       for (const id of trucks) {
         const { x, z } = traffic.pose(id)!;

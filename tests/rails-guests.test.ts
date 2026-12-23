@@ -26,6 +26,7 @@ class Toy implements Vehicle {
   hop(): void {
     this.hops++;
   }
+  repaint() {}
   dispose(): void {
     this.disposed++;
   }

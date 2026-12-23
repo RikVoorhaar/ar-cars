@@ -1,6 +1,7 @@
 import type { TapTarget } from '../layoutTypes.ts';
 import { clamp, ease, Hop, type World } from './common.ts';
 import type { CarShape } from './railModels.ts';
+import { headlights, tailLights } from './shine.ts';
 import { RAIL_TOP } from './railTrack.ts';
 import type { Part } from './stage.ts';
 import { newSpot, type Track } from './track.ts';
@@ -59,6 +60,9 @@ export class Consist {
       };
     });
     this.length = at - gap;
+    const last = this.cars.length - 1;
+    headlights(world, this.cars[0]!.body, { front: plans[0]!.length / 2, y: 0.55, low: 0.04 });
+    tailLights(world, this.cars[last]!.body, -plans[last]!.length / 2);
   }
 
   /** One tap target for every two cars. */

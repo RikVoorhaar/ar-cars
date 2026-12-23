@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Random } from '../random.ts';
 import { BRIGHT, ease, easeAngle, Hop, pick, TO_CAMERA, type World } from './common.ts';
+import { dress } from './outfits.ts';
 import { sculpt, type Sculpt } from './sculpt.ts';
 import type { Part } from './stage.ts';
 
@@ -8,14 +9,15 @@ const SKIN = [0xffd9b8, 0xf6c39a, 0xe0a071, 0xb97a4c, 0x93593a, 0x7b4a30] as con
 const HAIR = [0x3b2a20, 0x6b4226, 0xb5652b, 0xf2c14e, 0x222230, 0xd9573b, 0xe8e6e6] as const;
 const TROUSERS = [0x3d5a98, 0x4a4e69, 0x8d6e53, 0x2f8f83, 0x7a4fa3, 0xf0ead8] as const;
 const STYLES = ['short', 'long', 'bun', 'tails', 'curls', 'short'] as const;
-const HATS = ['none', 'none', 'none', 'cap', 'beanie', 'sun'] as const;
+/** Warm hats and sun hats come with the seasons, see outfits.ts. */
+const HATS = ['none', 'none', 'none', 'cap', 'none', 'cap'] as const;
 
 export interface Look {
   kid: boolean;
   skin: number;
   hair: number;
   style: (typeof STYLES)[number];
-  hat: (typeof HATS)[number] | 'helmet';
+  hat: (typeof HATS)[number] | 'helmet' | 'sun';
   hatColor: number;
   top: number;
   bottom: number;
@@ -107,9 +109,6 @@ function headShape(look: Look, r: number) {
   } else if (look.hat === 'helmet') {
     s.dome(r * 1.2, hatColor, 0, r * 0.22, -r * 0.05, 0.5, [-0.35, 0, 0]);
     s.tube(r * 1.32, r * 1.32, r * 0.1, hatColor, 0, r * 0.26, -r * 0.05, [-0.35, 0, 0], 9);
-  } else if (look.hat === 'beanie') {
-    s.dome(r * 1.22, hatColor, 0, r * 0.2, -r * 0.06, 0.46, [-0.45, 0, 0]);
-    s.ball(r * 0.3, 0xffffff, 0, r * 1.3, -r * 0.62, undefined, 5);
   } else if (look.hat === 'sun') {
     s.tube(r * 1.5, r * 1.55, r * 0.1, 0xffe08a, 0, r * 0.5, -r * 0.3, [-0.5, 0, 0], 10);
     s.dome(r * 1.08, 0xffe08a, 0, r * 0.5, -r * 0.3, 0.5, [-0.5, 0, 0]);
@@ -143,6 +142,8 @@ export class Person {
   cheering = 0;
   /** Where the root is put when not hopping. */
   ground = 0;
+  /** 0 when it is inside for the night. */
+  presence = 1;
   heading = 0;
   /** The heading, within its parent, that looks at the camera. */
   private readonly front: number;
@@ -155,24 +156,26 @@ export class Person {
     readonly look: Look,
     parent: Part | null = null,
     size = 1,
-    costume: Costume = {
+    costume?: Costume,
+  ) {
+    const shapes = costume ?? {
       body: bodyShape(look),
       leg: () => legShape(look),
       arm: () => armShape(look),
-    },
-  ) {
+    };
     const { stage } = world;
     let front = TO_CAMERA;
     for (let p = parent; p; p = p.parent) front -= p.ry;
     this.front = front;
     this.size = size * (look.kid ? 0.76 : 1);
     this.root = stage.part(null, { parent }).scale(this.size);
-    this.body = stage.part(costume.body, { parent: this.root, shadow: true });
+    this.body = stage.part(shapes.body, { parent: this.root, shadow: true });
     const limb = (shape: ReturnType<typeof sculpt>, x: number, y: number) =>
       stage.part(shape, { parent: this.body }).at(x, y, 0);
-    this.legs = [limb(costume.leg(), -0.075, HIP), limb(costume.leg(), 0.075, HIP)];
-    this.arms = [limb(costume.arm(), -0.135, SHOULDER), limb(costume.arm(), 0.135, SHOULDER)];
+    this.legs = [limb(shapes.leg(), -0.075, HIP), limb(shapes.leg(), 0.075, HIP)];
+    this.arms = [limb(shapes.arm(), -0.135, SHOULDER), limb(shapes.arm(), 0.135, SHOULDER)];
     this.time = world.random() * 20;
+    if (!costume) dress(world, this.body, look);
   }
 
   cheer(): void {
@@ -189,7 +192,8 @@ export class Person {
     if (waving) this.cheering -= dt;
     this.heading = easeAngle(this.heading, waving ? this.front : heading, waving ? 11 : 7, dt);
     this.root.ry = this.heading;
-    this.hop.apply(this.root, this.ground + lift, this.size);
+    this.hop.apply(this.root, this.ground + lift, this.size * this.presence);
+    this.root.visible = this.presence > 0.02;
 
     this.stride = (this.stride + (moved / this.size) * 8.5) % (Math.PI * 2);
     this.swing = ease(this.swing, moved > 1e-5 && !waving ? 1 : 0, 10, dt);

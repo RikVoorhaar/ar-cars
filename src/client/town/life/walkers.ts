@@ -1,8 +1,10 @@
 import type { LifeSound } from '../../audio.ts';
 import type { CityLayout } from '../layoutTypes.ts';
 import { Animal } from './animals.ts';
-import { BRIGHT, Hop, PALETTE, pick, TO_CAMERA } from './common.ts';
+import { BRIGHT, ease, Hop, PALETTE, pick, TO_CAMERA } from './common.ts';
 import type { Actor, World } from './common.ts';
+import { umbrella } from './outfits.ts';
+import { torch } from './shine.ts';
 import { Person, randomLook } from './person.ts';
 import { sculpt } from './sculpt.ts';
 import type { Part } from './stage.ts';
@@ -132,6 +134,10 @@ export function createStrollers(
     person.ground = ground;
     track.sample(me.s, place);
     person.heading = Math.atan2(place.tx, place.tz);
+    const shelter = extra === 'none' || extra === 'ice' ? umbrella(world, person.body, id) : null;
+    // Half of them go home for the night. Of the others, some take a flashlight.
+    const home = id % 2 === 0 ? 0.4 + ((id * 0.37) % 0.5) : 9;
+    if (id % 4 === 1 && !kid) world.glow.part(torch(), { parent: person.root }).at(0.1, 0.02, 0.25);
     const sounds: LifeSound[] = kid ? ['whee', 'giggle'] : ['hello', 'giggle'];
     let taps = id;
     let nextRest = 4 + random() * 22;
@@ -141,7 +147,7 @@ export function createStrollers(
       me.wait = Math.max(me.wait, 1.5);
       play(sounds[taps++ % sounds.length]!, `${name}${id}`);
     };
-    tappable(person.root, 0.55, 0.36, cheer);
+    const target = tappable(person.root, 0.55, 0.36, cheer);
 
     let balloon: Part | null = null;
     const balloonHop = new Hop(2, 8);
@@ -154,8 +160,9 @@ export function createStrollers(
         { parent: person.root, shadow: true },
       );
     }
+    let ice: Part | null = null;
     if (extra === 'ice') {
-      stage
+      ice = stage
         .part(
           sculpt()
             .cone(0.05, 0.14, 0xe8a552, 0, 0, 0, [Math.PI, 0, 0], 6)
@@ -208,6 +215,14 @@ export function createStrollers(
     }
 
     return (dt, time) => {
+      person.presence = ease(person.presence, world.mood.dark > home ? 0 : 1, 3, dt);
+      const present = person.presence > 0.02;
+      target.off = !present;
+      if (dog) dog.root.visible = present;
+      if (lead) lead.visible = present;
+      if (pram) pram.visible = present;
+      // Nobody has an ice cream in the snow or in the rain.
+      if (ice) ice.visible = world.mood.share.winter < 0.5 && world.mood.weather.rain < 0.1;
       nextRest -= dt;
       if (nextRest < 0) {
         nextRest = 10 + random() * 25;
@@ -229,6 +244,7 @@ export function createStrollers(
       const riding = extra === 'scooter';
       person.walk(dt, me.moved * (riding ? 0.45 : 1), heading, riding ? 0.02 : 0);
 
+      const sheltered = shelter?.(time) ?? false;
       if (person.cheering <= 0) {
         if (pram) {
           person.arms[0].turn(-1.0, 0, 0.05);
@@ -237,7 +253,8 @@ export function createStrollers(
           person.arms[0].turn(-1.2, 0, -0.15);
           person.arms[1].turn(-1.2, 0, 0.15);
           person.legs[0].rx = 0; // this one stays on the board
-        } else if (extra === 'ice') person.arms[1].turn(-1.5, 0, 0);
+        } else if (ice?.visible) person.arms[1].turn(-1.5, 0, 0);
+        else if (sheltered) person.arms[1].turn(-0.9, 0, 0.25);
         else if (balloon) person.arms[1].turn(-0.5, 0, 1.1);
         else if (lead) person.arms[1].turn(-0.7, 0, 0.1);
       }

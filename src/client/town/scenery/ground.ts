@@ -9,7 +9,7 @@ export type Surface = 'grass' | 'sidewalk' | 'road';
 
 const CELL = 0.2;
 const MIN = { x: -46, z: -90 };
-const SIZE = { x: 680, z: 650 };
+const SIZE = { x: 680, z: 800 };
 type Mark = (x: number, z: number, radius: number, value: number) => void;
 const drawMap = (draw: (mark: Mark) => void): Uint8Array => {
   const cells = new Uint8Array(SIZE.x * SIZE.z);
@@ -48,7 +48,7 @@ const map = drawMap((mark) => {
         mark(node.x, node.z, ROUNDABOUT.kerb + PLAN.sidewalk, 1);
         mark(node.x, node.z, ROUNDABOUT.kerb, 2);
       } else
-        for (let t = 0; t <= 1; t += 0.1)
+        for (let t = 0; t <= 1; t += 0.04)
           along({ x: node.x + (end.x - node.x) * t, z: node.z + (end.z - node.z) * t });
     }
   }

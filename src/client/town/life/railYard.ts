@@ -1,4 +1,5 @@
 import type { LifeSound } from '../../audio.ts';
+import { joinAll } from './overpass.ts';
 import { ease, newVector, Hop, PALETTE, type Actor, type World } from './common.ts';
 import { Consist, type CarPlan } from './railConsist.ts';
 import { makeSidings, RailDepot, type Mover, type Siding } from './railDepot.ts';
@@ -45,16 +46,15 @@ export function createRailYard(
   world: World,
 ): Actor & { line: RailRun; siding: GuestSiding | null; depot: RailDepot } {
   const { stage, layout, bits, effects } = world;
-  const { overpass } = layout;
-  const street = overpass && { ...overpass, ...overpass.on.railway, index: 0 };
+  const streets = layout.overpasses.map((o) => ({ ...o, ...o.on.railway, index: 0 }));
   const run = new TrainRun(
     layout,
     world.locks,
-    street && world.overpass ? { crossings: [street], control: world.overpass.join() } : undefined,
+    streets.length ? { crossings: streets, control: joinAll(world.overpasses) } : undefined,
   );
   const { line } = run;
   const sidings = makeSidings(line.track, layout.railYard);
-  stage.part(trackShape(line.track, { flush: onStreet(line.track, street ? [street] : []) })).fix();
+  stage.part(trackShape(line.track, { flush: onStreet(line.track, streets) })).clear();
   const guests: Siding | undefined = sidings[GUESTS];
   if (guests) guests.reserved = true;
   if (sidings[WASHING]) sidings[WASHING].low = true;
@@ -284,7 +284,7 @@ export function createRailYard(
             },
           }),
         )
-        .fix();
+        .clear();
     });
   }
 

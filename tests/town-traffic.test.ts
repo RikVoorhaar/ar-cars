@@ -102,7 +102,7 @@ describe('traffic', () => {
       const visited = new Map<string, Set<number>>(cars.map((c) => [c.id, new Set()]));
       const atWindow = new Map<string, number>();
       // Trams come by all the time, and a little out of step at every crossing.
-      const streets = [...LAYOUT.crossings, LAYOUT.overpass!];
+      const streets = [...LAYOUT.crossings, ...LAYOUT.overpasses];
       const gates = streets.map(({ id }) => ({
         id,
         closed: false,
@@ -199,8 +199,8 @@ describe('traffic', () => {
         expect(new Set([...lanes].map(area)).size).toBe(9);
       }
       expect(latestOnCrossing).toBeGreaterThan(0.5);
-      // The one with two lines is wide.
-      expect(latestOnCrossing).toBeLessThan(4.5);
+      // The way to the farm is the longest: across a junction and two lines.
+      expect(latestOnCrossing).toBeLessThan(9);
     },
     120_000,
   );
@@ -254,10 +254,10 @@ describe('traffic', () => {
 
   it('forgets removed cars and gives their place away', () => {
     const traffic = new Traffic(network, 1);
-    lengths(200).forEach((length, i) => traffic.add(`car${i}`, length));
+    lengths(300).forEach((length, i) => traffic.add(`car${i}`, length));
     const driving = [...traffic.driving].length;
-    expect(driving).toBeLessThan(200);
-    for (let i = 0; i < 200; i += 2) traffic.remove(`car${i}`);
+    expect(driving).toBeLessThan(300);
+    for (let i = 0; i < 300; i += 2) traffic.remove(`car${i}`);
     for (let i = 0; i < 3000; i++) traffic.step(1 / 30);
     expect(traffic.get('car0')).toBeUndefined();
     expect(traffic.get('car1')).toBeDefined();

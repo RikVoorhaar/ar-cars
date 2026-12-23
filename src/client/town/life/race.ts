@@ -33,6 +33,7 @@ import {
 import { Consist } from './railConsist.ts';
 import { RailRun } from './railRun.ts';
 import { trackShape } from './railTrack.ts';
+import { headlights, tailLights } from './shine.ts';
 import { sculpt } from './sculpt.ts';
 import { Track } from './track.ts';
 
@@ -47,8 +48,8 @@ function createBullet(world: World, race: RaceTown): Update {
   const length = plans.reduce((sum, p) => sum + p.length + BULLET_GAP, -BULLET_GAP);
   const CRUISE = 3.2;
   const run = new RailRun(race.line, { trains: 1, length, cruise: CRUISE, pace: () => RACE_PACE });
-  stage.part(trackShape(run.track, { sleeper: 0x9aa0ae, bed: 0xcfd3dc })).fix();
-  for (const points of race.links) stage.part(trackShape(new Track(points, false))).fix();
+  stage.part(trackShape(run.track, { sleeper: 0x9aa0ae, bed: 0xcfd3dc })).clear();
+  for (const points of race.links) stage.part(trackShape(new Track(points, false))).clear();
   const consist = new Consist(world, plans, BULLET_GAP);
   const train = run.trains[0]!;
   const spot = newVector();
@@ -101,6 +102,8 @@ function createRacers(world: World): Update {
         part: stage.part(racerWheel(r, livery.accent), { parent: body }).at(side, r, z),
       })),
     );
+    headlights(world, body, { front: 1, width: 0.8, y: 0.3 });
+    tailLights(world, body, -1, 0.8, 0.35);
     const fire = stage.part(flame(), { parent: body }).at(0, 0.27, -1.05);
     const tune = 1 + ((i * 2) % 5) * 0.09;
     const hop = new Hop(2);

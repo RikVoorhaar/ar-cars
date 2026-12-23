@@ -1,8 +1,10 @@
 import type { CarRecord, LiveMessage } from '../shared/api.ts';
+import { TEXTURE } from '../shared/page.ts';
 import { FLEET, STARTERS, TOWN_BUSES } from '../shared/starters.ts';
 import { vehicleById } from '../shared/vehicles/index.ts';
 import type { Town } from './town/types.ts';
 import { createVehicle } from './vehicle/createVehicle.ts';
+import type { Vehicle } from './vehicle/types.ts';
 import { vividDrawing } from './vehicle/vivid.ts';
 
 /** The port's own boats make room when there are more scanned ones than this can hold. */
@@ -18,6 +20,8 @@ export class Garage {
   /** Every car the server knows, oldest first. */
   cars: CarRecord[] = [];
   private inTown = new Set<string>();
+  /** What was built for each car in town, and which drawing is on it. */
+  private built = new Map<string, { vehicles: Vehicle[]; drawingUrl: string }>();
   private greeted = false;
   private queue: Promise<void> = Promise.resolve();
 
@@ -26,7 +30,7 @@ export class Garage {
     private onChange: (cars: CarRecord[]) => void,
   ) {}
 
-  handle(m: LiveMessage): void {
+  handle(m: Exclude<LiveMessage, { type: 'climate' }>): void {
     switch (m.type) {
       case 'hello': {
         const known = new Set(this.cars.map((c) => c.id));
@@ -87,10 +91,12 @@ export class Garage {
 
   private apply(car: CarRecord, entrance: boolean): void {
     if (car.parked) this.leave(car.id);
+    else if (this.built.has(car.id)) void this.repaint(car);
     else if (!this.inTown.has(car.id)) void this.enter(car, entrance);
   }
 
   private leave(id: string): void {
+    this.built.delete(id);
     if (this.inTown.delete(id)) this.town.removeCar(id);
   }
 
@@ -105,24 +111,65 @@ export class Garage {
     if (!def) return;
     this.inTown.add(car.id);
     try {
-      const loaded = await loadImage(car.drawingUrl);
+      const image = await this.picture(car);
       await this.turn();
       // It may have been removed or parked while the drawing was loading.
-      if (!this.inTown.has(car.id)) return;
-      // The town's own cars are bright already.
-      const scanned = this.cars.some((c) => c.id === car.id);
-      const image = scanned ? vividDrawing(loaded) : loaded;
+      if (!this.inTown.has(car.id) || this.built.has(car.id)) return;
+      const vehicles = [createVehicle(def, image)];
+      if (def.rail?.role === 'unit') vehicles.push(createVehicle(def, image, { lights: 'rear' }));
+      this.built.set(car.id, { vehicles, drawingUrl: car.drawingUrl });
       if (def.rail) {
-        const cars = [createVehicle(def, image)];
-        if (def.rail.role === 'unit') cars.push(createVehicle(def, image));
-        this.town.addTrain(car.id, cars, def.rail, { entrance });
-      } else if (def.boat) this.town.addBoat(car.id, createVehicle(def, image), { entrance });
-      else this.town.addCar(car.id, createVehicle(def, image), { entrance });
+        this.town.addTrain(car.id, vehicles, def.rail, { entrance });
+      } else if (def.boat) this.town.addBoat(car.id, vehicles[0]!, { entrance });
+      else this.town.addCar(car.id, vehicles[0]!, { entrance });
+      // It may have been changed in the meantime.
+      const now = this.cars.find((c) => c.id === car.id);
+      if (now) void this.repaint(now);
     } catch (e) {
       console.error('Could not load car', car.id, e);
       this.inTown.delete(car.id);
     }
   }
+
+  /** A changed drawing goes on the car while it keeps driving. */
+  private async repaint(car: CarRecord): Promise<void> {
+    const mine = this.built.get(car.id);
+    if (!mine || mine.drawingUrl === car.drawingUrl) return;
+    const before = mine.drawingUrl;
+    mine.drawingUrl = car.drawingUrl;
+    try {
+      const image = await this.picture(car);
+      await this.turn();
+      if (this.built.get(car.id) !== mine || mine.drawingUrl !== car.drawingUrl) return;
+      for (const vehicle of mine.vehicles) {
+        vehicle.repaint(image);
+        vehicle.hop();
+      }
+    } catch (e) {
+      console.error('Could not load the new drawing', car.id, e);
+      if (mine.drawingUrl === car.drawingUrl) mine.drawingUrl = before;
+    }
+  }
+
+  /** Scans are made brighter. The town's own cars and those drawn in the app are bright already. */
+  private async picture(car: Drivable): Promise<TexImageSource> {
+    const image = await loadImage(car.drawingUrl);
+    const scanned = this.cars.some((c) => c.id === car.id && !c.drawn);
+    return scanned ? vividDrawing(image) : image;
+  }
+}
+
+/** The drawing on a car as it looks in town, to go on drawing on it. */
+export async function loadPicture(car: CarRecord): Promise<ImageData> {
+  const image = await loadImage(car.drawingUrl);
+  let canvas: HTMLCanvasElement;
+  if (car.drawn) {
+    canvas = document.createElement('canvas');
+    canvas.width = TEXTURE.width;
+    canvas.height = TEXTURE.height;
+    canvas.getContext('2d')!.drawImage(image, 0, 0);
+  } else canvas = vividDrawing(image);
+  return canvas.getContext('2d')!.getImageData(0, 0, TEXTURE.width, TEXTURE.height);
 }
 
 async function loadImage(url: string): Promise<HTMLImageElement> {

@@ -1,5 +1,6 @@
 import type { LifeSound } from '../../audio.ts';
-import { Hop, TO_CAMERA, Wander, type World } from './common.ts';
+import { Hop, newVector, TO_CAMERA, Wander, type World } from './common.ts';
+import { Sleep } from './sleep.ts';
 import { sculpt, type Sculpt } from './sculpt.ts';
 import type { Part } from './stage.ts';
 
@@ -17,6 +18,7 @@ interface Design {
 }
 
 const EYE = 0x2b2430;
+const spot = newVector();
 
 const legs = (color: number, x: number, r: number, h: number, hoof = color): Sculpt => {
   const s = sculpt();
@@ -27,7 +29,27 @@ const legs = (color: number, x: number, r: number, h: number, hoof = color): Scu
   return s;
 };
 
+/** Closed eyes for a head, see `face`. */
+const eyesOf = new WeakMap<Sculpt, readonly [x: number, y: number, z: number, r: number]>();
+function closedEyes(head: Sculpt, color: number): Sculpt {
+  const [x, y, z, r] = eyesOf.get(head)!;
+  const s = sculpt();
+  for (const side of [-1, 1])
+    s.dot(r * 1.45, color, side * x, y, z, [0.9, 1.1, 0.9]).box(
+      r * 2.2,
+      r * 0.5,
+      r * 0.6,
+      EYE,
+      side * x,
+      y - r * 0.2,
+      z + r * 1.3,
+    );
+  return s;
+}
+const LIDS = { cow: 0xf1e4e4, pig: 0xff8fa8, sheep: 0x5a4a58, chicken: 0xffffff, dog: 0xc98a4f };
+
 function face(s: Sculpt, x: number, y: number, z: number, r: number): Sculpt {
+  eyesOf.set(s, [x, y, z, r]);
   for (const side of [-1, 1]) s.dot(r, EYE, side * x, y, z, [0.8, 1.2, 0.8]);
   return s;
 }
@@ -229,6 +251,8 @@ export class Animal {
   private stride = 0;
   private time: number;
   private excited = 0;
+  private readonly sleep: Sleep;
+  private readonly lids: Part;
 
   constructor(
     private readonly world: World,
@@ -242,17 +266,26 @@ export class Animal {
     this.root = stage.part(null, { parent });
     this.body = stage.part(this.design.body, { parent: this.root, shadow: true });
     const [y, z] = this.design.neck;
+    const closed = closedEyes(this.design.head, LIDS[species]);
     this.head = stage.part(this.design.head, { parent: this.body, shadow: true }).at(0, y, z);
     this.legs = this.design.legs.map((l) =>
       stage.part(l.shape, { parent: this.root }).at(0, l.y, l.z),
     );
     this.time = random() * 30;
+    this.sleep = new Sleep(world, species === 'dog');
+    this.lids = stage.part(closed, { parent: this.head });
+    this.lids.visible = false;
   }
 
   tap(): void {
     this.hop.bounce();
     this.excited = 0.9;
+    this.sleep.wake();
     this.world.play(this.design.sound, this.seed);
+  }
+
+  get asleep(): boolean {
+    return this.sleep.asleep;
   }
 
   get busy(): boolean {
@@ -279,6 +312,18 @@ export class Animal {
       this.excited > 0
         ? -0.4 + Math.sin(this.time * 24) * 0.12
         : down * this.design.graze + (down > 0.5 ? Math.sin(this.time * 9) * 0.07 : 0);
+    const asleep = this.sleep.update(dt, () =>
+      this.root.locate(spot, 0.1, this.design.height + 0.45, 0.2),
+    );
+    this.lids.visible = asleep;
+    if (asleep) {
+      // The head hangs down a little, and it breathes slowly.
+      this.head.rx += (0.45 - this.head.rx) * (1 - Math.exp(-3 * dt));
+      this.head.ry = 0;
+      this.body.sy = 1 + Math.sin(this.time * 1.5) * 0.03;
+      return;
+    }
+    this.body.sy = 1;
     this.head.rx += (target - this.head.rx) * (1 - Math.exp(-9 * dt));
     this.head.ry = down ? 0 : Math.sin(this.time * 0.9) * 0.3;
   }
@@ -301,7 +346,7 @@ export function grazing(
   });
   return (dt) => {
     const before = wander.walked;
-    if (!animal.busy) wander.update(dt);
+    if (!animal.busy && !animal.asleep) wander.update(dt);
     const { root } = animal;
     root.x = wander.x;
     root.z = wander.z;

@@ -1,9 +1,12 @@
 import * as THREE from 'three';
 import type { LifeSound } from '../../audio.ts';
+import type { Season } from '../../../shared/climate.ts';
 import type { Effects } from '../effects.ts';
 import type { CityLayout, CrossingControl, Site, TapTarget } from '../layoutTypes.ts';
+import type { Mood } from '../mood.ts';
 import type { Random } from '../random.ts';
 import type { Bits } from './bits.ts';
+import type { Fireworks } from './night.ts';
 import { sculpt } from './sculpt.ts';
 import type { SharedCrossing } from './overpass.ts';
 import type { Lock } from './railRun.ts';
@@ -12,12 +15,22 @@ import type { Part, Stage } from './stage.ts';
 /** What every lively thing is made with. */
 export interface World {
   stage: Stage;
+  /** Lights that only show in the dark. Their parents may be parts of any stage. */
+  glow: Stage;
+  /**
+   * The same world, for what is only there in one season: it has a stage of its own that is hidden
+   * at other times. Null where there are no seasons.
+   */
+  during: ((season: Season) => World) | null;
+  /** The time of day, the season and the weather. */
+  mood: Mood;
   bits: Bits;
+  fireworks: Fireworks;
   effects: Effects;
   layout: CityLayout;
   crossings: CrossingControl;
-  /** The street that both the railway and the S-train cross. */
-  overpass: SharedCrossing | null;
+  /** The streets that both the railway and the S-train cross, as in the layout. */
+  overpasses: readonly SharedCrossing[];
   /** How many times faster everything on rails and on water goes at this moment. */
   pace(): number;
   /** For each place where the railway and the S-train cross. */

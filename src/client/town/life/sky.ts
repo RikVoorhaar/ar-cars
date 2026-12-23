@@ -1,7 +1,9 @@
 import { BRIGHT, ease, Hop, newVector, PALETTE } from './common.ts';
 import type { Actor, World } from './common.ts';
 import { striped } from './fair.ts';
+import { lantern } from './shine.ts';
 import { sculpt } from './sculpt.ts';
+import type { TapTarget } from '../layoutTypes.ts';
 import type { Part } from './stage.ts';
 
 const BIRDS = 6;
@@ -99,6 +101,14 @@ export function createSky(world: World): Actor {
       parent: craft,
     })
     .at(0, 0, 0.83);
+  // Red, green and white lights at night, and the balloon glows from within.
+  for (const [x, color] of [
+    [-1.25, 0xff4a3a],
+    [1.25, 0x4aff7a],
+    [0, 0xffffff],
+  ] as const)
+    lantern(world, craft, 0.4, color).at(x, 0.1, x ? 0.2 : -0.85);
+  lantern(world, balloon, 2.1, 0xff8a3a).at(0, 2.5, 0);
   let way = random() * 6;
   let roll = 0;
   let trail = 0;
@@ -133,7 +143,7 @@ export function createSky(world: World): Actor {
   });
   let sweep = 2;
   let flurry = 0;
-  world.tappable(flock[0]!.body, 0, 0.6, () => {
+  const flockTarget = world.tappable(flock[0]!.body, 0, 0.6, () => {
     flurry = 1.6;
     world.play('tweet', 'flock');
   });
@@ -166,8 +176,9 @@ export function createSky(world: World): Actor {
       y: site.y,
       t: random() * 50,
       dance: 0,
+      target: null as TapTarget | null,
     };
-    world.tappable(body, 0, 0.24, () => {
+    b.target = world.tappable(body, 0, 0.24, () => {
       b.dance = 1.5;
       world.play('twinkle', `butterfly${i}`);
       bits.heart(body.x, body.y, body.z, 1);
@@ -223,9 +234,12 @@ export function createSky(world: World): Actor {
         else bits.puff(spot.x, spot.y, spot.z, 0.22, 0xffffff, 0.05);
       }
 
+      flockTarget.off = world.mood.night;
       if (flurry > 0) flurry -= dt;
       sweep = (sweep - (dt * (flurry > 0 ? 4.6 : 2.2)) / (wide * 0.3)) % (Math.PI * 2);
       flock.forEach(({ body, wings }, i) => {
+        // They sleep at night; the bats take over.
+        body.visible = !world.mood.night;
         const row = Math.ceil(i / 2);
         const side = i % 2 ? 1 : -1;
         const a = sweep + row * 0.032;
@@ -247,6 +261,9 @@ export function createSky(world: World): Actor {
         b.t += dt;
         if (b.dance > 0) b.dance -= dt;
         const { body, wings, t } = b;
+        const { share, night } = world.mood;
+        body.visible = !night && share.spring + share.summer > 0.5;
+        b.target!.off = !body.visible;
         const wild = b.dance > 0 ? 1 : 0;
         const x = b.x + Math.sin(t * 0.7) * 0.8 + Math.sin(t * 2.3) * 0.25;
         const z = b.z + Math.cos(t * 0.53) * 0.6 + Math.sin(t * 1.9) * 0.2;

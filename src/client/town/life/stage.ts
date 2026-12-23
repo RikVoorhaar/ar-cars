@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { addTint, createTintUniforms, guessKind, type TintUniforms } from '../tint.ts';
+import { glowMaterial } from '../glow.ts';
 import type { Sculpt } from './sculpt.ts';
 
 /**
@@ -30,6 +32,8 @@ export class Part {
   readonly world = new Float32Array(12);
   /** Never moves again after its first frame. */
   still = false;
+  /** Has no seasons, and no snow on it, although it stands still. */
+  bare = false;
   settled = false;
   shown = true;
 
@@ -58,6 +62,11 @@ export class Part {
   fix(): this {
     this.still = true;
     return this;
+  }
+  /** Like `fix`, for what is kept free of snow. */
+  clear(): this {
+    this.bare = true;
+    return this.fix();
   }
   tint(color: number, brightness = 1): this {
     scratch.set(color);
@@ -138,6 +147,15 @@ function partGeometry(source: THREE.BufferGeometry, slot: number): THREE.BufferG
     source.getAttribute('color')?.clone() ??
       new THREE.BufferAttribute(new Float32Array(count * 3), 3),
   );
+  const colors = geometry.getAttribute('color');
+  const looks = new Uint8Array(count * 4);
+  for (let i = 0; i < count; i++) {
+    looks[i * 4] = source.userData.facing
+      ? 100
+      : guessKind(scratch.fromBufferAttribute(colors, i).getHex());
+    looks[i * 4 + 1] = (slot * 97) % 256;
+  }
+  geometry.setAttribute('look', new THREE.BufferAttribute(looks, 4));
   geometry.setAttribute('part', new THREE.BufferAttribute(new Float32Array(count).fill(slot), 1));
   return geometry;
 }
@@ -148,15 +166,19 @@ const triangles = (geometries: readonly THREE.BufferGeometry[]) =>
 const LOOKUP = /* glsl */ `
 attribute float part;
 uniform highp sampler2D partData;
+uniform float grown;
 mat4 partMatrix;
 vec3 partTint;
+float partStill;
 void readPart() {
   int i = int(part + 0.5) * ${TEXELS};
   ivec2 at = ivec2(i % ${WIDTH}, i / ${WIDTH});
   vec4 r0 = texelFetch(partData, at, 0);
   vec4 r1 = texelFetch(partData, at + ivec2(1, 0), 0);
   vec4 r2 = texelFetch(partData, at + ivec2(2, 0), 0);
-  partTint = texelFetch(partData, at + ivec2(3, 0), 0).rgb;
+  vec4 r3 = texelFetch(partData, at + ivec2(3, 0), 0);
+  partTint = r3.rgb;
+  partStill = r3.a;
   partMatrix = transpose(mat4(r0, r1, r2, vec4(0.0, 0.0, 0.0, 1.0)));
 }
 `;
@@ -181,6 +203,16 @@ export class Stage {
   private data = new Float32Array(0);
   private texture: THREE.DataTexture | null = null;
   private readonly trash: { dispose(): void }[] = [];
+
+  /**
+   * One that glows adds light to what is behind it, but only in the dark. `grown` goes from 0, when
+   * all of it is hidden, to 1.
+   */
+  constructor(
+    private readonly tint: TintUniforms = createTintUniforms(),
+    private readonly glows = false,
+    private readonly grown: { value: number } = { value: 1 },
+  ) {}
 
   /** Without a shape it is only a handle to move its children by. Parents come before children. */
   part(shape: Sculpt | null, { parent = null, shadow = false }: PartOptions = {}): Part {
@@ -207,6 +239,7 @@ export class Stage {
     this.texture = texture;
     const inject = (shader: THREE.WebGLProgramParametersWithUniforms) => {
       shader.uniforms.partData = { value: texture };
+      shader.uniforms.grown = this.grown;
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', `#include <common>\n${LOOKUP}`)
         .replace('#include <uv_vertex>', 'readPart();\n#include <uv_vertex>')
@@ -217,15 +250,36 @@ export class Stage {
         )
         .replace(
           '#include <begin_vertex>',
-          '#include <begin_vertex>\ntransformed = (partMatrix * vec4(transformed, 1.0)).xyz;',
+          '#include <begin_vertex>\n' +
+            // A soft disc of light faces the camera as it was made, whatever way its part turns.
+            (glows
+              ? 'transformed = look.x > 99.0 ? partMatrix[3].xyz + transformed * length(partMatrix[0].xyz) : (partMatrix * vec4(transformed, 1.0)).xyz;'
+              : 'transformed = (partMatrix * vec4(transformed, 1.0)).xyz;') +
+            '\ntransformed = mix(partMatrix[3].xyz, transformed, grown);',
         );
     };
-    const material = new THREE.MeshLambertMaterial({
-      vertexColors: true,
-      side: THREE.DoubleSide,
-    });
-    material.onBeforeCompile = inject;
-    material.customProgramCacheKey = () => 'life-stage';
+    const { glows, tint } = this;
+    const material = glows
+      ? glowMaterial()
+      : new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+    material.onBeforeCompile = (shader) => {
+      // Only what never moves has a season: grass, trees and roofs, but no green frogs.
+      if (!glows) addTint(shader, tint, 'partStill', '(partMatrix * vec4(position, 1.0)).xyz');
+      else {
+        shader.uniforms.tintDark = tint.tintDark;
+        shader.vertexShader = shader.vertexShader
+          .replace(
+            '#include <common>',
+            '#include <common>\nuniform float tintDark;\nattribute vec4 look;',
+          )
+          .replace(
+            '#include <color_vertex>',
+            '#include <color_vertex>\nvColor.rgb *= smoothstep(0.3, 0.8, tintDark);',
+          );
+      }
+      inject(shader);
+    };
+    material.customProgramCacheKey = () => (glows ? 'life-glow' : 'life-stage');
     const depth = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide });
     depth.onBeforeCompile = inject;
     depth.customProgramCacheKey = () => 'life-stage-depth';
@@ -252,7 +306,8 @@ export class Stage {
       // The parts are all over town, whatever the bounds of the merged shape say.
       mesh.frustumCulled = within !== undefined;
       if (within) geometry.boundingSphere = within;
-      mesh.receiveShadow = true;
+      mesh.receiveShadow = !glows;
+      if (glows) mesh.renderOrder = 2;
       mesh.matrixAutoUpdate = false;
       this.object.add(mesh);
       this.trash.push(geometry);
@@ -276,6 +331,15 @@ export class Stage {
 
   /** Works out where everything is and hands it to the graphics card. */
   update(): void {
+    if (this.glows) {
+      this.object.visible = this.tint.tintDark.value > 0.3;
+      if (!this.object.visible) return;
+    }
+    if (this.grown.value === 0) {
+      this.object.visible = false;
+      return;
+    }
+    this.object.visible = true;
     const { data, parts } = this;
     for (let i = 0; i < parts.length; i++) {
       const part = parts[i]!;
@@ -301,6 +365,7 @@ export class Stage {
       data[at + 12] = part.red;
       data[at + 13] = part.green;
       data[at + 14] = part.blue;
+      data[at + 15] = part.still && !part.bare ? 1 : 0;
     }
     if (this.texture) this.texture.needsUpdate = true;
   }

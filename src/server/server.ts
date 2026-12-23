@@ -1,7 +1,8 @@
 import type { ServerWebSocket } from 'bun';
-import type { AppConfig, LiveMessage } from '../shared/api.ts';
+import type { AppConfig, CarRecord, LiveMessage } from '../shared/api.ts';
 import { TEXTURE } from '../shared/page.ts';
 import { VEHICLE_TYPES, type VehicleType } from '../shared/vehicles/types.ts';
+import { changeClimate, SEASONS, type ClimateChange } from '../shared/climate.ts';
 import { DebugScans } from './debug-scans.ts';
 import { inspectImage } from './images.ts';
 import { serveStatic } from './static.ts';
@@ -55,11 +56,13 @@ export function createServer(options: ServerOptions): RunningServer {
     const form = await readForm(request, MAX_DRAWING_BYTES);
     const vehicleType = form.get('vehicleType');
     if (!isVehicleType(vehicleType)) throw new HttpError(400, 'Unknown vehicleType');
-    const { bytes, info } = await readImage(form.get('drawing'), 'drawing', MAX_DRAWING_BYTES);
-    if (info.width !== TEXTURE.width || info.height !== TEXTURE.height) {
-      throw new HttpError(400, `The drawing must be ${TEXTURE.width}x${TEXTURE.height}`);
-    }
-    const { car, parked } = await store.add(vehicleType, info.kind, bytes);
+    const { bytes, info } = await readDrawing(form);
+    const { car, parked } = await store.add(
+      vehicleType,
+      info.kind,
+      bytes,
+      form.get('drawn') === '1',
+    );
     broadcast({ type: 'car-added', car });
     for (const other of parked) broadcast({ type: 'car-updated', car: other });
     return Response.json(car, { status: 201 });
@@ -84,8 +87,30 @@ export function createServer(options: ServerOptions): RunningServer {
     return new Response(null, { status: 204 });
   }
 
-  function getDrawing(id: string): Response {
-    const drawing = store.drawing(id);
+  async function redraw(request: Request, id: string): Promise<Response> {
+    const { bytes, info } = await readDrawing(await readForm(request, MAX_DRAWING_BYTES));
+    return changed(await store.redraw(id, info.kind, bytes));
+  }
+
+  function changed(car: CarRecord | undefined): Response {
+    if (!car) throw new HttpError(404, 'No such car');
+    broadcast({ type: 'car-updated', car });
+    return Response.json(car);
+  }
+
+  async function setClimate(request: Request): Promise<Response> {
+    checkLength(request, MAX_JSON_BYTES);
+    const change: unknown = await request.json().catch(() => undefined);
+    if (!isClimateChange(change)) throw new HttpError(400, 'Invalid climate');
+    const now = Date.now();
+    const climate = changeClimate(store.climate, change, now);
+    store.climate = climate;
+    broadcast({ type: 'climate', climate, now });
+    return Response.json(climate);
+  }
+
+  function getDrawing(id: string, version: string | null): Response {
+    const drawing = store.drawing(id, version === null ? undefined : Number(version));
     if (!drawing) throw new HttpError(404, 'No such car');
     return new Response(Bun.file(drawing.path), {
       headers: {
@@ -127,15 +152,25 @@ export function createServer(options: ServerOptions): RunningServer {
       allow(method, 'GET', 'HEAD', 'POST');
       return method === 'POST' ? addCar(request) : Response.json(store.list());
     }
-    const car = /^\/api\/cars\/([0-9a-f-]{36})(\/drawing)?$/.exec(pathname);
+    const car = /^\/api\/cars\/([0-9a-f-]{36})(\/drawing|\/restore)?$/.exec(pathname);
     if (car) {
       const id = car[1]!;
+      if (car[2] === '/restore') {
+        allow(method, 'POST');
+        return changed(store.restore(id));
+      }
       if (car[2]) {
-        allow(method, 'GET', 'HEAD');
-        return getDrawing(id);
+        allow(method, 'GET', 'HEAD', 'PUT');
+        return method === 'PUT'
+          ? redraw(request, id)
+          : getDrawing(id, new URL(request.url).searchParams.get('v'));
       }
       allow(method, 'PATCH', 'DELETE');
       return method === 'PATCH' ? updateCar(request, id) : removeCar(id);
+    }
+    if (pathname === '/api/climate') {
+      allow(method, 'PATCH');
+      return setClimate(request);
     }
     if (pathname === '/api/debug/scans') {
       allow(method, 'POST');
@@ -192,7 +227,12 @@ export function createServer(options: ServerOptions): RunningServer {
         // Both happen in the same tick as each other, so no change can fall in between.
         ws.subscribe(LIVE_TOPIC);
         sockets.add(ws);
-        const hello: LiveMessage = { type: 'hello', cars: store.list() };
+        const hello: LiveMessage = {
+          type: 'hello',
+          cars: store.list(),
+          climate: store.climate,
+          now: Date.now(),
+        };
         ws.send(JSON.stringify(hello));
       },
       message() {
@@ -266,6 +306,28 @@ async function readImage(value: unknown, field: string, maxBytes: number) {
   const info = inspectImage(bytes);
   if (!info) throw new HttpError(400, `The ${field} must be a PNG or JPEG`);
   return { bytes, info };
+}
+
+async function readDrawing(form: Awaited<ReturnType<typeof readForm>>) {
+  const image = await readImage(form.get('drawing'), 'drawing', MAX_DRAWING_BYTES);
+  const { width, height } = image.info;
+  if (width !== TEXTURE.width || height !== TEXTURE.height)
+    throw new HttpError(400, `The drawing must be ${TEXTURE.width}x${TEXTURE.height}`);
+  return image;
+}
+
+function isClimateChange(value: unknown): value is ClimateChange {
+  if (typeof value !== 'object' || value === null) return false;
+  const { time, season, autoDay, autoSeason, ...rest } = value as Record<string, unknown>;
+  const optional = (v: unknown, options: readonly unknown[]) =>
+    v === undefined || options.includes(v);
+  return (
+    Object.keys(rest).length === 0 &&
+    optional(time, ['day', 'night']) &&
+    optional(season, SEASONS) &&
+    optional(autoDay, [true, false]) &&
+    optional(autoSeason, [true, false])
+  );
 }
 
 function isVehicleType(value: unknown): value is VehicleType {

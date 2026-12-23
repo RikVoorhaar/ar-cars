@@ -1,9 +1,7 @@
-# Plan: day and night, seasons, a farm, and a drawing tool
+# Day and night, seasons, a farm, and a drawing tool
 
-Status: **agreed in questions and answers, waiting for the go signal.** Nothing here is built yet.
+Status: **built.** This is the plan as agreed beforehand.
 Lines marked with (assumed) were not asked about; they are choices that can still be changed.
-
-Everything is delivered as one update.
 
 ## 1. Main screen
 
@@ -54,9 +52,12 @@ Everything is delivered as one update.
 - Streets and tracks are clear of snow, so that the map stays readable.
 - The pond freezes and people skate on it. The river gets ice along its edges. The sea and the port
   stay open, so boats keep sailing.
-- Christmas and Sinterklaas are **mixed and there at the same time, every winter**: a lit tree on the
-  square, lights along the streets, a sleigh in the sky at night, a steamboat with presents in the
-  harbor and a white horse on the roofs. Helpers wear bright clothes and have ordinary faces. (assumed)
+- The winter holidays are **mixed and there at the same time, every winter**: Sinterklaas with his white
+  horse and a pakjesboot full of presents in the harbor (no helpers), Santa with a sleigh and reindeer
+  in the sky, Ded Moroz with a snowy owl near the Orthodox church, a lit tree on the square and lights along
+  the streets.
+- A new **Orthodox church** with onion domes stands in town all year. Each tap rings the next note of
+  Kalinka, a folk song, like the other church does with Frère Jacques.
 - All areas take part, **except for the Halloween neighborhood**, which has no seasons.
 - People only get a few accessories: hats and scarves in winter, sun hats in summer, umbrellas in rain.
 - **Scanned and drawn vehicles never change**, apart from their lights at night.

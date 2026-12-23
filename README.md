@@ -1,6 +1,6 @@
 # AR Cars
 
-Color a car, a train or a boat on paper, scan it, and watch it drive around a toy town.
+Color a car, a train or a boat on paper or on the screen, and watch it drive around a toy town.
 
 AR Cars is a small web app made for a 3-year-old with an iPad or iPhone. Every printed page has
 markers in its corners, so the camera knows which vehicle it sees. The drawing becomes the paint
@@ -8,18 +8,23 @@ of a 3D vehicle with spinning wheels, and it shows up live on every device that 
 
 ## How to play
 
-1. **Print** a coloring page (A4, landscape). Tap the blue printer button, tap a page and
-   choose Print. Photocopies work too.
+1. **Print** a coloring page (A4, landscape). Tap the car button at the top left, pick a
+   vehicle and choose Print. Photocopies work too.
 2. **Color** the vehicle. Keep the four corner markers clean and visible.
-3. **Scan** it: tap the big camera button and hold the page in view. The picture is taken by itself.
-4. **Tap** the car. Honk! People, animals, buildings, trains and more react too.
-5. **Explore** the city: drag to move around, pinch to zoom. Tap a train and the view follows it
+3. **Scan** it: tap the car button, then the camera, and hold the page in view. The picture is taken by itself.
+4. **Or draw** on the screen: pick a vehicle and tap the pencil. There is a pen, fill, stickers and
+   an eraser. An unfinished drawing waits until next time.
+5. **Tap** the car. Honk! People, animals, buildings, trains and more react too.
+6. **Explore** the city: drag to move around, pinch to zoom. Tap a train and the view follows it
    until you drag. There are five railways, a rail yard, a sea port, a zoo with over 40 kinds of
    animals, a Halloween neighborhood where it is always evening, a racing circuit where cars and
-   trains go 2.5 times as fast, and a construction site behind a level crossing.
-6. **Find the butterflies** hiding around town. Ten make a full collection, and then all
-   cars, trains and boats go twice as fast in a cloud of confetti. Stuck? Tap the
-   butterfly counter for a hint.
+   trains go 2.5 times as fast, a construction site behind a level crossing, and a farm whose fields
+   change with the seasons.
+7. **Find the animals** hiding around town: frogs in spring, butterflies in summer, beetles in
+   autumn and birds in winter. Ten make a full collection, and then all cars, trains and boats go
+   twice as fast in a cloud of confetti. Stuck? Tap the counter for a hint.
+8. **Change the time**: tap the sun or moon at the top right for day, night and the four seasons.
+   By itself a toy day takes about 25 minutes, and each day is a new season.
 
 Trains can be colored too. A steam engine picks up the carriages and wagons you scan. The red
 train, the metro and the tram each drive on their own line. Boats show up in the port and set sail.
@@ -29,6 +34,9 @@ train that rests in the rail yard, or a boat in the port, to send it off. The ne
 along takes a rest in its place.
 
 Every scan adds a new car. When the town gets busy, the oldest cars park in the garage.
+
+The parent menu (hold its button) can delete cars, edit a drawing or put back the version before it, and stop
+the clock or the seasons.
 
 ## Run it with Docker
 
@@ -68,7 +76,7 @@ If the top of the screen looks blurred, the icon is from an older version: remov
 
 ## Your data
 
-Everything is in `data/`, which git ignores: `ar-cars.sqlite` (the list of cars), `drawings/` and,
+Everything is in `data/`, which git ignores: `ar-cars.sqlite` (the list of cars and the clock), `drawings/` and,
 if enabled, `debug-scans/`. To make a backup, stop the app so that the database is complete on disk:
 
 ```sh
@@ -108,6 +116,8 @@ Outside Docker the server also reads `PORT` (default `3017`), `HOST` (default `1
   colors are corrected there, and only the flattened drawing is uploaded (unless `DEBUG_SCANS` is on).
 - **Vehicles:** one definition per vehicle produces both the printed outline and the 3D body, so the
   coloring lands in the right place.
+- **Seasons and night:** the graphics chip recolors one town. The server keeps the clock, so all
+  devices show the same time and weather. See [the plan](docs/seasons-and-drawing.md).
 - **Server:** Bun with SQLite, and WebSockets for live updates.
 
 The code is in `src/client`, `src/server` and `src/shared`. See [REQUIREMENTS.md](REQUIREMENTS.md)

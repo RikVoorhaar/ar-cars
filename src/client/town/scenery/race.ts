@@ -5,7 +5,8 @@ import { isInSite } from '../site.ts';
 import type { Random } from '../random.ts';
 import type { Builder } from './builder.ts';
 import { COLORS, FLOWERS, nth, pick } from './colors.ts';
-import { isFree } from './ground.ts';
+import { isFree, isTrack } from './ground.ts';
+import { addFloodlight } from './props.ts';
 import { addBush, addFlower, addTree } from './plants.ts';
 
 const { country: OUT } = HEIGHT;
@@ -289,6 +290,16 @@ function addPaddock(b: Builder): void {
       -a,
     );
   }
+
+  for (const [x, z] of [
+    [pits.x - pits.width / 2 - 0.9, pits.z + 1],
+    [tower.x + 1.6, tower.z],
+    [-15.2, -72],
+    [-26, -59],
+    [-32, -76],
+    [-9.4, -76],
+  ] as const)
+    if (!isTrack(x, z)) addFloodlight(b, x, OUT, z);
 
   // Flags in all colors along the way in.
   [-9.8, -4.3, -16.8, -23, -29.2].forEach((x, i) => {

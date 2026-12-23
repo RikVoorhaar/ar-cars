@@ -96,12 +96,19 @@ const noteShape = () =>
     .box(0.07, 0.75, 0.07, 0xffffff, 0.06, 0.05, 0)
     .box(0.3, 0.12, 0.07, 0xffffff, 0.18, 0.36, 0, [0, 0, -0.5]);
 
+const zShape = () =>
+  sculpt()
+    .box(0.5, 0.12, 0.08, 0xffffff, 0, 0.24, 0)
+    .box(0.5, 0.12, 0.08, 0xffffff, 0, -0.24, 0)
+    .box(0.58, 0.12, 0.08, 0xffffff, 0, 0, 0, [0, 0, 0.79]);
+
 const SOAP = [0xffffff, 0xd3f1ff, 0xa9e4ff, 0xffd6ec, 0xe3d4ff, 0xd2fbe4] as const;
 
 /** Hearts, music notes, smoke, soap and water: small pools that never run out. */
 export class Bits {
   private readonly hearts: Pool;
   private readonly notes: Pool;
+  private readonly letters: Pool;
   private readonly puffs: Pool;
   private readonly drops: Pool;
   private readonly bubbles: Pool;
@@ -112,6 +119,7 @@ export class Bits {
   ) {
     this.hearts = new Pool(stage, heartShape, 18, true);
     this.notes = new Pool(stage, noteShape, 16, true);
+    this.letters = new Pool(stage, zShape, 26, true);
     this.puffs = new Pool(
       stage,
       () => sculpt().ball(0.5, 0xffffff, 0, 0, 0, undefined, 6),
@@ -153,6 +161,19 @@ export class Bits {
       bit.vy = 1.2 + this.random() * 0.7;
       bit.sway = 0.4;
     }
+  }
+
+  /** A letter Z from somebody who sleeps. */
+  zzz(x: number, y: number, z: number): void {
+    const bit = this.letters.take(x, y, z);
+    bit.part.tint(0xdfe8ff, 1.6);
+    bit.life = 2.4;
+    bit.size = 0.24;
+    bit.grow = 1;
+    bit.vx = 0.16;
+    bit.vz = -0.16;
+    bit.vy = 0.42;
+    bit.sway = 0.25;
   }
 
   puff(x: number, y: number, z: number, size = 0.4, color = 0xffffff, spread = 0.3): void {
@@ -198,6 +219,7 @@ export class Bits {
     this.bubbles.update(dt);
     this.hearts.update(dt);
     this.notes.update(dt);
+    this.letters.update(dt);
     this.puffs.update(dt);
     this.drops.update(dt);
   }

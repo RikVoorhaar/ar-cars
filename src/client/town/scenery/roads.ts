@@ -259,7 +259,10 @@ export function addStreets(b: Builder, network: Network): void {
     b.ribbon(shifted(line, -half), 0, shifted(line, half), 0, COLORS.road);
   }
   NODES.forEach((node, i) => {
-    if (node.kind !== 'tunnel') into(node).polygon(simplify(junctionOutline(i)), COLORS.road, 0);
+    // A crossing on the arm of a junction is part of that one.
+    const own = !NODES.some((n) => n.far?.over === i);
+    if (node.kind !== 'tunnel' && own)
+      into(node).polygon(simplify(junctionOutline(i)), COLORS.road, 0);
   });
 
   // Sidewalks with their kerbs, open where trains pass.
@@ -302,10 +305,7 @@ export function addStreets(b: Builder, network: Network): void {
       b.ribbon(edge, y, edge, HEIGHT.country, COLORS.sidewalk, true);
   }
   // Smooth panels for the rails to lie in, all the way across.
-  for (const { x, z, turn, half } of [
-    ...LAYOUT.crossings,
-    ...(LAYOUT.overpass ? [LAYOUT.overpass] : []),
-  ]) {
+  for (const { x, z, turn, half } of [...LAYOUT.crossings, ...LAYOUT.overpasses]) {
     b.place(x, 0, z, turn);
     b.box(2 * (PLAN.roadHalfWidth + PLAN.sidewalk), 0.08, 2 * half, 0x9b9fb0, 0, -0.074, 0);
     for (const s of [-1, 1])

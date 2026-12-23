@@ -5,6 +5,7 @@ import { Traffic } from '../traffic.ts';
 import { clamp, ease, Hop, newVector, PALETTE, smoothstep, TO_CAMERA } from './common.ts';
 import type { Actor, World } from './common.ts';
 import { Person, randomLook } from './person.ts';
+import { headlights, tailLights } from './shine.ts';
 import { sculpt } from './sculpt.ts';
 import {
   blade,
@@ -100,6 +101,8 @@ function createHaul(world: World, { haul, digger, pile, heap }: SiteTown): Updat
 
   const root = stage.part(null).at(haul.x, GROUND, haul.to);
   const body = stage.part(truck(PALETTE.orange, PALETTE.white), { parent: root, shadow: true });
+  headlights(world, body, { front: 1.05 });
+  tailLights(world, body, -1.05);
   const wheels = addWheels(stage, body, PALETTE.yellow);
   const bed = stage
     .part(tipper(PALETTE.orange), { parent: body, shadow: true })
@@ -474,7 +477,7 @@ function createOrgan(world: World, { organ }: SiteTown): Update {
 
 /** Men and women at work. Tapped, they wave. */
 function createWorkers(world: World, town: SiteTown): Update {
-  const { stage, bits, random, tappable, overpass } = world;
+  const { stage, bits, random, tappable, overpasses } = world;
   const spot = newVector();
   const HATS = [PALETTE.yellow, PALETTE.white, PALETTE.blue, PALETTE.red] as const;
   let count = 0;
@@ -620,7 +623,7 @@ function createWorkers(world: World, town: SiteTown): Update {
     let up = 0;
     updates.push((dt, time) => {
       person.walk(dt, 0, TO_CAMERA + Math.sin(time * 0.4) * 0.3);
-      up = ease(up, overpass?.closed ? 1 : 0, 6, dt);
+      up = ease(up, overpasses[0]?.closed ? 1 : 0, 6, dt);
       sign.rx = Math.PI;
       if (person.cheering > 0) return;
       person.arms[1].turn(-0.35 - up * 2.5, 0, 0.35 + Math.sin(time * 8) * 0.12 * up);
@@ -695,6 +698,8 @@ function createTrucks(world: World): Update {
     traffic.add(id, LENGTH, { home: 'site' });
     const root = stage.part(null);
     const body = stage.part(truck(color, accent), { parent: root, shadow: true });
+    headlights(world, body, { front: LENGTH / 2 });
+    tailLights(world, body, -LENGTH / 2);
     const wheels = addWheels(stage, body, accent);
     const act = dress(body);
     const hop = new Hop(1.9);

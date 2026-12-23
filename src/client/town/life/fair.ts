@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { BRIGHT, ease, Hop, newVector, openPlot, PALETTE, pick, TO_CAMERA } from './common.ts';
 import type { Actor, World } from './common.ts';
 import { Person, randomLook } from './person.ts';
+import { halo, lantern } from './shine.ts';
+import { BULBS } from '../tint.ts';
 import { sculpt, type Sculpt } from './sculpt.ts';
 
 /** A cone or band in two colors, like a circus tent. */
@@ -61,7 +63,11 @@ export function createFair(world: World): Actor {
         4,
       );
       const b = a + Math.PI / GONDOLAS;
-      rims.dot(0.09, i % 2 ? 0xfff2a8 : 0xffffff, Math.cos(b) * R, Math.sin(b) * R, z);
+      for (let k = 0; k < 4; k++) {
+        const c = b + (k * Math.PI) / 2 / GONDOLAS;
+        rims.dot(0.085, BULBS[(i + k) % 6]!, Math.cos(c) * R, Math.sin(c) * R, z * 1.15);
+      }
+      rims.dot(0.07, BULBS[0], Math.cos(a) * R * 0.55, Math.sin(a) * R * 0.55, z * 1.15);
     }
   }
   for (let i = 0; i < GONDOLAS; i++) {
@@ -93,11 +99,13 @@ export function createFair(world: World): Actor {
       );
     return stage.part(s, { parent: root, shadow: true });
   });
+  world.glow.part(halo(R * 1.5, 0xff7ab8, 0.3), { parent: wheel });
   let wheelSpeed = 0.28;
   world.tappable(wheel, 0, R * 0.8, () => {
     wheelSpeed = Math.min(3.2, wheelSpeed + 1.5);
     world.play('ferris', 'wheel');
     wheel.locate(spot);
+    if (world.mood.night) world.fireworks.launch(spot.x, spot.z, 8.5, 2, true);
     bits.note(spot.x, spot.y + 0.8, spot.z + 0.6, 3);
   });
 
@@ -117,6 +125,10 @@ export function createFair(world: World): Actor {
     .ball(0.12, PALETTE.yellow, 0, 2.85, 0, undefined, 7);
   striped(top, 0.02, C * 0.76, 0.6, 2.55, [PALETTE.red, PALETTE.white], 12);
   striped(top, C * 0.76, C * 0.74, 0.16, 2.18, [PALETTE.yellow, PALETTE.blue], 12);
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2;
+    top.dot(0.07, BULBS[i % 6]!, Math.cos(a) * C * 0.78, 2.1, Math.sin(a) * C * 0.78);
+  }
   const ride = stage.part(top, { parent: root, shadow: true }).at(carouselX, 0, carouselZ);
   const horses = Array.from({ length: HORSES }, (_, i) => {
     const a = (i / HORSES) * Math.PI * 2;
@@ -156,6 +168,7 @@ export function createFair(world: World): Actor {
       .turn(0, a + Math.PI / 2, 0)
       .scale(1.25);
   });
+  lantern(world, ride, 1.7, 0xffb45a).at(0, 1.4, 0);
   let rideSpeed = 0.7;
   let bob = 0;
   world.tappable(base, 1.0, C * 0.9, () => {
@@ -226,6 +239,7 @@ export function createFair(world: World): Actor {
     .part(cart, { parent: root, shadow: true })
     .at(-n * w * 0.36, 0, d * 0.24)
     .turn(0, n * 0.35, 0);
+  lantern(world, popcorn, 0.8).at(0, 1, 0);
   const cartHop = new Hop(1.8);
   world.tappable(popcorn, 0.9, 0.55, () => {
     cartHop.bounce();
@@ -234,7 +248,7 @@ export function createFair(world: World): Actor {
     world.play('shop', 'popcorn');
   });
 
-  // Bunting from the wheel to the front corner.
+  // Bunting with lamps in between from the wheel to the front corner.
   const flags = sculpt();
   const from = [n * (w / 2 - 0.3), -d / 2 + 0.4] as const;
   const to = [n * (w / 2 - 0.3), carouselZ - C - 0.5] as const;
@@ -242,6 +256,13 @@ export function createFair(world: World): Actor {
   flags.bar([to[0], 0, to[1]], [to[0], 1.7, to[1]], 0.04, PALETTE.white, 5);
   for (let i = 0; i < 9; i++) {
     const t = (i + 0.5) / 9;
+    flags.dot(
+      0.06,
+      BULBS[i % 6]!,
+      from[0],
+      1.66 - Math.sin(t * Math.PI) * 0.35,
+      from[1] + (to[1] - from[1]) * (t + 0.05),
+    );
     flags.cone(
       0.13,
       0.24,

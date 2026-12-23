@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { Glow } from '../glow.ts';
 import type { FlatPoint } from '../layoutTypes.ts';
 import { HEIGHT, isRiver, PLAN } from '../plan.ts';
 import type { Random } from '../random.ts';
@@ -44,12 +45,6 @@ const LANTERNS: readonly FlatPoint[] = [
   { x: platform.x - 4.3, z: platform.z - 0.35 },
   { x: platform.x + 4.3, z: platform.z - 0.35 },
 ];
-export interface Glow {
-  x: number;
-  y: number;
-  z: number;
-  r: number;
-}
 export const GLOWS: readonly Glow[] = [
   ...LANTERNS.map(({ x, z }) => ({ x, y: 1.35, z, r: 1.5 })),
   { x: mansion.x, y: 1.1, z: mansion.z + 1.2, r: 2.2 },

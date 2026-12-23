@@ -1,4 +1,5 @@
 import {
+  Box3,
   CanvasTexture,
   DataTexture,
   Group,
@@ -22,6 +23,7 @@ import {
   vehicleFrame,
 } from './geometry.ts';
 import { arcLengths, bodyOutline, outlineNormals } from '../../shared/outline.ts';
+import { createLights, nightfall } from './nightLights.ts';
 import type { Vehicle } from './types.ts';
 
 const HOP_SECONDS = 0.75;
@@ -30,7 +32,12 @@ const LAMP_SECONDS = 1.1;
 const BLINK_SECONDS = 0.16;
 
 /** Builds a drivable toy from a vehicle definition and its flattened drawing. See ./types.ts. */
-export function createVehicle(def: VehicleDef, drawing: TexImageSource | null): Vehicle {
+export function createVehicle(
+  def: VehicleDef,
+  drawing: TexImageSource | null,
+  /** `lights` 'rear' is for the last car of a train, which drives backwards; false is never any. */
+  { lights = 'front' }: { lights?: 'front' | 'rear' | false } = {},
+): Vehicle {
   const outline = bodyOutline(def, 2);
   const silhouette: Silhouette = {
     outline,
@@ -42,7 +49,15 @@ export function createVehicle(def: VehicleDef, drawing: TexImageSource | null): 
   const texture = new CanvasTexture(paintAtlas(def, silhouette, drawing, shellWidth(def)));
   texture.colorSpace = SRGBColorSpace;
   texture.anisotropy = 4;
-  const material = new MeshStandardMaterial({ map: texture, roughness: 0.55, metalness: 0 });
+  const material = new MeshStandardMaterial({
+    map: texture,
+    roughness: 0.55,
+    metalness: 0,
+    // At night a drawing shines a little by itself, so that it can still be seen well.
+    emissive: '#ffffff',
+    emissiveMap: texture,
+    emissiveIntensity: 0,
+  });
 
   const object = new Group();
   object.name = def.id;
@@ -89,6 +104,12 @@ export function createVehicle(def: VehicleDef, drawing: TexImageSource | null): 
   }
   rig.add(body, ...axles.map((a) => a.mesh), ...(rod ? [rod] : []));
 
+  const bodyBox = new Box3().setFromObject(object);
+  const lit =
+    lights &&
+    createLights(def, bodyBox.max.x, bodyBox.min.x, def.width * frame.scale, lights === 'rear');
+  if (lit) object.add(lit);
+
   let hopTime = -1;
   let phase = Math.random() * Math.PI * 2;
   let liveliness = 0;
@@ -101,6 +122,8 @@ export function createVehicle(def: VehicleDef, drawing: TexImageSource | null): 
       for (const { mesh, radius } of axles)
         mesh.rotation.z = (mesh.rotation.z - distance / radius) % (Math.PI * 2);
       placeRod();
+      material.emissiveIntensity = lit ? nightfall.value * 0.42 : 0;
+      if (lit) lit.visible = nightfall.value > 0.2;
 
       if (dt > 0) {
         const speed = Math.min(1, Math.abs(distance) / dt / def.worldLength);
@@ -128,9 +151,14 @@ export function createVehicle(def: VehicleDef, drawing: TexImageSource | null): 
     hop() {
       hopTime = 0;
     },
+    repaint(next) {
+      texture.image = paintAtlas(def, silhouette, next, shellWidth(def));
+      texture.needsUpdate = true;
+    },
     dispose() {
       object.removeFromParent();
       for (const mesh of meshes) mesh.geometry.dispose();
+      if (lit) lit.geometry.dispose();
       material.dispose();
       texture.dispose();
       if (!lamps) return;

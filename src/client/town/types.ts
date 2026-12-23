@@ -1,3 +1,4 @@
+import type { ClimateState } from '../../shared/climate.ts';
 import type { RailRole } from '../../shared/vehicles/types.ts';
 import type { Vehicle } from '../vehicle/types.ts';
 
@@ -11,8 +12,12 @@ export interface Town {
   addBoat(id: string, boat: Vehicle, options?: { entrance?: boolean }): void;
   /** Removes and disposes a car, a train or a boat. Unknown ids are ignored. */
   removeCar(id: string): void;
-  /** Glide to a butterfly that is still hiding. */
-  showButterfly(): void;
+  /** Glide to something that drives here, and stay with it for a bit. */
+  visit(id: string): void;
+  /** Glide to an animal that is still hiding. */
+  showCritter(): void;
+  /** What the clock says; `offset` is how far the server's time is ahead of ours, in ms. */
+  setClimate(state: ClimateState, offset: number): void;
   /** All cars, trains and boats go twice as fast for a while, in a cloud of confetti. */
   celebrate(seconds: number): void;
   /** Pause rendering, e.g. while the camera is open. */
@@ -21,6 +26,6 @@ export interface Town {
 }
 export interface TownCallbacks {
   onCarTap(id: string): void;
-  /** A hidden butterfly was found; `color` is an index into BUTTERFLY_COLORS. */
-  onButterfly(color: number): void;
+  /** A hidden animal was found; `kind` is an index into CRITTERS. */
+  onCritter(kind: number): void;
 }

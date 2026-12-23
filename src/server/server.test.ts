@@ -1,3 +1,4 @@
+import { Database } from 'bun:sqlite';
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { connect } from 'node:net';
@@ -5,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PNG } from 'pngjs';
 import { MAX_DRIVING, type CarRecord, type LiveMessage } from '../shared/api.ts';
+import { timeOf } from '../shared/climate.ts';
 import { MAX_DEBUG_SCANS } from './debug-scans.ts';
 import { inspectImage } from './images.ts';
 import { createServer, type RunningServer, type ServerOptions } from './server.ts';
@@ -63,7 +65,7 @@ function start(options: Partial<ServerOptions> = {}) {
   });
   base = `http://127.0.0.1:${server.port}`;
 }
-async function restart(options: Partial<ServerOptions>) {
+async function restart(options: Partial<ServerOptions> = {}) {
   await server.stop();
   start(options);
 }
@@ -147,7 +149,9 @@ describe('cars', () => {
     expect(first).toEqual({
       id: first.id,
       vehicleType: 'car',
-      drawingUrl: `/api/cars/${first.id}/drawing`,
+      drawingUrl: `/api/cars/${first.id}/drawing?v=0`,
+      drawn: false,
+      versions: 1,
       createdAt: new Date(first.createdAt).toISOString(),
       parked: false,
     });
@@ -237,12 +241,96 @@ describe('cars', () => {
   });
 });
 
+describe('new versions of a drawing', () => {
+  const redraw = (id: string, image: Uint8Array) => {
+    const body = new FormData();
+    body.set('drawing', new Blob([image as Uint8Array<ArrayBuffer>]));
+    return fetch(`${base}/api/cars/${id}/drawing`, { method: 'PUT', body });
+  };
+  const restore = async (id: string) =>
+    (await (await fetch(`${base}/api/cars/${id}/restore`, { method: 'POST' })).json()) as CarRecord;
+  const type = async (car: CarRecord) =>
+    (await fetch(base + car.drawingUrl)).headers.get('content-type');
+
+  test('changing it keeps the car and the old version', async () => {
+    const car = await addCar();
+    await setParked(car.id, true);
+    const changed = (await (await redraw(car.id, jpeg(1024, 512))).json()) as CarRecord;
+    expect(changed).toEqual({
+      ...car,
+      parked: true,
+      drawn: true,
+      versions: 2,
+      drawingUrl: `/api/cars/${car.id}/drawing?v=1`,
+    });
+    expect(await type(changed)).toBe('image/jpeg');
+    expect(await type(car)).toBe('image/png');
+
+    // Back to the scan, which still needs its colors made brighter, and on to the newest again.
+    expect(await restore(car.id)).toEqual({ ...car, parked: true, versions: 2 });
+    expect(await restore(car.id)).toEqual(changed);
+
+    await restart();
+    expect(await listCars()).toEqual([changed]);
+    await fetch(`${base}/api/cars/${car.id}`, { method: 'DELETE' });
+    expect(readdirSync(join(root, 'data/drawings'))).toEqual([]);
+  });
+
+  test('refuses bad ones', async () => {
+    const car = await addCar();
+    expect((await redraw(car.id, jpeg(100, 100))).status).toBe(400);
+    expect((await redraw(crypto.randomUUID(), DRAWING)).status).toBe(404);
+    expect(readdirSync(join(root, 'data/drawings'))).toEqual([`${car.id}.png`]);
+    expect((await fetch(`${base}/api/cars/${car.id}/drawing?v=7`)).status).toBe(404);
+  });
+
+  test('cars from before there were versions keep their scan', async () => {
+    const id = crypto.randomUUID();
+    await server.stop();
+    rmSync(join(root, 'data'), { recursive: true, force: true });
+    mkdirSync(join(root, 'data/drawings'), { recursive: true });
+    writeFileSync(join(root, `data/drawings/${id}.png`), DRAWING);
+    const db = new Database(join(root, 'data/ar-cars.sqlite'));
+    db.exec(`CREATE TABLE cars (seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE,
+      vehicle_type TEXT NOT NULL, image_kind TEXT NOT NULL, created_at TEXT NOT NULL,
+      parked INTEGER NOT NULL DEFAULT 0, drive_order INTEGER NOT NULL)`);
+    db.query('INSERT INTO cars VALUES (1, ?, ?, ?, ?, 1, 1)').run(id, 'bus', 'png', '2026-01-01');
+    db.close();
+    start();
+    const [car] = await listCars();
+    expect(car).toMatchObject({ id, vehicleType: 'bus', parked: true, drawn: false, versions: 1 });
+    expect(await (await fetch(base + car!.drawingUrl)).bytes()).toEqual(DRAWING);
+  });
+});
+
+describe('climate', () => {
+  const change = (body: unknown) =>
+    fetch(`${base}/api/climate`, { method: 'PATCH', body: JSON.stringify(body) });
+
+  test('is shared, and survives a restart', async () => {
+    const client = await live();
+    expect(await client.next()).toMatchObject({ climate: { season: 'summer', autoDay: true } });
+    expect((await change({ season: 'winter', time: 'night', autoSeason: false })).status).toBe(200);
+    const message = await client.next();
+    if (message.type !== 'climate') throw new Error(message.type);
+    expect(message.climate).toMatchObject({ season: 'winter', autoSeason: false, autoDay: true });
+    expect(timeOf(message.climate.phase)).toBe('night');
+    await restart();
+    expect(await (await live()).next()).toMatchObject({ climate: message.climate });
+  });
+
+  test('refuses nonsense', async () => {
+    for (const body of [null, { season: 'monsoon' }, { time: 1 }, { at: 5 }, { autoDay: 'yes' }])
+      expect((await change(body)).status).toBe(400);
+  });
+});
+
 describe('live', () => {
   test('announces changes to every client', async () => {
     const existing = await addCar();
     const [a, b] = [await live(), await live()];
     for (const client of [a, b])
-      expect(await client.next()).toEqual({ type: 'hello', cars: [existing] });
+      expect(await client.next()).toMatchObject({ type: 'hello', cars: [existing] });
 
     const car = await addCar();
     await setParked(car.id, true);

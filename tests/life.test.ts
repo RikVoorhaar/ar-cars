@@ -87,8 +87,9 @@ function otherLayout(): CityLayout {
     zooWest: null,
     spooky: null,
     race: null,
-    overpass: null,
+    overpasses: [],
     site: null,
+    farmland: null,
     perches: [],
     river: { points: square(0, 0, 18).map((p) => ({ ...p, y: -0.5 })), closed: true },
     buildings: [
@@ -321,7 +322,8 @@ describe('the budget', () => {
     let meshes = 0;
     const elsewhere = new Map<object, number>();
     life.object.traverse((o) => {
-      if (!(o instanceof Mesh)) return;
+      // Lights by day, and whatever belongs to another season.
+      if (!(o instanceof Mesh) || !o.parent!.visible) return;
       // The Halloween neighborhood and the far half of the zoo are only drawn when they are in view.
       if (o.frustumCulled) {
         elsewhere.set(o.parent!, (elsewhere.get(o.parent!) ?? 0) + o.geometry.index!.count / 3);
@@ -334,11 +336,12 @@ describe('the budget', () => {
       triangles += drawn;
       if (o.castShadow) shadows += index!.count / 3;
     });
-    expect(meshes).toBeLessThanOrEqual(2);
-    expect(triangles).toBeLessThan(195_000);
-    expect(shadows).toBeLessThan(60_000);
+    // Two, and two for what belongs to the season.
+    expect(meshes).toBeLessThanOrEqual(4);
+    expect(triangles).toBeLessThan(235_000);
+    expect(shadows).toBeLessThan(66_000);
     expect(Math.max(...elsewhere.values())).toBeGreaterThan(1000);
-    expect(Math.max(...elsewhere.values())).toBeLessThan(60_000);
+    expect(Math.max(...elsewhere.values())).toBeLessThan(150_000);
     life.dispose();
     effects.dispose();
   });

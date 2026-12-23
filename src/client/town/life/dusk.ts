@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { SpookyTown } from '../spooky.ts';
-import { AZIMUTH, ELEVATION } from '../view.ts';
+import { glowGeometry, glowMaterial } from '../glow.ts';
+import type { Mood } from '../mood.ts';
 import { GLOWS } from '../scenery/spooky.ts';
 import { smoothstep } from './common.ts';
 
@@ -9,10 +10,13 @@ const EVENING = [0.74, 0.68, 0.88] as const;
 const FADE = 4.5;
 
 /**
- * It is always evening here. The camera never turns, so instead of other lights one sheet is enough
+ * It is always evening here, also by day. The camera never turns, so instead of other lights one sheet is enough
  * that darkens whatever was drawn behind it. Lanterns and candles shine on top of that.
  */
-export function createDusk({ bounds }: SpookyTown): {
+export function createDusk(
+  { bounds }: SpookyTown,
+  mood: Mood,
+): {
   object: THREE.Object3D;
   update(time: number): void;
   dispose(): void;
@@ -42,53 +46,21 @@ export function createDusk({ bounds }: SpookyTown): {
     depthTest: false,
     depthWrite: false,
   });
+  const fade = { value: 0 };
+  shade.onBeforeCompile = (shader) => {
+    shader.uniforms.fade = fade;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform float fade;')
+      .replace(
+        '#include <color_vertex>',
+        '#include <color_vertex>\nvColor.rgb = mix(vColor.rgb, vec3(1.0), fade);',
+      );
+  };
   const dark = new THREE.Mesh(sheet, shade);
   dark.renderOrder = 1;
 
-  // Soft discs that face the camera, a little in front of what they shine from.
-  const SIDES = 16;
-  const spots: number[] = [];
-  const tints: number[] = [];
-  const indices: number[] = [];
-  const facing = new THREE.Vector3(
-    Math.cos(AZIMUTH) * Math.cos(ELEVATION),
-    Math.sin(ELEVATION),
-    Math.sin(AZIMUTH) * Math.cos(ELEVATION),
-  );
-  const right = new THREE.Vector3(0, 1, 0).cross(facing).normalize();
-  const up = facing.clone().cross(right);
-  const at = new THREE.Vector3();
-  const RINGS = 5;
-  for (const { x, y, z, r } of GLOWS) {
-    const middle = new THREE.Vector3(x, y, z).addScaledVector(facing, r * 0.9);
-    const first = spots.length / 3;
-    for (let k = 0; k <= RINGS; k++) {
-      const light = 0.42 * (1 - k / RINGS) ** 2;
-      color.setRGB(light, light * 0.66, light * 0.3, THREE.SRGBColorSpace);
-      for (let i = 0; i < SIDES; i++) {
-        const a = (i / SIDES) * Math.PI * 2;
-        at.copy(middle)
-          .addScaledVector(right, (Math.cos(a) * r * k) / RINGS)
-          .addScaledVector(up, (Math.sin(a) * r * k) / RINGS);
-        spots.push(...at.toArray());
-        tints.push(color.r, color.g, color.b);
-        if (k === RINGS) continue;
-        const [p, q] = [first + k * SIDES + i, first + k * SIDES + ((i + 1) % SIDES)];
-        indices.push(p, p + SIDES, q, q, p + SIDES, q + SIDES);
-      }
-    }
-  }
-  const discs = new THREE.BufferGeometry();
-  discs.setAttribute('position', new THREE.Float32BufferAttribute(spots, 3));
-  discs.setAttribute('color', new THREE.Float32BufferAttribute(tints, 3));
-  discs.setIndex(indices);
-  const shine = new THREE.MeshBasicMaterial({
-    vertexColors: true,
-    transparent: true,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-  });
+  const discs = glowGeometry(GLOWS);
+  const shine = glowMaterial();
   const lights = new THREE.Mesh(discs, shine);
   lights.renderOrder = 2;
 
@@ -97,6 +69,9 @@ export function createDusk({ bounds }: SpookyTown): {
   return {
     object,
     update(time) {
+      // At night it is no darker here than anywhere else.
+      dark.visible = mood.dark < 0.99;
+      fade.value = mood.dark;
       shine.opacity = 0.85 + Math.sin(time * 7) * 0.06 + Math.sin(time * 11.3) * 0.06;
     },
     dispose() {

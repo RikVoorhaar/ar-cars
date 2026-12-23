@@ -9,6 +9,7 @@ import { createDusk } from './dusk.ts';
 import { Consist, type CarPlan } from './railConsist.ts';
 import { RailRun } from './railRun.ts';
 import { trackShape } from './railTrack.ts';
+import { headlights, lantern as shineLantern } from './shine.ts';
 import { sculpt } from './sculpt.ts';
 import {
   batShape,
@@ -90,7 +91,7 @@ function createTrains(world: World, { line }: SpookyTown): Update {
     brake: 0.8,
     dwell: 5,
   });
-  stage.part(trackShape(run.track, { sleeper: 0xe6decb, bed: 0x57506a })).fix();
+  stage.part(trackShape(run.track, { sleeper: 0xe6decb, bed: 0x57506a })).clear();
   const spot = newVector();
   const trains = run.trains.map((state, index) => {
     const bones = index === 0;
@@ -168,6 +169,7 @@ function createTraffic(world: World, { nodes, streets }: SpookyTown): Update {
     const id = `witch${i}`;
     const root = stage.part(null);
     const witch = stage.part(witchShape(i), { parent: root, shadow: true });
+    shineLantern(world, witch, 0.6, [0xffd257, 0xb79bff, 0x9be38b][i % 3]).at(0, 0.3, 0.8);
     let loop = 0;
     let trail = 0;
     let lean = 0;
@@ -203,6 +205,7 @@ function createTraffic(world: World, { nodes, streets }: SpookyTown): Update {
 
   const root = stage.part(null);
   const body = stage.part(boneCar(), { parent: root, shadow: true });
+  headlights(world, body, { front: 0.95, y: 0.45 });
   const wheels = [-0.44, 0.44].flatMap((x) =>
     [-0.68, 0.62].map((z) => stage.part(boneWheel(), { parent: root }).at(x, 0.26, z)),
   );
@@ -482,7 +485,7 @@ export function createSpooky(
   world: World,
   town: SpookyTown,
 ): Actor & { object: THREE.Object3D; dispose(): void } {
-  const dusk = createDusk(town);
+  const dusk = createDusk(town, world.mood);
   const updates: Update[] = [
     createTrains,
     createTraffic,

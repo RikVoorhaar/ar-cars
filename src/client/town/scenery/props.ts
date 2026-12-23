@@ -13,6 +13,24 @@ export const addLamp: Prop = (b, x, y, z, turn = 0) => {
   b.bar([0, 1.48, 0], [0, 1.58, 0.3], 0.05, 0x4d6a8c);
   b.cone(0.13, 0.05, 0.1, 0x4d6a8c, 0, 1.55, 0.32, 7);
   b.ball(0.09, 0xfff3a8, 0, 1.53, 0.32, 0);
+  b.glow(0, 1.5, 0.32, 0.8, undefined, y);
+};
+
+/** A tall mast with a row of bright lamps that shine to +z. */
+export const addFloodlight = (
+  b: Builder,
+  x: number,
+  y: number,
+  z: number,
+  turn = Math.PI / 4,
+  h = 3.4,
+): void => {
+  b.place(x, y, z, turn);
+  b.cone(0.09, 0.05, h, COLORS.metal, 0, 0, 0, 6);
+  b.box(0.8, 0.34, 0.08, 0x4d5a70, 0, h - 0.05, 0.03);
+  for (const s of [-0.26, 0, 0.26]) b.box(0.2, 0.22, 0.05, 0xfff3a8, s, h, 0.08);
+  b.glow(0, h + 0.1, 0.3, 1.1, 0xfff0c8);
+  b.glow(0, 0.3, 1.9, 1.7, 0x9c8a62, 0.02);
 };
 
 export const addBench: Prop = (b, x, y, z, turn = 0) => {

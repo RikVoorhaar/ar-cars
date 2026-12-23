@@ -1,5 +1,7 @@
 import { Hop, newVector, openPlot, PALETTE, TO_CAMERA } from './common.ts';
+import type { TapTarget } from '../layoutTypes.ts';
 import type { Actor, World } from './common.ts';
+import { playGlitter } from './seasonSounds.ts';
 import { sculpt } from './sculpt.ts';
 import { newSpot, Track } from './track.ts';
 
@@ -17,14 +19,15 @@ export function createPond(world: World): Actor {
     .disc(1, PALETTE.sand, 0, 0.012, 0, [rx + 0.3, 1, rz + 0.28], 36)
     .disc(1, 0x4fb9ea, 0, 0.022, 0, [rx, 1, rz], 36)
     .disc(1, 0x6fd3f8, 0.1, 0.03, 0.05, [rx * 0.8, 1, rz * 0.76], 32);
+  const lilies = sculpt();
   const pads = [
     [0.52, -0.42, 0.34],
     [0.3, -0.66, 0.26],
     [0.72, 0.02, 0.3],
   ].map(([x, z, r]) => ({ x: n * x! * rx, z: z! * rz, r: r! }));
   for (const p of pads) {
-    water.tube(p.r, p.r, 0.03, 0x4bbf5f, p.x, 0.05, p.z, undefined, 10);
-    water.dot(0.07, 0xff9ec0, p.x + p.r * 0.7, 0.12, p.z - p.r * 0.4);
+    lilies.tube(p.r, p.r, 0.03, 0x4bbf5f, p.x, 0.05, p.z, undefined, 10);
+    lilies.dot(0.07, 0xff9ec0, p.x + p.r * 0.7, 0.12, p.z - p.r * 0.4);
   }
   // Reeds along the back, stones along the front.
   for (let i = 0; i < 12; i++) {
@@ -48,10 +51,14 @@ export function createPond(world: World): Actor {
     );
   }
   const pond = stage.part(water, { parent: root }).fix();
+  /** What sleeps under the ice or has gone south in winter. */
+  const swimmers = stage.part(null, { parent: root });
+  stage.part(lilies, { parent: swimmers });
+  const guests: TapTarget[] = [];
 
   const ripples = [0, 1, 2].map((i) => ({
     part: stage.part(sculpt().ring(1, 0.03, PALETTE.foam, 0, 0, 0, [Math.PI / 2, 0, 0], 18), {
-      parent: root,
+      parent: swimmers,
     }),
     t: 1,
     slow: i,
@@ -89,17 +96,18 @@ export function createPond(world: World): Actor {
         .ball(0.06, 0xff9a1f, 0, 0.3, 0.33, [1.15, 0.55, 1.2], 6)
         .dot(0.026, 0x2b2430, -0.085, 0.37, 0.27)
         .dot(0.026, 0x2b2430, 0.085, 0.37, 0.27),
-      { parent: root, shadow: true },
+      { parent: swimmers, shadow: true },
     );
     const size = mother ? 1.45 : 0.95;
     const duck = { part, size, at: mother ? 0 : -0.28 - i * 0.5, dive: 0, hop: new Hop(1.8) };
-    world.tappable(part, 0.2, 0.36 * size, () => {
+    const target = world.tappable(part, 0.2, 0.36 * size, () => {
       if (duck.dive <= 0) duck.dive = 1;
       world.play('quack', `duck${i}`);
       part.locate(spot);
       bits.splash(spot.x, spot.y + 0.1, spot.z, 8, 2.6, 0.9);
       ripple(part.x, part.z);
     });
+    guests.push(target);
     return duck;
   });
   let swum = 0;
@@ -116,7 +124,7 @@ export function createPond(world: World): Actor {
       .dot(0.022, 0x2b2430, 0.105, 0.265, 0.145)
       .ball(0.07, 0x3fae3a, -0.17, 0.06, -0.05, [0.8, 0.7, 1.5], 5)
       .ball(0.07, 0x3fae3a, 0.17, 0.06, -0.05, [0.8, 0.7, 1.5], 5),
-    { parent: root },
+    { parent: swimmers },
   );
   let pad = 0;
   const leap = { fromX: pads[0]!.x, fromZ: pads[0]!.z, t: 1 };
@@ -128,11 +136,12 @@ export function createPond(world: World): Actor {
     leap.t = 0;
   };
   let patience = 5;
-  world.tappable(frog, 0.2, 0.34, () => {
+  const frogTarget = world.tappable(frog, 0.2, 0.34, () => {
     // In the middle of a jump it only croaks: it cannot turn around in the air.
     if (leap.t >= 1) jump();
     world.play('ribbit', 'frog');
   });
+  guests.push(frogTarget);
 
   const fish = stage.part(
     sculpt()
@@ -142,7 +151,7 @@ export function createPond(world: World): Actor {
       .cone(0.07, 0.14, 0xff6a1f, 0, 0.16, -0.02, [-0.4, 0, 0], 4)
       .dot(0.03, 0x2b2430, -0.075, 0.03, 0.14)
       .dot(0.03, 0x2b2430, 0.075, 0.03, 0.14),
-    { parent: root },
+    { parent: swimmers },
   );
   fish.visible = false;
   const arc = { x: 0, z: 0, dx: 1, dz: 0, t: 1 };
@@ -162,14 +171,30 @@ export function createPond(world: World): Actor {
   };
   let quiet = 6;
   world.tappable(pond, 0.1, Math.min(rx, rz) * 0.8, () => {
+    if (frozen()) {
+      root.locate(spot, 0, 0.1, 0);
+      bits.splash(spot.x, spot.y, spot.z, 10, 2.2, 1.2, 0xeaf6ff);
+      playGlitter('ice');
+      return;
+    }
     if (arc.t >= 1) show();
     else ripple(arc.x, arc.z);
     world.play('splash', 'pond');
   });
 
+  const frozen = () => world.mood.share.winter > 0.5;
   const place = newSpot();
   return {
     update(dt, time) {
+      const { winter } = world.mood.share;
+      for (const guest of guests) guest.off = winter > 0.5;
+      swimmers.scale(Math.max(0.001, 1 - winter));
+      swimmers.y = -0.15 * winter;
+      if (winter >= 1) {
+        // Out of sight, as nothing of it is worth moving.
+        swimmers.y = -40;
+        return;
+      }
       swum = (swum + dt * 0.45) % round.length;
       ducks.forEach((duck, i) => {
         const { part, size } = duck;

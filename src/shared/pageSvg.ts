@@ -70,6 +70,14 @@ function markerShapes(id: number, corner: number): PageShape[] {
 }
 
 function drawingShapes(def: VehicleDef): PageShape[] {
+  return lineArt(def).map((shape) => ({
+    ...shape,
+    d: translatePath(shape.d, DRAWING.x, DRAWING.y),
+  }));
+}
+
+/** The drawing itself, in drawing order and in the coordinates of the vehicle's definition. */
+export function lineArt(def: VehicleDef): PageShape[] {
   const outline = bodyOutline(def, 0.5);
   const props = (page: 'behind' | 'front') =>
     (def.props ?? [])
@@ -117,7 +125,7 @@ function drawingShapes(def: VehicleDef): PageShape[] {
       });
     }
   }
-  return shapes.map((shape) => ({ ...shape, d: translatePath(shape.d, DRAWING.x, DRAWING.y) }));
+  return shapes;
 }
 
 function circle(x: number, y: number, r: number): string {

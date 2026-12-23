@@ -89,7 +89,7 @@ export const LOWERING = 1.3;
 /** The street has to be empty this long, so that a car just rolling up is seen. */
 const SURE = 0.25;
 /** After this long without the tram getting through, the cars get another turn. */
-const PATIENCE = 7;
+const PATIENCE = 10;
 /** Cars get at least this long between two trams. */
 const OPEN = 4;
 

@@ -55,7 +55,8 @@ function addJetty(b: Builder, z: number, index: number): void {
     }
   // A lamp at the end, and a life buoy.
   b.cone(0.04, 0.03, 1.1, COLORS.dark, length - 0.5, -0.2, 0.28, 5);
-  b.ball(0.13, 0xfff0a0, length - 0.5, 0.98, 0.28, 0);
+  b.ball(0.13, 0xfff3a8, length - 0.5, 0.98, 0.28, 0);
+  b.glow(length - 0.5, 0.98, 0.28, 0.95, undefined, -0.2);
   b.box(0.34, 0.34, 0.06, index % 2 ? COLORS.orange : COLORS.red, 2.4, 0, 0.36);
   b.box(0.13, 0.13, 0.08, COLORS.white, 2.4, 0.105, 0.36);
 }

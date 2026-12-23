@@ -5,6 +5,7 @@ import { SITE } from '../site.ts';
 import type { Builder } from './builder.ts';
 import { COLORS, nth } from './colors.ts';
 import { surfaceAt } from './ground.ts';
+import { addFloodlight } from './props.ts';
 
 /** Everything on the construction site that stands still. */
 
@@ -58,6 +59,14 @@ export function addSiteGround(b: Builder, random: Random): void {
 export function addSite(b: Builder, random: Random): void {
   addFences(b);
   addGate(b);
+  for (const [x, z] of [
+    [SITE.pit.x - 5, SITE.pit.z - 7.4],
+    [SITE.pit.x + 5, SITE.pit.z + 1],
+    [SITE.yard.x - 4.4, SITE.yard.z + 7],
+    [SITE.yard.x + 4.4, SITE.yard.z - 7.2],
+    [SITE.bins.x + 1.6, SITE.bins.z],
+  ] as const)
+    addFloodlight(b, x, OUT, z);
   addHouse(b);
   addPlant(b);
   addBays(b, random);
