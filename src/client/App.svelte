@@ -8,16 +8,19 @@
     type ClimateChange,
     type ClimateState,
   } from '../shared/climate.ts';
+  import { isEngine, isWagon, wagonsOf } from '../shared/trains.ts';
   import { vehicleById, type VehicleDef } from '../shared/vehicles/index.ts';
   import CritterCounter from './CritterCounter.svelte';
   import DrawView from './DrawView.svelte';
-  import { getConfig, redrawCar, setClimate, uploadCar } from './api.ts';
+  import FleetView from './FleetView.svelte';
+  import { getConfig, redrawCar, setClimate, setParked, setWagons, uploadCar } from './api.ts';
   import { keepAudio, playCelebration, playVehicleSound, unlockAudio } from './audio.ts';
   import { Garage, loadPicture } from './garage.ts';
   import { connectLive } from './live.ts';
   import ParentMenu from './ParentMenu.svelte';
   import ScanView from './ScanView.svelte';
   import type { ScanResult } from './scan/types.ts';
+  import TrainChoice from './TrainChoice.svelte';
   import TimePanel from './TimePanel.svelte';
   import { CELEBRATION, COLLECTION } from './town/critters.ts';
   import { createTown } from './town/createTown.ts';
@@ -34,6 +37,9 @@
   let scanning = $state(false);
   let menuOpen = $state(false);
   let choosing = $state(false);
+  let fleetOpen = $state(false);
+  /** A new wagon, for which somebody has to choose a train. */
+  let coupling = $state.raw<CarRecord | null>(null);
   let drawing = $state.raw<{
     def: VehicleDef;
     draft: string;
@@ -96,10 +102,9 @@
   const serverTime = () => Date.now() + clock.offset;
   const climate = $derived(climateAt(clock.state, now + clock.offset));
 
-  $effect(() => {
-    const paused = scanning || menuOpen || choosing || drawing !== null;
-    town?.setPaused(paused);
-  });
+  /** Something covers the town. */
+  const busy = $derived(scanning || menuOpen || choosing || fleetOpen || drawing !== null);
+  $effect(() => town?.setPaused(busy || coupling !== null));
   $effect(() => {
     const { state, offset, known } = clock;
     // The first one is there at once, without fading in, so it has to be the real one.
@@ -130,12 +135,52 @@
     try {
       const car = await uploadCar(scan);
       pending = null;
-      garage?.add(car);
+      launch(car);
     } catch (e) {
       console.error('Upload failed', e);
     } finally {
       uploading = false;
     }
+  }
+
+  function launch(car: CarRecord) {
+    garage?.add(car);
+    if (isWagon(car) && cars.some(isEngine)) coupling = car;
+  }
+
+  /** Shows it at once, and takes it back when the server did not get it. */
+  async function arrange(engine: string, wagons: string[]) {
+    const before = cars;
+    const moved = cars.flatMap((car): CarRecord[] => {
+      const place = wagons.indexOf(car.id);
+      if (place >= 0) return [{ ...car, train: engine, place, parked: false }];
+      if (car.id === engine) return car.parked ? [{ ...car, parked: false }] : [];
+      return car.train === engine && !car.parked ? [{ ...car, train: null }] : [];
+    });
+    garage?.handle({ type: 'cars-updated', cars: moved });
+    try {
+      garage?.handle({ type: 'cars-updated', cars: await setWagons(engine, wagons) });
+    } catch (e) {
+      const ids = new Set(moved.map((car) => car.id));
+      garage?.handle({ type: 'cars-updated', cars: before.filter((car) => ids.has(car.id)) });
+      throw e;
+    }
+  }
+  function couple(engine: string | null) {
+    if (!coupling) return;
+    const { id } = coupling;
+    coupling = null;
+    const now = cars.find((car) => car.id === id)?.train ?? null;
+    if (engine !== now) {
+      const next = engine ?? now!;
+      const others = wagonsOf(cars, next)
+        .map((w) => w.id)
+        .filter((w) => w !== id);
+      arrange(next, engine ? [...others, id] : others).catch((e: unknown) =>
+        console.error('Could not couple the wagon', e),
+      );
+    }
+    town?.visit(id);
   }
 
   function onScanned(scan: ScanResult) {
@@ -154,7 +199,7 @@
       async finish(image, cancel) {
         const car = await uploadCar({ vehicle: def, drawing: image }, true, cancel);
         choosing = false;
-        garage?.add(car);
+        launch(car);
       },
     };
   }
@@ -182,7 +227,7 @@
   <div class="offline" role="status" aria-label="Reconnecting">😴</div>
 {/if}
 
-{#if !scanning && !menuOpen && !choosing && !drawing}
+{#if !busy && !coupling}
   <button
     class={['vehicle-button', { busy: uploading, retry: pending && !uploading }]}
     onclick={onVehicleButton}
@@ -199,6 +244,15 @@
       {/if}
     </svg>
   </button>
+  {#if cars.some((car) => isEngine(car) || isWagon(car))}
+    <button class="fleet-button" onclick={() => (fleetOpen = true)} aria-label="Trains">
+      <svg viewBox="0 0 64 64" aria-hidden="true">
+        <path d="M6 14h20M9 14v28h46V26H26V14M42 26V13h8v13M13 21h8v8h-8zM55 42l5 8" />
+        <circle cx="19" cy="46" r="6" />
+        <circle cx="42" cy="46" r="6" />
+      </svg>
+    </button>
+  {/if}
   <CritterCounter {found} onhint={() => town?.showCritter()} />
   <TimePanel
     {climate}
@@ -220,11 +274,24 @@
   />
 {/if}
 
+{#if fleetOpen}
+  <FleetView
+    {cars}
+    onarrange={arrange}
+    ondrive={(id) => setParked(id, false)}
+    onclose={() => (fleetOpen = false)}
+  />
+{/if}
+
+{#if coupling && !busy}
+  <TrainChoice wagon={coupling} {cars} onpick={couple} onclose={() => couple(coupling!.train)} />
+{/if}
+
 <ParentMenu
   {cars}
   {climate}
   bind:open={menuOpen}
-  hidden={scanning || choosing || drawing !== null}
+  hidden={scanning || choosing || fleetOpen || coupling !== null || drawing !== null}
   onedit={edit}
   onclimate={changeTime}
 />

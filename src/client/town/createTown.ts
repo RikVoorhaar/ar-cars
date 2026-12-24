@@ -417,6 +417,7 @@ export function createTown(canvas: HTMLCanvasElement, callbacks: TownCallbacks):
       life.trains.add(id, cars, rail, { entrance, onTap: () => callbacks.onCarTap(id) });
       if (entrance) gestures.watch(() => life.trains.locate(id), ARRIVAL_SECONDS);
     },
+    coupleTrains: (plan) => life.trains.couple(plan),
     addBoat(id, vehicle, { entrance = false } = {}) {
       if (disposed) return;
       removeCar(id);

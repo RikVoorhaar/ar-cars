@@ -1,5 +1,5 @@
 import type { ServerWebSocket } from 'bun';
-import type { AppConfig, CarRecord, LiveMessage } from '../shared/api.ts';
+import { MOST_WAGONS, type AppConfig, type CarRecord, type LiveMessage } from '../shared/api.ts';
 import { TEXTURE } from '../shared/page.ts';
 import { VEHICLE_TYPES, type VehicleType } from '../shared/vehicles/types.ts';
 import { changeClimate, SEASONS, type ClimateChange } from '../shared/climate.ts';
@@ -70,9 +70,9 @@ export function createServer(options: ServerOptions): RunningServer {
     if (known) return Response.json(known);
     const job = store.add(vehicleType, info.kind, bytes, form.get('drawn') === '1', id);
     adding.set(id, job);
-    const { car, parked } = await job.finally(() => adding.delete(id));
+    const { car, others } = await job.finally(() => adding.delete(id));
     broadcast({ type: 'car-added', car });
-    for (const other of parked) broadcast({ type: 'car-updated', car: other });
+    for (const other of others) broadcast({ type: 'car-updated', car: other });
     return Response.json(car, { status: 201 });
   }
 
@@ -85,14 +85,34 @@ export function createServer(options: ServerOptions): RunningServer {
     const result = store.setParked(id, parked);
     if (!result) throw new HttpError(404, 'No such car');
     if (result.changed) broadcast({ type: 'car-updated', car: result.car });
-    for (const other of result.parked) broadcast({ type: 'car-updated', car: other });
+    for (const other of result.others) broadcast({ type: 'car-updated', car: other });
     return Response.json(result.car);
   }
 
   async function removeCar(id: string): Promise<Response> {
-    if (!(await store.remove(id))) throw new HttpError(404, 'No such car');
+    const wagons = await store.remove(id);
+    if (!wagons) throw new HttpError(404, 'No such car');
     broadcast({ type: 'car-removed', id });
+    if (wagons.length > 0) broadcast({ type: 'cars-updated', cars: wagons });
     return new Response(null, { status: 204 });
+  }
+
+  async function setWagons(request: Request, id: string): Promise<Response> {
+    checkLength(request, MAX_JSON_BYTES);
+    const body: unknown = await request.json().catch(() => undefined);
+    const wagons = typeof body === 'object' && body !== null && 'wagons' in body && body.wagons;
+    if (
+      !Array.isArray(wagons) ||
+      wagons.length > MOST_WAGONS ||
+      new Set(wagons).size < wagons.length ||
+      !wagons.every((w): w is string => typeof w === 'string' && UUID.test(w))
+    )
+      throw new HttpError(400, `Expected {"wagons": string[]} with at most ${MOST_WAGONS} ids`);
+    const result = store.setWagons(id, wagons);
+    if (!result) throw new HttpError(404, 'No such train or wagon');
+    const cars = [...result.parked, ...result.changed];
+    if (cars.length > 0) broadcast({ type: 'cars-updated', cars });
+    return Response.json(cars);
   }
 
   async function redraw(request: Request, id: string): Promise<Response> {
@@ -160,12 +180,16 @@ export function createServer(options: ServerOptions): RunningServer {
       allow(method, 'GET', 'HEAD', 'POST');
       return method === 'POST' ? addCar(request) : Response.json(store.list());
     }
-    const car = /^\/api\/cars\/([0-9a-f-]{36})(\/drawing|\/restore)?$/.exec(pathname);
+    const car = /^\/api\/cars\/([0-9a-f-]{36})(\/drawing|\/restore|\/wagons)?$/.exec(pathname);
     if (car) {
       const id = car[1]!;
       if (car[2] === '/restore') {
         allow(method, 'POST');
         return changed(store.restore(id));
+      }
+      if (car[2] === '/wagons') {
+        allow(method, 'PUT');
+        return setWagons(request, id);
       }
       if (car[2]) {
         allow(method, 'GET', 'HEAD', 'PUT');

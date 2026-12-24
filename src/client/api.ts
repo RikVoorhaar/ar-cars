@@ -136,6 +136,19 @@ export async function setParked(id: string, parked: boolean): Promise<void> {
   );
 }
 
+/** Which wagons an engine pulls, from front to back. Returns all cars that changed. */
+export function setWagons(id: string, wagons: readonly string[]): Promise<CarRecord[]> {
+  return insist(async (signal) => {
+    const response = await fetch(`/api/cars/${id}/wagons`, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ wagons }),
+      signal,
+    });
+    return (await ok(response)).json() as Promise<CarRecord[]>;
+  });
+}
+
 export async function getConfig(): Promise<AppConfig> {
   return (await ok(await fetch('/api/config'))).json() as Promise<AppConfig>;
 }

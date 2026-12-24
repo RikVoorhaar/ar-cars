@@ -56,12 +56,31 @@ a {
     0 4px 0 #c93f3f,
     0 8px 16px #0003;
 }
+.fleet-button {
+  position: fixed;
+  top: calc(var(--top) + 70px);
+  left: var(--left);
+  width: 56px;
+  height: 56px;
+  padding: 7px;
+  border: 4px solid #fff;
+  border-radius: 50%;
+  background: #4a90ff;
+  box-shadow:
+    0 4px 0 #2f6bc9,
+    0 8px 16px #0003;
+}
+.fleet-button:active {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 #2f6bc9;
+}
 .vehicle-button:active {
   transform: translateY(3px);
   box-shadow: 0 1px 0 #c93f3f;
 }
 /* Line icons, white unless told otherwise. */
 .vehicle-button svg,
+.fleet-button svg,
 .go svg,
 .preview-buttons svg,
 .ways svg,
@@ -75,7 +94,8 @@ a {
   stroke-linejoin: round;
   stroke-linecap: round;
 }
-.vehicle-button svg {
+.vehicle-button svg,
+.fleet-button svg {
   stroke-width: 5;
 }
 .vehicle-button.busy {
@@ -453,6 +473,137 @@ a {
 .menu .actions input {
   width: 24px;
   height: 24px;
+}
+
+/* Trains drive to the right, so they start there, and go on in the next row when they are long. */
+.train {
+  display: flex;
+  flex-flow: row-reverse wrap;
+  justify-content: flex-start;
+  width: 100%;
+  margin-top: 12px;
+  padding: 8px;
+  border: 4px solid #fff;
+  border-radius: 22px;
+  background: #fff;
+}
+.train.over {
+  border-color: #3cb54a;
+}
+button.train:active {
+  transform: scale(0.98);
+}
+button.train:disabled {
+  opacity: 0.4;
+}
+.train .tile {
+  position: relative;
+  flex: none;
+  width: min(25%, 150px);
+  padding: 4px 0 0;
+  border: 0;
+  border-bottom: 5px solid #a08a76;
+  background: none;
+}
+.train.yard,
+.train.away {
+  background: #e6e2da;
+  border-color: #e6e2da;
+}
+.train.yard.over {
+  border-color: #3cb54a;
+}
+.train.away .vehicle-picture {
+  opacity: 0.55;
+}
+.train .wagon {
+  touch-action: none;
+}
+.train .wagon.picked {
+  border-radius: 14px 14px 0 0;
+  background: #ffe2b5;
+  transform: translateY(-5px);
+}
+.train .wagon.carried {
+  opacity: 0.25;
+}
+/* Where the wagon goes that is being dragged. */
+.train .before::after,
+.train .after::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: -4px;
+  width: 8px;
+  border-radius: 4px;
+  background: #3cb54a;
+}
+.train .after::after {
+  right: auto;
+  left: -4px;
+}
+.vehicle-picture {
+  display: block;
+  width: 100%;
+  isolation: isolate;
+  pointer-events: none;
+}
+.vehicle-picture.flipped {
+  transform: scaleX(-1);
+}
+.vehicle-picture image {
+  mix-blend-mode: multiply;
+}
+.vehicle-picture .scanned {
+  filter: saturate(1.6);
+}
+.slot {
+  display: grid;
+  place-items: center;
+  width: 82%;
+  aspect-ratio: 2.1;
+  margin: 0 auto 4px;
+  border: 3px dashed #a9b4c4;
+  border-radius: 12px;
+  color: #a9b4c4;
+  font:
+    700 24px / 1 ui-rounded,
+    system-ui,
+    sans-serif;
+}
+.slot.ready,
+button.train .slot {
+  border-color: #3cb54a;
+  color: #3cb54a;
+}
+.new-wagon {
+  width: min(62%, 260px, 60vh);
+  margin: 0 auto;
+}
+.yard-sign {
+  width: min(70%, 300px);
+  margin: 0 auto;
+  fill: none;
+  stroke: #a08a76;
+  stroke-width: 6;
+  stroke-linecap: round;
+}
+.yard-sign .stop {
+  stroke: #e2453b;
+}
+/* A whole train in one row. */
+@media (min-width: 600px) {
+  .train .tile {
+    width: min(14.2%, 150px);
+  }
+}
+.ghost {
+  position: fixed;
+  width: 150px;
+  transform: translate(-50%, -80%) rotate(-4deg);
+  filter: drop-shadow(0 8px 8px #0004);
+  pointer-events: none;
 }
 
 .choice {

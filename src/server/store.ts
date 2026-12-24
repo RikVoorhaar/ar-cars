@@ -2,8 +2,9 @@ import { Database } from 'bun:sqlite';
 import { mkdirSync, renameSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { MAX_DRIVING, type CarRecord } from '../shared/api.ts';
-import type { VehicleType } from '../shared/vehicles/types.ts';
+import { MAX_DRIVING, MOST_WAGONS, type CarRecord } from '../shared/api.ts';
+import { VEHICLES } from '../shared/vehicles/index.ts';
+import type { RailRole, VehicleType } from '../shared/vehicles/types.ts';
 import { firstClimate, type ClimateState } from '../shared/climate.ts';
 import type { ImageInfo } from './images.ts';
 
@@ -17,6 +18,9 @@ interface Row {
   version: number;
   drawn: number;
   versions: number;
+  /** Null for a wagon that takes the next engine, empty for one that was put in the rail yard. */
+  train: string | null;
+  place: number;
 }
 interface VersionRow {
   version: number;
@@ -33,12 +37,23 @@ function toRecord(row: Row): CarRecord {
     versions: row.versions,
     createdAt: row.created_at,
     parked: row.parked === 1,
+    train: row.train || null,
+    place: row.place,
   };
 }
+
+const ROLES = new Map(VEHICLES.map((v) => [v.id, v.rail?.role]));
+const roleOf = (type: VehicleType): RailRole['role'] | undefined => ROLES.get(type);
+/** For use in SQL; these are names from our own list. */
+const typesOf = (role: RailRole['role']) =>
+  `(${VEHICLES.filter((v) => v.rail?.role === role)
+    .map((v) => `'${v.id}'`)
+    .join(', ')})`;
 
 const CARS = `SELECT cars.*, v.image_kind AS image_kind, v.drawn AS drawn,
   (SELECT count(*) FROM versions WHERE car_id = cars.id) AS versions
   FROM cars JOIN versions v ON v.car_id = cars.id AND v.version = cars.version`;
+const IN_TRAIN = `SELECT count(*) AS n FROM cars WHERE train = ? AND parked = 0 AND id <> ?`;
 const NEXT_DRIVE_ORDER = '(SELECT coalesce(max(drive_order), 0) + 1 FROM cars)';
 
 /** Cars in SQLite, drawings as files next to it. */
@@ -80,6 +95,18 @@ export class CarStore {
       this.db.exec(
         'CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)',
       );
+      // Before this, every device put the trains together by itself.
+      if (!columns.some((c) => c.name === 'train')) {
+        this.db.exec('ALTER TABLE cars ADD COLUMN train TEXT');
+        this.db.exec('ALTER TABLE cars ADD COLUMN place INTEGER NOT NULL DEFAULT 0');
+        for (const { id } of this.db
+          .query<{ id: string }, []>(
+            `SELECT id FROM cars WHERE parked = 0 AND vehicle_type IN ${typesOf('engine')}
+             ORDER BY seq DESC`,
+          )
+          .all())
+          this.pickUp(id);
+      }
     })();
   }
 
@@ -93,14 +120,14 @@ export class CarStore {
     return row ? toRecord(row) : undefined;
   }
 
-  /** `parked` holds the older cars that had to make room. */
+  /** `others` holds the older cars that had to make room, and wagons that a new engine picks up. */
   async add(
     vehicleType: VehicleType,
     kind: ImageInfo['kind'],
     image: Uint8Array,
     drawn = false,
     id: string = crypto.randomUUID(),
-  ): Promise<{ car: CarRecord; parked: CarRecord[] }> {
+  ): Promise<{ car: CarRecord; others: CarRecord[] }> {
     const path = this.drawingPath(id, 0, kind);
     try {
       await Bun.write(path, image);
@@ -112,7 +139,8 @@ export class CarStore {
           )
           .run(id, vehicleType, kind, new Date().toISOString());
         this.addVersion(id, 0, kind, drawn);
-        return { car: toRecord(this.row(id)!), parked: this.parkOverflow(id) };
+        const others = this.welcome(id, vehicleType);
+        return { car: toRecord(this.row(id)!), others };
       })();
     } catch (error) {
       await rm(path, { force: true });
@@ -124,35 +152,70 @@ export class CarStore {
   setParked(
     id: string,
     parked: boolean,
-  ): { car: CarRecord; changed: boolean; parked: CarRecord[] } | undefined {
+  ): { car: CarRecord; changed: boolean; others: CarRecord[] } | undefined {
     return this.db.transaction(() => {
       const row = this.row(id);
       if (!row) return;
       const changed = (row.parked === 1) !== parked;
       if (changed && parked) this.db.query('UPDATE cars SET parked = 1 WHERE id = ?').run(id);
-      if (changed && !parked) {
-        this.db
-          .query(`UPDATE cars SET parked = 0, drive_order = ${NEXT_DRIVE_ORDER} WHERE id = ?`)
-          .run(id);
-      }
-      return {
-        car: { ...toRecord(row), parked },
-        changed,
-        parked: changed && !parked ? this.parkOverflow(id) : [],
-      };
+      if (changed && !parked) this.unpark(id);
+      const others = changed && !parked ? this.welcome(id, row.vehicle_type) : [];
+      return { car: toRecord(this.row(id)!), changed, others };
     })();
   }
 
-  async remove(id: string): Promise<boolean> {
+  /**
+   * Makes a train: these wagons in this order, wherever they were before. The ones that were in it
+   * and are not listed go to the rail yard. What was parked drives again. Undefined when that is
+   * not possible.
+   */
+  setWagons(
+    id: string,
+    wagons: readonly string[],
+  ): { changed: CarRecord[]; parked: CarRecord[] } | undefined {
+    return this.db.transaction(() => {
+      const engine = this.row(id);
+      const role = engine && roleOf(engine.vehicle_type);
+      if (!role || role === 'wagon') return;
+      const rows = wagons.map((wagon) => this.row(wagon));
+      if (rows.some((row) => !row || roleOf(row.vehicle_type) !== 'wagon')) return;
+      const before = new Map(this.list().map((car) => [car.id, car]));
+      // Those that are parked keep their train, for when they come back.
+      this.db.query("UPDATE cars SET train = '' WHERE train = ? AND parked = 0").run(id);
+      for (const [place, row] of rows.entries()) {
+        this.db.query('UPDATE cars SET train = ?, place = ? WHERE id = ?').run(id, place, row!.id);
+      }
+      const back = [engine, ...rows].filter((row) => row!.parked);
+      for (const row of back) this.unpark(row!.id);
+      const parked = back.length > 0 ? this.parkOverflow([id, ...wagons]) : [];
+      const away = new Set(parked.map((car) => car.id));
+      const changed = this.list().filter((car) => {
+        const old = before.get(car.id)!;
+        const same =
+          old.train === car.train && old.place === car.place && old.parked === car.parked;
+        return !same && !away.has(car.id);
+      });
+      return { changed, parked };
+    })();
+  }
+
+  /** The wagons that it pulled, or undefined when there is no such car. */
+  async remove(id: string): Promise<CarRecord[] | undefined> {
+    let wagons: CarRecord[] = [];
     const versions = this.db.transaction(() => {
       const all = this.versions(id);
+      const pulled = this.db
+        .query<{ id: string }, [string]>('SELECT id FROM cars WHERE train = ? ORDER BY place, seq')
+        .all(id);
+      this.db.query('UPDATE cars SET train = NULL WHERE train = ?').run(id);
+      wagons = pulled.map((w) => toRecord(this.row(w.id)!));
       this.db.query('DELETE FROM versions WHERE car_id = ?').run(id);
       return this.db.query('DELETE FROM cars WHERE id = ?').run(id).changes > 0 ? all : null;
     })();
-    if (!versions) return false;
+    if (!versions) return;
     for (const v of versions)
       await rm(this.drawingPath(id, v.version, v.image_kind), { force: true });
-    return true;
+    return wagons;
   }
 
   /** A new version of the drawing, which is what the car looks like from now on. */
@@ -247,17 +310,83 @@ export class CarStore {
       .run(id, version, kind, drawn ? 1 : 0);
   }
 
-  /** Parks the cars driving longest beyond MAX_DRIVING, but never `keepId`. */
-  private parkOverflow(keepId: string): CarRecord[] {
+  private unpark(id: string): void {
+    this.db
+      .query(`UPDATE cars SET parked = 0, drive_order = ${NEXT_DRIVE_ORDER} WHERE id = ?`)
+      .run(id);
+  }
+
+  /** For a car that starts driving. Returns the other cars that change because of it. */
+  private welcome(id: string, type: VehicleType): CarRecord[] {
+    const role = roleOf(type);
+    if (role === 'wagon') this.findTrain(id);
+    // Makes room first: a wagon that has to go is not picked up.
+    const parked = this.parkOverflow([id]);
+    return role === 'engine' ? [...parked, ...this.pickUp(id)] : parked;
+  }
+
+  /** Puts a wagon behind the newest engine with room, unless it has a place already. */
+  private findTrain(id: string): void {
+    const { train } = this.row(id)!;
+    if (train === '') return;
+    const engines = this.db
+      .query<{ id: string }, []>(
+        `SELECT id FROM cars WHERE parked = 0 AND vehicle_type IN ${typesOf('engine')}
+         ORDER BY seq DESC`,
+      )
+      .all()
+      .map((e) => e.id);
+    const found = [...(train ? [train] : []), ...engines].find(
+      (e) => this.wagonsOf(e, id) < MOST_WAGONS,
+    );
+    // One that comes back to its own train takes its old place.
+    if (found !== train) this.couple(id, found ?? null);
+  }
+
+  /** An engine takes the wagons that are waiting for one. */
+  private pickUp(id: string): CarRecord[] {
+    const room = MOST_WAGONS - this.wagonsOf(id, '');
+    const waiting = this.db
+      .query<{ id: string }, [number]>(
+        `SELECT id FROM cars WHERE train IS NULL AND parked = 0
+         AND vehicle_type IN ${typesOf('wagon')} ORDER BY seq LIMIT ?`,
+      )
+      .all(Math.max(0, room));
+    for (const wagon of waiting) this.couple(wagon.id, id);
+    return waiting.map((wagon) => toRecord(this.row(wagon.id)!));
+  }
+
+  private wagonsOf(train: string, except: string): number {
+    return this.db.query<{ n: number }, [string, string]>(IN_TRAIN).get(train, except)!.n;
+  }
+
+  /** At the back. */
+  private couple(wagon: string, train: string | null): void {
+    this.db
+      .query(
+        `UPDATE cars SET train = $train,
+         place = (SELECT coalesce(max(place), -1) + 1 FROM cars WHERE train = $train)
+         WHERE id = $wagon`,
+      )
+      .run({ wagon, train });
+  }
+
+  /**
+   * Parks the cars driving longest beyond MAX_DRIVING, but never those in `keep`. A train counts
+   * from its newest wagon, so that a wagon does not lose its engine.
+   */
+  private parkOverflow(keep: readonly string[]): CarRecord[] {
     const { driving } = this.db
       .query<{ driving: number }, []>('SELECT count(*) AS driving FROM cars WHERE parked = 0')
       .get()!;
     if (driving <= MAX_DRIVING) return [];
     const rows = this.db
       .query<Row, [string, number]>(
-        `${CARS} WHERE cars.parked = 0 AND cars.id <> ? ORDER BY cars.drive_order LIMIT ?`,
+        `${CARS} WHERE cars.parked = 0 AND cars.id NOT IN (SELECT value FROM json_each(?))
+         ORDER BY max(cars.drive_order, (SELECT coalesce(max(w.drive_order), 0) FROM cars w
+           WHERE w.train = cars.id AND w.parked = 0)), cars.drive_order LIMIT ?`,
       )
-      .all(keepId, driving - MAX_DRIVING);
+      .all(JSON.stringify(keep), driving - MAX_DRIVING);
     const park = this.db.query('UPDATE cars SET parked = 1 WHERE id = ?');
     return rows.map((row) => {
       park.run(row.id);

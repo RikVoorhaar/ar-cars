@@ -26,7 +26,8 @@ of a 3D vehicle with spinning wheels, and it shows up live on every device that 
 8. **Change the time**: tap the sun or moon at the top right for day, night and the four seasons.
    By itself a toy day takes about 25 minutes, and each day is a new season.
 
-Trains can be colored too. A steam engine picks up the carriages and wagons you scan. The red
+Trains can be colored too. When you add a carriage or a wagon, you choose the
+train it goes in, and the blue train button lets you rearrange all of them. The red
 train, the metro and the tram each drive on their own line. Boats show up in the port and set sail.
 
 Everything that drives, sails or flies has eyes, and goes faster for a while after a tap. Tap a

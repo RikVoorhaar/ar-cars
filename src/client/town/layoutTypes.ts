@@ -187,6 +187,11 @@ export interface GuestTrains {
   ): void;
   /** Takes it off the rails and disposes its vehicles. Unknown ids are ignored. */
   remove(id: string): void;
+  /**
+   * Which wagons go in which train, from front to back, by the id of what pulls them. Wagons that
+   * are not in it wait in the rail yard. Ids that are not here yet may be in it.
+   */
+  couple(plan: ReadonlyMap<string, readonly string[]>): void;
   /** Where it is now, for the camera; null for unknown ids. The same vector may be reused. */
   locate(id: string): Vector3 | null;
 }

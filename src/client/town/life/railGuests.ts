@@ -21,8 +21,6 @@ export interface GuestSiding {
   to: number;
 }
 
-/** Wagons behind one engine. */
-export const MOST_WAGONS = 5;
 /** Scanned trains on one line at once; the oldest ones rest in the rail yard. */
 const MOST_TRAINS = 4;
 const GAP = 0.16;
@@ -31,6 +29,8 @@ const BETWEEN = 0.6;
 /** Seconds between two attempts to find room, and for how long the tunnel is preferred. */
 const RETRY = 0.4;
 const PATIENCE = 15;
+/** A new wagon pops up once the cars behind it have rolled back, counted like `size`. */
+const ROLLING = -3;
 
 interface Car {
   vehicle: Vehicle;
@@ -38,7 +38,7 @@ interface Car {
   way: 1 | -1;
   /** From the nose of its train to its own middle; glides when a wagon before it is taken away. */
   offset: number;
-  /** 0 to 1 while it pops up. */
+  /** 0 to 1 while it pops up; below 0 it still waits. */
   size: number;
   target: TapTarget;
   /** Seconds until it hops, when a wave runs along the train. */
@@ -75,6 +75,7 @@ export class RailGuests implements GuestTrains, Actor {
   readonly object = new THREE.Group();
   private readonly guests = new Map<string, Guest>();
   private trains: Train[] = [];
+  private plan: ReadonlyMap<string, readonly string[]> = new Map();
   private next = 0;
   private retry = 0;
 
@@ -153,6 +154,13 @@ export class RailGuests implements GuestTrains, Actor {
     this.place(0, 0);
   }
 
+  couple(plan: ReadonlyMap<string, readonly string[]>): void {
+    this.plan = plan;
+    this.arrange();
+    this.settle();
+    this.place(0, 0);
+  }
+
   locate(id: string): THREE.Vector3 | null {
     return this.guests.get(id)?.cars[0]!.target.position ?? null;
   }
@@ -219,30 +227,55 @@ export class RailGuests implements GuestTrains, Actor {
     }
   }
 
-  /** Couples waiting wagons, and decides which trains run and which ones rest. */
+  /** Puts the wagons where they belong, and decides which trains run and which ones rest. */
   private arrange(): void {
-    const engines = this.trains
-      .filter((t) => t.members[0]!.rail.role === 'engine')
-      .sort((p, q) => q.members[0]!.order - p.members[0]!.order);
-    const wagons = this.trains
-      .filter((t) => t.members[0]!.rail.role === 'wagon')
-      .sort((p, q) => p.members[0]!.order - q.members[0]!.order);
-    for (const wagon of wagons) {
-      const engine = engines.find((e) => e.members.length <= MOST_WAGONS);
-      if (!engine) break;
-      const guest = wagon.members[0]!;
-      if (engine.running) {
+    // First everybody who has to go, so that a wagon can go from one train to another.
+    for (const train of this.trains) {
+      const [first, ...wagons] = train.members;
+      if (first!.rail.role === 'wagon') continue;
+      const plan = this.plan.get(first!.id) ?? [];
+      const gone = wagons.filter((w) => !plan.includes(w.id));
+      const stay = wagons.filter((w) => plan.includes(w.id));
+      const order = [...stay].sort((p, q) => plan.indexOf(p.id) - plan.indexOf(q.id));
+      const swapped = order.some((w, i) => w !== stay[i]);
+      if (gone.length === 0 && !swapped) continue;
+      train.members = [first!, ...order];
+      for (const wagon of gone) {
+        for (const { target } of wagon.cars) this.puff(target.position);
+        this.trains.push(waiting(wagon));
+      }
+      if (swapped) {
+        // They pop up in their new places.
+        layOut(train);
+        for (const car of order.flatMap((w) => w.cars)) car.size = 0;
+      }
+    }
+    for (const train of this.trains) {
+      const [first] = train.members;
+      if (first!.rail.role === 'wagon') continue;
+      const plan = this.plan.get(first!.id) ?? [];
+      for (const id of plan) {
+        const wagon = this.trains.find(
+          (t) => t.members[0]!.id === id && t.members[0]!.rail.role === 'wagon',
+        );
+        if (!wagon) continue;
+        const guest = wagon.members[0]!;
+        const extra = guest.cars.reduce((sum, c) => sum + c.vehicle.length + GAP, 0);
         // A running train takes it on as soon as there is room behind.
-        const { run } = this.lines[engine.line]!;
-        if (run.roomBehind(engine.running) < guest.cars[0]!.vehicle.length + GAP) break;
+        if (train.running && this.lines[train.line]!.run.roomBehind(train.running) < extra) break;
+        this.trains = this.trains.filter((t) => t !== wagon);
+        const order = [...train.members.slice(1), guest];
+        order.sort((p, q) => plan.indexOf(p.id) - plan.indexOf(q.id));
+        train.members = [first!, ...order];
+        const cars = carsOf(train);
+        const last = cars.at(-1) === guest.cars.at(-1);
+        const places = placesOf(cars);
+        for (const car of guest.cars) {
+          car.size = last ? 0 : ROLLING;
+          car.offset = places[cars.indexOf(car)]!;
+        }
+        if (train.running) train.running.length = lengthOf(train);
       }
-      this.trains = this.trains.filter((t) => t !== wagon);
-      engine.members.push(guest);
-      for (const car of guest.cars) {
-        car.size = 0;
-        car.offset = endOf(engine, guest) + GAP + car.vehicle.length / 2;
-      }
-      if (engine.running) engine.running.length = lengthOf(engine);
     }
 
     for (const [name, line] of Object.entries(this.lines) as [RailRole['line'], GuestLine][]) {
@@ -348,10 +381,10 @@ export class RailGuests implements GuestTrains, Actor {
   private readonly wishes = new WeakMap<Train, number>();
 
   private puffs(train: Train): void {
-    for (const { target } of carsOf(train)) {
-      const { x, y, z } = target.position;
-      this.world.bits.puff(x, y + 0.3, z, 0.5);
-    }
+    for (const { target } of carsOf(train)) this.puff(target.position);
+  }
+  private puff({ x, y, z }: THREE.Vector3): void {
+    this.world.bits.puff(x, y + 0.3, z, 0.5);
   }
 
   private place(dt: number, move: number): void {
@@ -374,20 +407,15 @@ export class RailGuests implements GuestTrains, Actor {
     }
   }
 
-  /** Lets wagons roll up to the ones before them after one was taken away. */
+  /** Lets wagons roll to their places after one was added or taken away. */
   private close(train: Train, dt: number): void {
-    let at = 0;
-    let moving = false;
-    for (const car of carsOf(train)) {
-      const wish = at + car.vehicle.length / 2;
-      if (Math.abs(car.offset - wish) > 0.005) {
-        car.offset = ease(car.offset, wish, 3, dt);
-        moving = true;
-      } else car.offset = wish;
-      at = wish + car.vehicle.length / 2 + GAP;
-    }
-    if (train.running && (moving || train.running.length !== at - GAP))
-      train.running.length = lengthOf(train);
+    const cars = carsOf(train);
+    const places = placesOf(cars);
+    cars.forEach((car, i) => {
+      const wish = places[i]!;
+      car.offset = Math.abs(car.offset - wish) > 0.005 ? ease(car.offset, wish, 3, dt) : wish;
+    });
+    if (train.running) train.running.length = lengthOf(train);
   }
 
   private follow(
@@ -411,10 +439,11 @@ export class RailGuests implements GuestTrains, Actor {
       target.radius = 0.95;
       car.size = Math.min(1, car.size + dt * 3);
       // Pops up a little too large, and then settles.
-      const grown = car.size < 1 ? Math.sin(car.size * 2.2) * 1.12 : 1;
+      const grown = car.size <= 0 ? 0 : car.size < 1 ? Math.sin(car.size * 2.2) * 1.12 : 1;
       vehicle.object.scale.setScalar(Math.max(0.01, grown));
       vehicle.object.visible = !(
-        tunnels && isInside(tunnels, track.length, middle - reach * 1.8, middle + reach * 1.8)
+        car.size < 0 ||
+        (tunnels && isInside(tunnels, track.length, middle - reach * 1.8, middle + reach * 1.8))
       );
       if (car.delay >= 0) {
         car.delay -= dt;
@@ -443,24 +472,37 @@ export class RailGuests implements GuestTrains, Actor {
 /** Length of track that a train needs for itself when a line fills up. */
 const SPACE = 9;
 
-const carsOf = (train: Train): Car[] => train.members.flatMap((m) => m.cars);
+/** From the front. The rear car of a unit goes behind its wagons. */
+function carsOf(train: Train): Car[] {
+  const cars = train.members.flatMap((m) => m.cars);
+  if (train.members.length > 1 && train.members[0]!.cars.length > 1)
+    cars.push(...cars.splice(1, 1));
+  return cars;
+}
 
-const lengthOf = (train: Train): number =>
-  carsOf(train).reduce((end, c) => Math.max(end, c.offset + c.vehicle.length / 2), 0);
+/** Where the middle of each car belongs, behind the nose. */
+function placesOf(cars: readonly Car[]): number[] {
+  let at = 0;
+  return cars.map(({ vehicle }) => {
+    const middle = at + vehicle.length / 2;
+    at += vehicle.length + GAP;
+    return middle;
+  });
+}
 
-/** Tail of the last car, not counting one guest. */
-const endOf = (train: Train, except: Guest): number =>
-  train.members
-    .filter((m) => m !== except)
-    .flatMap((m) => m.cars)
-    .reduce((end, c) => Math.max(end, c.offset + c.vehicle.length / 2), 0);
+/** Counts the room that its cars still have to roll to. */
+function lengthOf(train: Train): number {
+  const cars = carsOf(train);
+  const places = placesOf(cars);
+  return cars.reduce(
+    (end, c, i) => Math.max(end, Math.max(c.offset, places[i]!) + c.vehicle.length / 2),
+    0,
+  );
+}
 
 function layOut(train: Train): void {
-  let at = 0;
-  for (const car of carsOf(train)) {
-    car.offset = at + car.vehicle.length / 2;
-    at += car.vehicle.length + GAP;
-  }
+  const cars = carsOf(train);
+  placesOf(cars).forEach((place, i) => (cars[i]!.offset = place));
 }
 
 function waiting(wagon: Guest): Train {

@@ -1,5 +1,6 @@
 import type { CarRecord, LiveMessage } from '../shared/api.ts';
 import { TEXTURE } from '../shared/page.ts';
+import { trainsOf } from '../shared/trains.ts';
 import { FLEET, STARTERS, TOWN_BUSES } from '../shared/starters.ts';
 import { vehicleById } from '../shared/vehicles/index.ts';
 import type { Town } from './town/types.ts';
@@ -54,9 +55,14 @@ export class Garage {
         this.cars = this.cars.filter((c) => c.id !== m.id);
         this.leave(m.id);
         break;
+      case 'cars-updated': {
+        const changed = new Map(m.cars.map((c) => [c.id, c]));
+        this.cars = this.cars.map((c) => changed.get(c.id) ?? c);
+        for (const car of m.cars) this.apply(car, false);
+        break;
+      }
     }
-    this.fillUp();
-    this.onChange(this.cars);
+    this.changed();
   }
 
   /** Also called with the upload's response, in case the live connection is down. */
@@ -64,7 +70,14 @@ export class Garage {
     if (this.cars.some((c) => c.id === car.id)) return;
     this.cars = [...this.cars, car];
     this.apply(car, true);
+    this.changed();
+  }
+
+  private changed(): void {
     this.fillUp();
+    this.town.coupleTrains(
+      new Map(trainsOf(this.cars).trains.map((t) => [t.engine.id, t.wagons.map((w) => w.id)])),
+    );
     this.onChange(this.cars);
   }
 

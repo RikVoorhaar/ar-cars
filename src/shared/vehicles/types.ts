@@ -84,8 +84,8 @@ export type SoundKind =
 
 /**
  * A vehicle that runs on rails instead of streets.
- * - engine: pulls its own train, and scanned wagons couple onto it
- * - wagon: couples behind the newest engine that has room; waits in the rail yard without one
+ * - engine: pulls its own train of scanned wagons
+ * - wagon: goes in the train that was chosen for it, on any line; waits in the rail yard without one
  * - unit: one drawing becomes a short complete train, with a second car facing backwards
  */
 export interface RailRole {

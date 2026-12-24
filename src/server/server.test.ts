@@ -5,7 +5,7 @@ import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PNG } from 'pngjs';
-import { MAX_DRIVING, type CarRecord, type LiveMessage } from '../shared/api.ts';
+import { MAX_DRIVING, MOST_WAGONS, type CarRecord, type LiveMessage } from '../shared/api.ts';
 import { timeOf } from '../shared/climate.ts';
 import { MAX_DEBUG_SCANS } from './debug-scans.ts';
 import { inspectImage } from './images.ts';
@@ -154,6 +154,8 @@ describe('cars', () => {
       versions: 1,
       createdAt: new Date(first.createdAt).toISOString(),
       parked: false,
+      train: null,
+      place: 0,
     });
     expect(await listCars()).toEqual([first, second]);
 
@@ -329,6 +331,117 @@ describe('new versions of a drawing', () => {
     const [car] = await listCars();
     expect(car).toMatchObject({ id, vehicleType: 'bus', parked: true, drawn: false, versions: 1 });
     expect(await (await fetch(base + car!.drawingUrl)).bytes()).toEqual(DRAWING);
+  });
+});
+
+describe('trains', () => {
+  const add = async (type: string) => (await (await upload(DRAWING, type)).json()) as CarRecord;
+  const setWagons = (id: string, wagons: unknown) =>
+    fetch(`${base}/api/cars/${id}/wagons`, { method: 'PUT', body: JSON.stringify({ wagons }) });
+  const wagonsOf = async (id: string) =>
+    (await listCars())
+      .filter((c) => c.train === id && !c.parked)
+      .sort((a, b) => a.place - b.place)
+      .map((c) => c.id);
+
+  test('a new wagon takes the newest engine with room', async () => {
+    const waiting = await add('carriage');
+    expect(waiting.train).toBeNull();
+    const first = await add('steamengine');
+    expect(await wagonsOf(first.id)).toEqual([waiting.id]);
+    const second = await add('steamengine');
+    expect(await wagonsOf(second.id)).toEqual([]);
+    const wagons: string[] = [];
+    for (let i = 0; i < MOST_WAGONS + 1; i++) wagons.push((await add('freightwagon')).id);
+    const last = wagons.pop()!;
+    expect(await wagonsOf(second.id)).toEqual(wagons);
+    expect(await wagonsOf(first.id)).toEqual([waiting.id, last]);
+  });
+
+  test('can be put together in any way, and all devices hear it', async () => {
+    const [a, b, c] = [await add('carriage'), await add('carriage'), await add('freightwagon')];
+    const metro = await add('metrotrain');
+    const client = await live();
+    await client.next();
+    const response = await setWagons(metro.id, [c.id, a.id]);
+    expect(response.status).toBe(200);
+    const cars = (await response.json()) as CarRecord[];
+    expect(cars.map((x) => x.id).sort()).toEqual([a.id, c.id].sort());
+    expect(await client.next()).toEqual({ type: 'cars-updated', cars });
+    expect(await wagonsOf(metro.id)).toEqual([c.id, a.id]);
+    expect(await (await setWagons(metro.id, [c.id, a.id])).json()).toEqual([]);
+
+    // The one that is left out stays in the yard, also when a new engine picks up the others.
+    await setWagons(metro.id, [a.id]);
+    const engine = await add('steamengine');
+    expect(await wagonsOf(engine.id)).toEqual([b.id]);
+    await setWagons(engine.id, [a.id, b.id]);
+    expect(await wagonsOf(metro.id)).toEqual([]);
+    await restart();
+    expect(await wagonsOf(engine.id)).toEqual([a.id, b.id]);
+
+    await fetch(`${base}/api/cars/${engine.id}`, { method: 'DELETE' });
+    expect((await listCars()).map((x) => x.train)).toEqual([null, null, null, null]);
+  });
+
+  test('parking keeps the train together for later', async () => {
+    const engine = await add('steamengine');
+    const wagon = await add('carriage');
+    await setParked(engine.id, true);
+    await add('steamengine');
+    await setParked(engine.id, false);
+    expect(await wagonsOf(engine.id)).toEqual([wagon.id]);
+    await setParked(wagon.id, true);
+    expect(await wagonsOf(engine.id)).toEqual([]);
+    await setWagons(engine.id, [wagon.id]);
+    expect(await wagonsOf(engine.id)).toEqual([wagon.id]);
+    await setParked(engine.id, true);
+    await setWagons(engine.id, [wagon.id]);
+    expect((await listCars()).find((c) => c.id === engine.id)!.parked).toBe(false);
+  });
+
+  test('a train with a new wagon is not parked to make room', async () => {
+    const engine = await add('steamengine');
+    const cars: CarRecord[] = [];
+    for (let i = 1; i < MAX_DRIVING; i++) cars.push(await addCar());
+    const wagon = await add('carriage');
+    expect(wagon.train).toBe(engine.id);
+    const parked = (await listCars()).filter((c) => c.parked).map((c) => c.id);
+    expect(parked).toEqual([cars[0]!.id]);
+  });
+
+  test('refuses nonsense', async () => {
+    const [car, engine, wagon] = [await addCar(), await add('tram'), await add('carriage')];
+    for (const wagons of ['x', ['x'], [wagon.id, wagon.id], undefined, Array(9).fill(wagon.id)])
+      expect((await setWagons(engine.id, wagons)).status).toBe(400);
+    expect((await setWagons(engine.id, [car.id])).status).toBe(404);
+    expect((await setWagons(car.id, [wagon.id])).status).toBe(404);
+    expect((await setWagons(wagon.id, [])).status).toBe(404);
+    expect((await setWagons(UNKNOWN_ID, [])).status).toBe(404);
+  });
+
+  test('trains from before are put together once', async () => {
+    const id = () => crypto.randomUUID();
+    const [engine, a, b, parked] = [id(), id(), id(), id()];
+    await server.stop();
+    const db = new Database(join(root, 'data/ar-cars.sqlite'));
+    db.exec('ALTER TABLE cars DROP COLUMN train');
+    db.exec('ALTER TABLE cars DROP COLUMN place');
+    const rows = [
+      [a, 'carriage', 0],
+      [parked, 'carriage', 1],
+      [engine, 'steamengine', 0],
+      [b, 'freightwagon', 0],
+    ] as const;
+    for (const [car, type, away] of rows)
+      db.query(
+        `INSERT INTO cars (id, vehicle_type, image_kind, created_at, parked, drive_order)
+         VALUES (?, ?, 'png', '2026-01-01', ?, 1)`,
+      ).run(car, type, away);
+    db.close();
+    start();
+    expect(await wagonsOf(engine)).toEqual([a, b]);
+    expect((await listCars()).find((c) => c.id === parked)!.train).toBeNull();
   });
 });
 

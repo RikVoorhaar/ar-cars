@@ -58,9 +58,16 @@ TypeScript, Three.js, Svelte 5 + Vite, js-aruco2, Bun + SQLite + WebSockets.
   appears in the port and sets sail. Ten fit; the port's own boats make room for scanned ones.
   Boats at sea roam to random places and steer around each other, well away from the quay, so that the
   moored ones are easy to tap.
-- **Scanned trains** run on the railway that suits them, never on the road. Carriages and wagons
-  couple to a scanned engine; without one they wait in the rail yard. A red train, metro or tram
-  is one drawing used for both halves.
+- **Scanned trains** run on the railway that suits them, never on the road. A red train,
+  metro or tram is one drawing used for both halves.
+- **Wagons:** after a carriage or freight wagon is scanned or drawn, a menu with pictures asks which
+  train it goes in: any scanned steam engine, red train, metro or tram, up to five wagons each, or the
+  rail yard. A parked engine comes back when it is chosen. Without a choice the wagon goes behind the
+  newest steam engine with room. In a red train, metro or tram the wagons go between the two halves.
+- **Trains menu:** the blue button shows all trains. Wagons move by dragging, or by tapping one and
+  then its new place: to another train, another spot in it, or the rail yard. The trains are stored on
+  the server, so all devices show the same ones. When there are too many vehicles, an engine that
+  pulls a new wagon is not parked.
 - **Bigger city:** harbor, modern quarter, zoo and rail yard, and four lines: steam railway,
   red city train, raised metro with a tunnel, and light rail with level crossings.
 - **Faces:** every vehicle has eyes. A tap also makes it go faster for a few seconds.
