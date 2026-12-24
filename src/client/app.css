@@ -636,6 +636,7 @@ a {
 .stamp.on {
   border-color: #ff9f1c;
   background: #fff;
+  transform: scale(1.12);
 }
 .stamp svg {
   display: block;

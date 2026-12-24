@@ -40,7 +40,8 @@
   let paper: Paper | undefined;
   let kind = $state<'pen' | 'fill' | 'sticker' | 'eraser'>('pen');
   let color = $state(COLORS[0]!);
-  let sticker = $state(STICKERS[0]!);
+  // Raw, as a wrapped one is not equal to the one in the list.
+  let sticker = $state.raw(STICKERS[0]!);
   let canUndo = $state(false);
   let ready = $state(false);
   /** Finished, and shown in 3D. */
