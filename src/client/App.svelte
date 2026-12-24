@@ -12,7 +12,7 @@
   import CritterCounter from './CritterCounter.svelte';
   import DrawView from './DrawView.svelte';
   import { getConfig, redrawCar, setClimate, uploadCar } from './api.ts';
-  import { playCelebration, playVehicleSound, unlockAudio } from './audio.ts';
+  import { keepAudio, playCelebration, playVehicleSound, unlockAudio } from './audio.ts';
   import { Garage, loadPicture } from './garage.ts';
   import { connectLive } from './live.ts';
   import ParentMenu from './ParentMenu.svelte';
@@ -84,9 +84,9 @@
       (c) => (debugScans = c.debugScans),
       () => {},
     );
-    window.addEventListener('pointerdown', unlockAudio);
+    const stopAudio = keepAudio();
     return () => {
-      window.removeEventListener('pointerdown', unlockAudio);
+      stopAudio();
       disconnect();
       t.dispose();
     };

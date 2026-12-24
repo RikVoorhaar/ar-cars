@@ -2,7 +2,7 @@ import type { SoundKind } from '../shared/vehicles/types.ts';
 import { hashString } from './town/random.ts';
 
 /**
- * All sounds, synthesized with Web Audio. Silent until `unlockAudio` has been called from a tap.
+ * All sounds, synthesized with Web Audio. Silent until the first tap after `keepAudio`.
  */
 const MASTER_VOLUME = 0.5;
 const MAX_VOICES = 6;
@@ -20,70 +20,114 @@ let master: GainNode | null = null;
 let muted = false;
 let voices: Voice[] = [];
 
-/** The app was in the background since the context was made, so it can not be trusted. */
-let stale = false;
-let listening = false;
-/** When the context's clock was last looked at, to notice that it stands still. */
-let checked = { at: 0, clock: 0 };
+/** Something interrupted the audio, or it was found to be silent. Only a new context helps then. */
+let broken: string | null = null;
+/** When the current context was made. */
+let born = 0;
+let watch: ReturnType<typeof setTimeout> | undefined;
 
-/** Call inside a user gesture; calling it again is harmless and revives interrupted audio. */
+/** How long a context gets to start, before the next tap makes another one. */
+const START_TIME = 700;
+
+/**
+ * Keeps the sound working, from the first tap on. Leaving the app, phone calls, Siri and the camera
+ * interrupt audio on iOS, and it can come back in many bad ways: a context that says it is running
+ * while its clock stands still, or one that never resumes. So nothing is left to be interrupted:
+ * it is closed when the app is left, and the first tap afterwards makes a new one.
+ */
+export function keepAudio(): () => void {
+  if (typeof AudioContext === 'undefined') return () => {};
+  const listeners = new AbortController();
+  const { signal } = listeners;
+  const leave = () => {
+    if (document.visibilityState === 'hidden') shut();
+  };
+  document.addEventListener('visibilitychange', leave, { signal });
+  window.addEventListener('pagehide', shut, { signal });
+  // Safari only accepts the end of a touch as a gesture that may start audio. These run before
+  // anything reacts to the tap, so that its own sound is already heard.
+  for (const type of ['pointerup', 'touchend', 'click'])
+    window.addEventListener(type, unlockAudio, { capture: true, signal });
+  return () => {
+    listeners.abort();
+    shut();
+  };
+}
+
+function shut(): void {
+  clearTimeout(watch);
+  watch = undefined;
+  const old = context;
+  context = master = null;
+  voices = [];
+  broken = null;
+  if (old && old.state !== 'closed') void old.close().catch(() => {});
+}
+
+/** Call inside a user gesture; calling it again is harmless. */
 export function unlockAudio(): void {
   if (typeof AudioContext === 'undefined') return;
-  if (!listening) {
-    listening = true;
-    document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'hidden') stale = true;
-    });
-    // Safari only accepts the end of a touch as a gesture that may start audio. These run before
-    // anything reacts to the tap, so that its own sound is already heard.
-    for (const type of ['pointerup', 'touchend', 'click'])
-      window.addEventListener(type, revive, true);
-  }
-  if (!context) build();
-  else if (context.state !== 'running') void context.resume().catch(() => {});
+  const age = performance.now() - born;
+  if (!context || context.state === 'closed') build();
+  else if (broken && age > START_TIME) {
+    console.warn('Starting the sound again:', broken);
+    build();
+  } else if (context.state !== 'running') void context.resume().catch(() => {});
+  check();
+}
+
+/** Looks a moment after a tap whether time really passes for the audio. */
+function check(): void {
+  // Tapping on and on may not put this off.
+  if (watch) return;
+  const ctx = context!;
+  const clock = ctx.currentTime;
+  watch = setTimeout(() => {
+    watch = undefined;
+    if (ctx !== context) return;
+    if (ctx.state !== 'running') broken = ctx.state;
+    else broken = ctx.currentTime === clock ? 'frozen' : null;
+  }, START_TIME);
 }
 
 function build(): void {
-  // Without this, the iPhone's silent switch mutes Web Audio.
+  // Without this, the iPhone's silent switch mutes Web Audio. Setting it anew claims the speaker
+  // again after another app had it.
   const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
-  if (session) session.type = 'playback';
+  if (session) {
+    session.type = 'auto';
+    session.type = 'playback';
+  }
 
   const old = context;
+  clearTimeout(watch);
+  watch = undefined;
   voices = [];
-  context = new AudioContext();
-  master = context.createGain();
+  broken = null;
+  born = performance.now();
+  const ctx = new AudioContext();
+  context = ctx;
+  ctx.onstatechange = () => {
+    if (ctx === context && (ctx.state as string) === 'interrupted') broken = 'interrupted';
+  };
+  master = ctx.createGain();
   master.gain.value = muted ? 0 : MASTER_VOLUME;
-  const limiter = context.createDynamicsCompressor();
+  const limiter = ctx.createDynamicsCompressor();
   limiter.threshold.value = -14;
   limiter.knee.value = 6;
   limiter.ratio.value = 20;
   limiter.attack.value = 0.002;
   limiter.release.value = 0.15;
-  master.connect(limiter).connect(context.destination);
-  stale = false;
-  checked = { at: performance.now(), clock: context.currentTime };
-  if (old && old.state !== 'closed') void old.close().catch(() => {});
-  if (context.state !== 'running') void context.resume().catch(() => {});
-}
-
-/**
- * Phone calls, Siri, the camera and leaving the app interrupt audio. Afterwards iOS can report a
- * context as running while its clock stands still, and resuming does nothing. Only a new one helps.
- */
-function revive(): void {
-  if (!context) return;
-  const now = performance.now();
-  const frozen =
-    context.state === 'running' && now - checked.at > 300 && context.currentTime === checked.clock;
-  if (stale || frozen || context.state === 'closed') build();
-  else {
-    if (now - checked.at > 300) checked = { at: now, clock: context.currentTime };
-    if (context.state !== 'running') void context.resume().catch(() => {});
-  }
+  master.connect(limiter).connect(ctx.destination);
+  if (ctx.state !== 'running') void ctx.resume().catch(() => {});
+  // Closing one while the next is starting could silence both.
+  if (old && old.state !== 'closed') setTimeout(() => void old.close().catch(() => {}), 2000);
 }
 
 export function setMuted(value: boolean): void {
   muted = value;
+  // Switching the sound on is also a way to get it back, whatever is wrong with it.
+  if (!value && typeof AudioContext !== 'undefined') build();
   if (context && master)
     master.gain.setTargetAtTime(value ? 0 : MASTER_VOLUME, context.currentTime, 0.02);
 }
