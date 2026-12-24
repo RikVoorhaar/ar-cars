@@ -196,7 +196,13 @@
       {#if unit}<span class="tile"><VehiclePicture car={engine} flipped /></span>{/if}
     </div>
   {:else}
-    <p>No trains yet. Draw or scan a steam engine, a red train, a metro or a tram.</p>
+    <p>
+      {#if parked.some(isEngine)}
+        All trains are put away. Tap one below to let it drive.
+      {:else}
+        No trains yet. Draw or scan a steam engine, a red train, a metro or a tram.
+      {/if}
+    </p>
   {/each}
 
   <h2>Rail yard</h2>
