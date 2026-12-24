@@ -9,7 +9,7 @@ import { newSpot, Track } from './track.ts';
 /** More boats than this do not fit; the oldest ones stay away then. */
 export const MOST_BOATS = 10;
 /** At sea when the town opens. */
-const AT_SEA = 2;
+const AT_SEA = 3;
 /** A new boat shows itself in the port for this long. */
 const SHOW = 2.5;
 
@@ -30,11 +30,9 @@ interface Resident {
   phase: number;
 }
 
-const a = newSpot();
-const b = newSpot();
 const spot = newVector();
 
-/** Boats from drawings, moored along the quay or sailing around the island. */
+/** Boats from drawings, moored along the quay or roaming the sea. */
 export class Port implements Boats, Actor {
   readonly object = new THREE.Group();
   readonly moorings: Moorings;
@@ -150,40 +148,32 @@ export class Port implements Boats, Actor {
       if (!entrance) continue;
       resident.entrance = false;
       if (boat.berth) resident.show = SHOW;
-      boat.sample(boat.nose - boat.length / 2, a);
-      this.world.effects.confetti(new THREE.Vector3(a.x, a.y + 2.2, a.z));
-      this.world.bits.splash(a.x, a.y, a.z, 14, 3.4, 1.4, 0xffffff);
+      const { level } = this.world.layout.port;
+      this.world.effects.confetti(new THREE.Vector3(boat.x, level + 2.2, boat.z));
+      this.world.bits.splash(boat.x, level, boat.z, 14, 3.4, 1.4, 0xffffff);
     }
   }
 
   private place(resident: Resident, dt: number, time: number): void {
     const { boat, vehicle, target } = resident;
     const { object } = vehicle;
+    const { level, berths, quay } = this.world.layout.port;
     if (boat.state === 'away') {
       object.visible = false;
       target.radius = 0.01;
       target.follow = false;
-      this.moorings.berths[0]!.track.sample(3, a);
-      target.position.set(a.x, a.y, a.z);
+      target.position.set(quay + 3, level, berths[0]!.z);
       return;
     }
-    const middle = boat.nose - boat.length / 2;
-    const reach = boat.length * 0.3;
-    boat.sample(middle + reach, a);
-    boat.sample(middle - reach, b);
     const t = time + resident.phase;
-    const pace = clamp(boat.speed / 2.1, 0, 1.8);
+    const pace = clamp(Math.abs(boat.speed) / 2, 0, 1.8);
     if (resident.sway > 0) resident.sway -= dt;
     const sway = Math.max(0, resident.sway);
     object.visible = true;
-    object.position.set(
-      (a.x + b.x) / 2,
-      (a.y + b.y) / 2 + Math.sin(t * 1.5) * 0.04,
-      (a.z + b.z) / 2,
-    );
+    object.position.set(boat.x, level + Math.sin(t * 1.5) * 0.04, boat.z);
     object.rotation.set(
-      Math.sin(t * 1.2) * 0.035 + Math.sin(sway * 9) * 0.09 * sway,
-      Math.atan2(b.z - a.z, a.x - b.x),
+      Math.sin(t * 1.2) * 0.035 + boat.turn * pace * 0.12 + Math.sin(sway * 9) * 0.09 * sway,
+      -boat.heading,
       Math.sin(t * 0.9) * 0.018 + (boat.state === 'backing' ? 0 : pace * 0.025),
     );
     resident.size = Math.min(1, resident.size + dt * 2.5);
@@ -191,28 +181,30 @@ export class Port implements Boats, Actor {
     object.scale.setScalar(Math.max(0.01, grown));
     vehicle.update(dt, boat.moved);
     target.position.set(object.position.x, object.position.y + 0.8, object.position.z);
-    target.radius = 1.5;
+    target.radius = Math.max(1.5, boat.length * 0.42);
     target.follow = true;
     // White water behind it.
     resident.wake -= dt * pace;
     if (resident.wake > 0 || pace < 0.2) return;
     resident.wake = 0.3;
-    boat.sample(boat.nose - (boat.state === 'backing' ? 0 : boat.length), a);
-    this.world.bits.splash(a.x, a.y + 0.05, a.z, 2, 0.9 + pace * 0.5, 0.6, 0xffffff);
+    const stern = (boat.speed < 0 ? 0.5 : -0.5) * boat.length;
+    const [x, z] = [
+      boat.x + Math.cos(boat.heading) * stern,
+      boat.z + Math.sin(boat.heading) * stern,
+    ];
+    this.world.bits.splash(x, level + 0.05, z, 2, 0.9 + pace * 0.5, 0.6, 0xffffff);
   }
 }
 
 /** A dolphin that swims around the island, and jumps when it feels like it. */
 export function createDolphin(world: World): Actor {
   const { stage, bits, layout } = world;
-  const { lane } = layout.port;
-  const box = new THREE.Box3().setFromPoints(lane.map((p) => new THREE.Vector3(p.x, p.y, p.z)));
-  const { x, y, z } = box.getCenter(new THREE.Vector3());
-  const [rx, rz] = [(box.max.x - box.min.x) / 2 - 2.2, (box.max.z - box.min.z) / 2 - 5];
+  const { island, level: y } = layout.port;
+  const RADIUS = 4.3;
   const round = new Track(
     Array.from({ length: 40 }, (_, i) => {
       const t = (i / 40) * Math.PI * 2;
-      return { x: x + Math.cos(t) * rx, y, z: z + Math.sin(t) * rz };
+      return { x: island.x + Math.cos(t) * RADIUS, y, z: island.z + Math.sin(t) * RADIUS };
     }),
     true,
   );

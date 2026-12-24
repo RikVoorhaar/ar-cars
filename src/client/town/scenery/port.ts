@@ -1,4 +1,4 @@
-import { BERTHS, JETTY_END } from '../layout.ts';
+import { BERTHS, BUOYS, ISLAND, JETTY_END } from '../layout.ts';
 import { coastX, HEIGHT, SEA } from '../plan.ts';
 import type { Builder } from './builder.ts';
 import { COLORS, nth } from './colors.ts';
@@ -8,8 +8,6 @@ import { addCrane } from './harbor.ts';
 
 const { country: OUT } = HEIGHT;
 const { quay, level: WATER, north, south } = SEA;
-/** In the middle of the lane that the boats follow. */
-export const ISLAND = { x: 77.8, z: 5, r: 2.7 } as const;
 
 export function addPort(b: Builder): void {
   // Cap stones, with bollards in between the boats.
@@ -32,13 +30,7 @@ export function addPort(b: Builder): void {
   addLighthouse(b, 63.6, south + 2.1);
   addBeach(b);
   addIsland(b);
-  for (const [x, z, color] of [
-    [69.6, -14.4, 0xff5a5f],
-    [69.6, 17.4, 0x37c978],
-    [86.6, -9, 0xff5a5f],
-    [86.6, 19, 0x37c978],
-  ] as const)
-    addBuoy(b, x, z, color);
+  BUOYS.forEach(({ x, z }, i) => addBuoy(b, x, z, i % 2 ? 0x37c978 : 0xff5a5f));
 }
 
 function addJetty(b: Builder, z: number, index: number): void {

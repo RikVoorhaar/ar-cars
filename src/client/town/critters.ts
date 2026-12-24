@@ -18,6 +18,8 @@ const FLY_AWAY = 1.6;
 /** When the season changes, the animals of the last one leave one after the other. */
 const LEAVE = 0.6;
 const SIZE = 0.85;
+/** For a finger: more than what one sees. */
+const RADIUS = 0.7;
 const DARK = 0x3a2b4d;
 
 /** One look at one hiding place. `wings` are the parts that flap. */
@@ -81,7 +83,7 @@ export class Critters {
         gone: -1,
         leaving: -1,
         here: 10,
-        target: { position: new THREE.Vector3(), radius: 0.35, tap: () => this.find(i) },
+        target: { position: new THREE.Vector3(), radius: RADIUS, tap: () => this.find(i) },
       };
       this.all.push(critter);
       this.hide(i, null);
@@ -152,7 +154,7 @@ export class Critters {
     c.perch = choice[Math.floor(this.random() * choice.length)] ?? c.perch;
     const { x, y, z } = this.perches[c.perch]!;
     c.target.position.set(x, y + 0.2, z);
-    c.target.radius = 0.35;
+    c.target.radius = RADIUS;
     const looks = c.bodies[FAMILY_OF[this.mood.season]];
     c.body = looks[Math.floor(this.random() * looks.length)]!;
     for (const body of Object.values(c.bodies).flat()) body.part.visible = body === c.body;

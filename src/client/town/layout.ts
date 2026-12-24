@@ -396,32 +396,27 @@ const sidings = Array.from({ length: 7 }, (_, i) => {
 
 /** Middles of the places along the quay, between the jetties. */
 export const BERTHS = Array.from({ length: 6 }, (_, i) => -11.5 + i * 4.5);
-/** How far the jetties reach into the sea, and where the boats pass them. */
+/** How far the jetties reach into the sea. */
 export const JETTY_END = 68.6;
-const LANE = 71.6;
-/** Boats go around an island, southwards along the port. */
-const seaLane = level(
-  closedLine({ x: LANE, z: 3 }, [
-    { x: LANE, z: 25, r: 4 },
-    { x: 84, z: 25, r: 4 },
-    { x: 84, z: -15, r: 4 },
-    { x: LANE, z: -15, r: 3 },
-  ]),
-  SEA.level,
-);
-/** From the quay, with the bow to the sea, onto the lane. */
-const berths = BERTHS.map((z) => {
-  const { start, heading, pieces } = roundedRoute(
-    [
-      { x: SEA.quay + 0.3, z },
-      { x: LANE, z, r: 2.6 },
-      { x: LANE, z: z + 3 },
-    ],
-    0,
-    0,
-  );
-  return level(evenly(trace(start, heading, pieces)), SEA.level);
-});
+export const ISLAND = { x: 88.2, z: 4.6, r: 2.7 } as const;
+export const BUOYS = [
+  { x: 71.4, z: -14.6 },
+  { x: 71.4, z: 15.4 },
+  { x: 99.5, z: -13 },
+  { x: 98.5, z: 22 },
+] as const;
+/** Boats roam well away from the quay, so that none of them hides the ones that lie there. */
+const port: CityLayout['port'] = {
+  level: SEA.level,
+  quay: SEA.quay + 0.3,
+  jetty: JETTY_END,
+  berths: BERTHS.map((z) => ({ x: SEA.quay + 0.3, z })),
+  gate: 76.8,
+  roam: { minX: 78, maxX: 102, minZ: -20, maxZ: 29 },
+  // Around the island is room for a dolphin.
+  rocks: [{ ...ISLAND, r: 5.2 }, ...BUOYS.map((p) => ({ ...p, r: 0.5 }))],
+  island: ISLAND,
+};
 
 /** Where the platform is. */
 export const PLATFORM = { x: -6.2, z: 21.5, width: 7.6, depth: 1.1, y: 0.17 } as const;
@@ -463,7 +458,7 @@ export const LAYOUT: CityLayout = {
     })),
     closed: false,
   },
-  port: { lane: seaLane, berths },
+  port,
   zooWest: { x: -57.35, z: -33.1, turn: 0, width: 24, depth: 17, y: HEIGHT.country },
   spooky: SPOOKY,
   race: RACE,

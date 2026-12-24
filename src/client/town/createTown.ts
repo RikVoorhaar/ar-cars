@@ -23,6 +23,8 @@ import { WeatherShow } from './weather.ts';
 
 /** A touch this close to a car or something else that reacts, in CSS pixels, still hits it. */
 const TOUCH_RADIUS = 36;
+/** The animals to collect are at least this large for a finger. */
+const CRITTER_RADIUS = 26;
 /** How long the camera stays with a new car once it has left the tunnel, in seconds. */
 const FOLLOW_SECONDS = 6;
 /** The same for a new train, from the moment it was scanned. */
@@ -88,7 +90,7 @@ export function createTown(canvas: HTMLCanvasElement, callbacks: TownCallbacks):
   sun.shadow.intensity = 0.55;
   scene.add(sun, sun.target);
 
-  const view = new View(LAYOUT.bounds, ...annexes(LAYOUT));
+  const view = new View(LAYOUT.bounds, LAYOUT.port.roam, ...annexes(LAYOUT));
   const facing = new THREE.Vector3(
     Math.cos(AZIMUTH) * Math.cos(ELEVATION),
     Math.sin(ELEVATION),
@@ -193,20 +195,22 @@ export function createTown(canvas: HTMLCanvasElement, callbacks: TownCallbacks):
     let nearest: { target: TapTarget; distance: number } | null = null;
     let best = TOUCH_RADIUS;
     let bestMiddle = Infinity;
-    const consider = (target: TapTarget) => {
+    const consider = (target: TapTarget, least: number) => {
       if (target.off) return;
       const { position, radius } = target;
       if (position.y < UNDERGROUND) return;
       const p = view.toScreen(position.x, position.y, position.z);
       const middle = Math.hypot(p.x - x, p.y - y);
-      const distance = Math.max(0, middle - radius * view.scale);
+      const distance = Math.max(0, middle - Math.max(least, radius * view.scale));
       if (distance > best || (distance === best && middle >= bestMiddle)) return;
       best = distance;
       bestMiddle = middle;
       nearest = { target, distance };
     };
-    critters.targets.forEach(consider);
-    life.targets.forEach(consider);
+    for (const target of critters.targets) consider(target, CRITTER_RADIUS);
+    // They are small and what they sit on often reacts as well, so a hit is a hit.
+    if (nearest && best === 0) return nearest;
+    for (const target of life.targets) consider(target, 0);
     return nearest;
   }
 

@@ -56,6 +56,8 @@ TypeScript, Three.js, Svelte 5 + Vite, js-aruco2, Bun + SQLite + WebSockets.
   carriage, freight wagon, red train, metro and tram.
 - **Boats:** sailboat, tugboat, ferry, submarine, pirate ship and container ship. A scanned one
   appears in the port and sets sail. Ten fit; the port's own boats make room for scanned ones.
+  Boats at sea roam to random places and steer around each other, well away from the quay, so that the
+  moored ones are easy to tap.
 - **Scanned trains** run on the railway that suits them, never on the road. Carriages and wagons
   couple to a scanned engine; without one they wait in the rail yard. A red train, metro or tram
   is one drawing used for both halves.

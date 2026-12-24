@@ -197,9 +197,9 @@ function addSea(b: Builder, base: number, random: Random): void {
     level,
     COLORS.water,
   );
-  for (let i = 0; i < 260; i++) {
+  for (let i = 0; i < 320; i++) {
     const z = -60 + random() * 110;
-    const x = coastX(z) + 3 + random() * 38;
+    const x = coastX(z) + 3 + random() * 48;
     b.box(0.07, 0.01, 0.5 + random() * 0.9, COLORS.foam, x, level + 0.006, z);
   }
 }

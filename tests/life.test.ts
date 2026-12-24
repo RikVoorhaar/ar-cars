@@ -75,14 +75,14 @@ function otherLayout(): CityLayout {
       })),
     },
     port: {
-      lane: square(24, 0, 12).map((p) => ({ ...p, y: -1 })),
-      berths: [
-        [
-          { x: 4, y: -1, z: 4 },
-          { x: 11, y: -1, z: 4 },
-          { x: 12, y: -1, z: 7 },
-        ],
-      ],
+      level: -1,
+      quay: 4,
+      jetty: 10,
+      berths: [{ x: 4, z: 4 }],
+      gate: 18,
+      roam: { minX: 19, maxX: 40, minZ: -20, maxZ: 20 },
+      rocks: [{ x: 30, z: 0, r: 4.4 }],
+      island: { x: 30, z: 0 },
     },
     zooWest: null,
     spooky: null,

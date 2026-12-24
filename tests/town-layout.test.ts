@@ -451,7 +451,8 @@ describe('layout', () => {
         expect(ray.intersectObjects(solid), JSON.stringify(p)).toHaveLength(0);
       }
     }
-    expect(cells.size).toBe(12);
+    // All of the city, and the island in the sea.
+    expect(cells.size).toBe(13);
   });
 
   it('has a river that a boat can follow', () => {

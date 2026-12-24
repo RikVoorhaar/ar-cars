@@ -733,18 +733,26 @@ a {
   transform: translateX(-50%);
   display: grid;
   grid-template-columns: repeat(5, clamp(18px, 5.6vw, 24px));
-  gap: 2px 4px;
-  padding: 7px 10px;
+  gap: 4px 5px;
+  padding: 10px 14px 12px;
   border: 0;
   border-radius: 20px;
   background: #ffffffb0;
 }
-@media (min-width: 600px) {
+@media (min-width: 600px) and (min-height: 500px) {
   .critters {
     left: 50%;
-    grid-template-columns: repeat(10, 28px);
-    border-radius: 24px;
+    grid-template-columns: repeat(5, 34px);
+    gap: 6px 8px;
+    padding: 12px 20px 14px;
+    border-radius: 26px;
   }
+}
+/* A finger may miss it by a little. */
+.critters::after {
+  content: '';
+  position: absolute;
+  inset: -8px -6px -14px;
 }
 .critters svg {
   display: block;

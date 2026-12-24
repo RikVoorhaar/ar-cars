@@ -114,10 +114,21 @@ export interface CityLayout {
    */
   railYard: { sidings: { points: SolidPoint[]; from: number; to: number }[] };
   /**
-   * The sea. Boats follow the lane, a closed line; each berth is a way from the quay onto the lane,
-   * which they also take backwards to moor.
+   * The sea. Boats roam in a part of it, and moor along the quay with their bows to the sea.
    */
-  port: { lane: SolidPoint[]; berths: SolidPoint[][] };
+  port: {
+    level: number;
+    /** Where the sterns of moored boats are, and where the jetties end. */
+    quay: number;
+    jetty: number;
+    berths: FlatPoint[];
+    /** Boats turn around at this x before they moor. */
+    gate: number;
+    roam: { minX: number; maxX: number; minZ: number; maxZ: number };
+    /** Boats keep out of these. */
+    rocks: (FlatPoint & { r: number })[];
+    island: FlatPoint;
+  };
   /** The other half of the zoo, across the railways and reached by bridges; null leaves it out. */
   zooWest: Site | null;
   /** The Halloween neighborhood, a small world of its own; null leaves it out. */
