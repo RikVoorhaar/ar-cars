@@ -65,7 +65,7 @@ export function createTown(canvas: HTMLCanvasElement, callbacks: TownCallbacks):
   const scenery = createScenery(network, mood);
   const effects = new Effects();
   const clouds = new Clouds(LAYOUT.bounds);
-  const life = createLife(LAYOUT, effects, traffic, mood);
+  const life = createLife(LAYOUT, effects, traffic, mood, scenery.wild);
   const weather = new WeatherShow(mood, LAYOUT.spooky?.bounds ?? null);
   const shadows = createCarShadows();
   const critters = new Critters(

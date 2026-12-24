@@ -34,6 +34,7 @@ import { addFarm, addFarmGround } from './scenery/farmland.ts';
 import { addSite, addSiteGround } from './scenery/site.ts';
 import { addSpooky, addSpookyGround } from './scenery/spooky.ts';
 import { addZooBridges, addZooWoods } from './scenery/zooWest.ts';
+import type { WildSpots } from './life/meadow.ts';
 import { isSpookyPaved } from './spooky.ts';
 import { addTint, KIND } from './tint.ts';
 
@@ -43,6 +44,8 @@ import { addTint, KIND } from './tint.ts';
  */
 export interface Scenery {
   object: THREE.Object3D;
+  /** Where there is still room in the grass in each season. */
+  wild: WildSpots;
   update(dt: number): void;
   dispose(): void;
 }
@@ -110,7 +113,7 @@ export function createScenery(network: Network, mood = new Mood()): Scenery {
   const seasons = Object.fromEntries(
     SEASONS.map((season) => [season, new Builder(partOf)]),
   ) as Record<Season, Builder>;
-  addGreenery(city, random, seasons);
+  const wild = addGreenery(city, random, seasons);
   const haunted = new Builder(() => 'spooky');
   haunted.only = KIND.clear;
   addSpooky(haunted, createRandom(31));
@@ -172,6 +175,7 @@ export function createScenery(network: Network, mood = new Mood()): Scenery {
 
   return {
     object,
+    wild,
     update(dt) {
       // They go on when it is getting dark, not all by a little at once from the start.
       shine.opacity = Math.min(1, Math.max(0, mood.dark * 1.5 - 0.4));

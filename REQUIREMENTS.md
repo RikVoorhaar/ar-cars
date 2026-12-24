@@ -108,3 +108,9 @@ TypeScript, Three.js, Svelte 5 + Vite, js-aruco2, Bun + SQLite + WebSockets.
 - **Orthodox church:** in the modern quarter, with onion domes. It plays Kalinka the same way, and Ded
   Moroz stands there in winter with his granddaughter Snegurochka, who dances when tapped, and a snowy owl.
 - Page numbers of printed pages never change, so old printouts keep working.
+- **To find in the grass:** twelve kinds of mushrooms in autumn, which go boing, boing when tapped, eight
+  kinds of flowers in spring, which chime like little bells, and eight in summer, which sound like
+  wooden bars and let a bee out. They grow in random free spots, others on every visit, and pop up
+  somewhere else after a tap. The golden mushroom and the rainbow ones are rare.
+- **Figure skating:** the people on the frozen pond wear skates. Every tap shows another jump or spin,
+  a triple axel first; now and then they do one by themselves.

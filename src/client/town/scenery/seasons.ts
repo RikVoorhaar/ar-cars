@@ -1,4 +1,5 @@
 import type { Season } from '../../../shared/climate.ts';
+import type { WildSpot, WildSpots } from '../life/meadow.ts';
 import { hillHeight } from './landmarks.ts';
 import { isHarbor, isRiver, RIVER, riverX } from '../plan.ts';
 import type { Random } from '../random.ts';
@@ -37,32 +38,6 @@ export function addPumpkin(b: Builder, x: number, y: number, z: number, r: numbe
   for (let i = 0; i < 3; i++)
     b.ball(r * 0.72, i ? 0xff8a2b : 0xf57a1c, (i - 1) * r * 0.42, r * 0.6, 0, 1, [0.8, 0.95, 1.05]);
   b.cone(r * 0.14, r * 0.09, r * 0.4, 0x6f8f3a, 0, r * 1.15, 0, 5);
-}
-
-function addMushroom(b: Builder, x: number, y: number, z: number, h: number): void {
-  b.place(x, y, z);
-  b.cone(h * 0.2, h * 0.15, h * 0.6, 0xfff6e5, 0, 0, 0, 6);
-  b.ball(h * 0.48, 0xf0483e, 0, h * 0.5, 0, 1, [1, 0.72, 1]);
-  for (const [dx, dy, dz] of [
-    [0.3, 0.66, 0.16],
-    [0.02, 0.82, 0.1],
-    [0.1, 0.64, 0.38],
-    [-0.2, 0.7, 0.24],
-  ] as const)
-    b.gem(h * 0.09, 0xfffdf5, dx * h, dy * h, dz * h);
-}
-
-export function addSunflower(b: Builder, x: number, y: number, z: number, h: number): void {
-  b.place(x, y, z, Math.PI / 4);
-  b.cone(0.03, 0.025, h, 0x5aa845, 0, 0, 0, 4);
-  b.ball(0.12, 0x5fb54a, 0.1, h * 0.4, 0, 0, [1.4, 0.4, 0.8]);
-  b.ball(0.12, 0x5fb54a, -0.1, h * 0.6, 0, 0, [1.4, 0.4, 0.8]);
-  // The face looks at the camera, a little upwards.
-  for (let i = 0; i < 9; i++) {
-    const a = (i / 9) * Math.PI * 2;
-    b.box(0.11, 0.1, 0.04, 0xffc929, Math.cos(a) * 0.17, h + Math.sin(a) * 0.17 - 0.05, 0.05);
-  }
-  b.ball(0.135, 0x7a4a25, 0, h, 0.07, 0, [1, 1, 0.5]);
 }
 
 /** A fir tree full of lamps, with a star on top. */
@@ -158,7 +133,7 @@ export function addSeasons(
   ground: Ground,
   lamps: readonly LampPost[],
   random: Random,
-): void {
+): WildSpots {
   const anywhere = (count: number, put: (x: number, y: number, z: number) => void) => {
     for (let i = 0; i < count; i++) {
       const x = -44 + random() * 104;
@@ -168,6 +143,21 @@ export function addSeasons(
     }
   };
   const free = (x: number, z: number, r: number) => ground.claim(x, z, r);
+  /** Room for what is not planted here, but moves about: see life/meadow.ts. */
+  const wild = (): WildSpot[] => {
+    const spots: WildSpot[] = [];
+    // A few in every neighborhood, or nearly all would be out in the country.
+    const crowd = new Map<string, number>();
+    anywhere(9000, (x, y, z) => {
+      const cell = `${Math.floor(x / 8)} ${Math.floor(z / 8)}`;
+      const n = crowd.get(cell) ?? 0;
+      if (n >= 4 || ground.hides(x, z, 0.8) || !free(x, z, 0.36)) return;
+      crowd.set(cell, n + 1);
+      spots.push({ x, y, z });
+    });
+    return spots;
+  };
+  const inSpring = wild();
 
   anywhere(1500, (x, y, z) => {
     if (!free(x, z, 0.3)) return;
@@ -184,18 +174,9 @@ export function addSeasons(
   });
 
   ground.clear();
+  const inSummer = wild();
   anywhere(420, (x, y, z) => {
-    if (random() < 0.5) {
-      if (ground.hides(x, z, 1.1) || !free(x, z, 0.4)) return;
-      for (let i = 0; i < 3; i++)
-        addSunflower(
-          summer,
-          x + Math.cos(i * 2.1) * 0.22,
-          y,
-          z + Math.sin(i * 2.1) * 0.22,
-          0.75 + random() * 0.45,
-        );
-    } else if (random() < 0.22 && free(x, z, 0.75)) {
+    if (random() < 0.11 && free(x, z, 0.75)) {
       // A picnic on a checkered cloth.
       summer.place(x, y, z, random() * 1.5);
       for (let i = 0; i < 4; i++)
@@ -217,17 +198,14 @@ export function addSeasons(
   });
 
   ground.clear();
-  anywhere(900, (x, y, z) => {
+  const inAutumn = wild();
+  anywhere(630, (x, y, z) => {
     const kind = random();
-    if (kind < 0.3) {
-      if (!free(x, z, 0.3)) return;
-      addMushroom(autumn, x, y, z, 0.24 + random() * 0.14);
-      addMushroom(autumn, x + 0.2, y, z + 0.08, 0.15 + random() * 0.08);
-    } else if (kind < 0.45) {
+    if (kind < 0.21) {
       if (!free(x, z, 0.42)) return;
       addPumpkin(autumn, x, y, z, 0.24 + random() * 0.1);
       if (random() < 0.6) addPumpkin(autumn, x + 0.36, y, z + 0.14, 0.16);
-    } else if (kind < 0.6) {
+    } else if (kind < 0.43) {
       // A heap of leaves.
       if (!free(x, z, 0.45)) return;
       autumn.place(x, y, z, random() * 6);
@@ -277,4 +255,5 @@ export function addSeasons(
   });
   addStreetLights(winter, lamps);
   addRiverIce(winter);
+  return { spring: inSpring, summer: inSummer, autumn: inAutumn };
 }

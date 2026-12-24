@@ -166,3 +166,74 @@ export const playWish = (): void =>
       pluck: true,
     })),
   );
+/** Boing, boing: a spring that is let go twice, and swings a little slower each time. */
+export const playBoing = (key: string, tune = 0): void =>
+  sound(
+    key,
+    [0, 0.42].flatMap((start, k): Note[] => {
+      const f = pitch(-1 + tune * 0.6 + k * 3);
+      return [1, 1.9, 1.15, 1.7, 1.25, 1.55, 1.35].flatMap((from, i, all): Note[] => {
+        const to = all[i + 1];
+        if (!to) return [];
+        return [1, 2].map((times) => ({
+          at: start + i * 0.058,
+          length: 0.075,
+          frequency: f * from * times,
+          to: f * to * times,
+          type: 'triangle' as const,
+          gain: (times === 1 ? 0.5 : 0.13) * (1 - i * 0.13) * (k ? 0.8 : 1),
+          attack: 0.006,
+        }));
+      });
+    }),
+  );
+/** Little bells that open one after another, for spring flowers. */
+export const playBloom = (key: string, tune = 0): void =>
+  sound(
+    key,
+    [0, 4, 7, 12].flatMap((n, i) => bell(i * 0.11, 12 + (tune % 12) + n, 0.2, 0.6)),
+  );
+/** Plip, plop on wooden bars, and a bee that hums, for summer flowers. */
+export const playBuzz = (key: string, tune = 0): void =>
+  sound(key, [
+    ...[0, 7, 4].map((n, i) => thudAt(i * 0.12, pitch(5 + tune + n))),
+    ...[0, 1, 2, 3, 4, 5].map((i): Note => ({
+      at: 0.42 + i * 0.13,
+      length: 0.15,
+      frequency: 235 + (i % 2) * 45,
+      to: 235 + ((i + 1) % 2) * 45,
+      type: 'sawtooth',
+      gain: 0.1 * (1 - i * 0.1),
+      attack: 0.02,
+    })),
+  ]);
+const thudAt = (at: number, frequency: number): Note => ({
+  at,
+  length: 0.28,
+  frequency,
+  gain: 0.42,
+  attack: 0.003,
+  pluck: true,
+});
+/** Up in the air, a tick for every turn, and down on the ice. */
+export const playJump = (key: string, turns: number, air: number): void => {
+  const n = Math.max(1, Math.ceil(turns));
+  sound(key, [
+    { at: 0.35, length: air * 0.55, frequency: 380, to: 900, gain: 0.2, attack: 0.04 },
+    ...Array.from({ length: n }, (_, i) =>
+      bell(0.45 + (i * air) / n, 19 + i * 3, 0.15, 0.25),
+    ).flat(),
+    {
+      at: 0.42 + air,
+      length: 0.3,
+      frequency: 1500,
+      to: 700,
+      type: 'triangle',
+      gain: 0.1,
+      pluck: true,
+    },
+    ...(turns > 3 ? [0, 4, 7, 12] : [0, 7]).flatMap((k, i) =>
+      bell(0.6 + air + i * 0.09, 12 + k, 0.2),
+    ),
+  ]);
+};

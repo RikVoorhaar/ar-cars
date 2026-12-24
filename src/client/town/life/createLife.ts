@@ -27,6 +27,7 @@ import { createRace } from './race.ts';
 import { createRailYard } from './railYard.ts';
 import { createRails } from './rails.ts';
 import { createSeasons } from './seasons.ts';
+import type { WildSpots } from './meadow.ts';
 import { createSite } from './site.ts';
 import { createSky } from './sky.ts';
 import { SharedCrossing } from './overpass.ts';
@@ -53,6 +54,8 @@ export function createLife(
   effects: Effects,
   crossings: CrossingControl,
   mood = new Mood(),
+  /** Where flowers and mushrooms can grow; the scenery knows. */
+  wild: WildSpots = {},
 ): Life {
   const glow = new Stage(mood.uniforms, true);
   const stage = new Stage(mood.uniforms);
@@ -123,7 +126,7 @@ export function createLife(
     createChurches,
     createDolphin,
     createNight,
-    createSeasons,
+    (w: World) => createSeasons(w, wild),
     createHolidays,
   ].map((create) => create(world));
   // The other half of the zoo, the racing area, the construction site, the farm and the Halloween

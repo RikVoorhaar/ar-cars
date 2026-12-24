@@ -44,6 +44,7 @@ import {
   addTrafficLight,
 } from './props.ts';
 import { insideBlock } from './roads.ts';
+import type { WildSpots } from '../life/meadow.ts';
 import { SPOTS } from '../seasonSpots.ts';
 import { addSeasons, type LampPost, type SeasonBuilders } from './seasons.ts';
 import { isInZooWest } from './zooWest.ts';
@@ -393,16 +394,16 @@ function addWild(b: Builder, garden: Garden, random: Random): void {
   }
 }
 
-/** With `seasons` it also plants what is only there in one of them. */
-export function addGreenery(b: Builder, random: Random, seasons?: SeasonBuilders): void {
+/** With `seasons` it also plants what is only there in one of them, and returns where there is room. */
+export function addGreenery(b: Builder, random: Random, seasons?: SeasonBuilders): WildSpots {
   const garden = new Garden();
   const lamps = addStreetFurniture(b, garden);
   addGardens(b, garden, random);
   addWild(b, garden, random);
-  if (!seasons) return;
+  if (!seasons) return {};
   for (const { x, z, r } of Object.values(SPOTS)) garden.take(x, z, r);
   let season = garden.copy();
-  addSeasons(
+  return addSeasons(
     seasons,
     {
       claim: (x, z, r) => season.claim(x, z, r),

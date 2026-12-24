@@ -14,6 +14,13 @@ import {
   type World,
 } from './common.ts';
 import { Person, randomLook } from './person.ts';
+import {
+  createMushrooms,
+  createSpringFlowers,
+  createSummerFlowers,
+  type WildSpots,
+} from './meadow.ts';
+import { createSkaters } from './skaters.ts';
 import { sculpt, type Sculpt } from './sculpt.ts';
 import { playGlide, playGlitter, playSoft, playSqueak } from './seasonSounds.ts';
 import type { Part } from './stage.ts';
@@ -25,13 +32,16 @@ type Spot = { x: number; z: number };
 /** Outside the sidewalks. */
 const GRASS = 0.02;
 
-/** What people and animals do in one season only. */
-export function createSeasons(world: World): Actor {
+/** What people and animals do, and what there is to find in the grass, in one season only. */
+export function createSeasons(world: World, wild: WildSpots = {}): Actor {
   if (!world.during) return { update() {} };
   const plan: readonly [Season, readonly ((world: World) => Actor)[]][] = [
-    ['spring', [createLambs, createRabbits]],
-    ['summer', [createPools, createSprinkler]],
-    ['autumn', [createKites, createLeafHeaps, createHedgehogs]],
+    ['spring', [createLambs, createRabbits, (w) => createSpringFlowers(w, wild.spring ?? [])]],
+    ['summer', [createPools, createSprinkler, (w) => createSummerFlowers(w, wild.summer ?? [])]],
+    [
+      'autumn',
+      [createKites, createLeafHeaps, createHedgehogs, (w) => createMushrooms(w, wild.autumn ?? [])],
+    ],
     ['winter', [createSkaters, createSnowmen, createSledges]],
   ];
   const all = plan.map(([season, creators]) => ({
@@ -523,103 +533,6 @@ function createHedgehogs(world: World): Actor {
 }
 
 // Winter
-
-/** Skaters on the pond; one of them still needs a chair to hold on to. */
-function createSkaters(world: World): Actor {
-  const { stage, bits, random, layout } = world;
-  const { pond } = layout.sites;
-  const root = stage.part(null).at(pond.x, pond.y, pond.z).turn(0, pond.turn, 0);
-  const rx = pond.width * 0.42;
-  const rz = pond.depth * 0.4;
-  // Tracks on the ice.
-  const lines = sculpt();
-  for (const [r, from] of [
-    [0.45, 0.3],
-    [0.72, 2.2],
-    [0.6, 4],
-  ] as const)
-    for (let i = 0; i < 9; i++) {
-      const a = from + i * 0.16;
-      lines.box(
-        0.02,
-        0.004,
-        rz * r * 0.2,
-        0xffffff,
-        Math.sin(a) * rx * r,
-        0.045,
-        Math.cos(a) * rz * r,
-        [0, a + Math.PI / 2, 0],
-      );
-    }
-  stage.part(lines, { parent: root });
-  const skaters = [0, 1, 2, 3, 4].map((i) => {
-    const person =
-      i % 2
-        ? child(world, root)
-        : new Person(world, { ...randomLook(random, false), hat: 'none' }, root);
-    person.ground = 0.05;
-    if (i === 1)
-      stage
-        .part(
-          sculpt()
-            .box(0.3, 0.05, 0.28, 0xc98d57, 0, 0.3, 0)
-            .box(0.3, 0.34, 0.05, 0xc98d57, 0, 0.5, 0.13)
-            .bar([-0.12, 0, -0.1], [-0.12, 0.3, -0.1], 0.025, 0x9b6a3c, 4)
-            .bar([0.12, 0, -0.1], [0.12, 0.3, -0.1], 0.025, 0x9b6a3c, 4)
-            .bar([-0.12, 0, 0.12], [-0.12, 0.3, 0.12], 0.025, 0x9b6a3c, 4)
-            .bar([0.12, 0, 0.12], [0.12, 0.3, 0.12], 0.025, 0x9b6a3c, 4),
-          { parent: person.root, shadow: true },
-        )
-        .at(0, 0, 0.42);
-    const one = {
-      person,
-      way: i * 1.26,
-      r: [0.74, 0.4, 0.62, 0.8, 0.28][i]!,
-      pace: [0.9, 0.35, 0.75, 1.1, 0.6][i]!,
-      spin: 0,
-    };
-    world.tappable(person.root, 0.5, 0.36, () => {
-      if (one.spin <= 0) one.spin = 1.9;
-      world.play('whee', `skater${i}`);
-      person.root.locate(spot, 0, 0.05, 0);
-      bits.splash(spot.x, spot.y, spot.z, 9, 1.8, 1.3, 0xeaf6ff);
-    });
-    return one;
-  });
-  return {
-    update(dt, time) {
-      skaters.forEach((one, i) => {
-        const { person } = one;
-        one.spin = Math.max(0, one.spin - dt);
-        const speed = one.spin > 0 ? one.pace * 0.25 : one.pace;
-        one.way += (speed * dt) / (one.r * 2.2);
-        const a = one.way;
-        const x = Math.sin(a) * rx * one.r;
-        const z = Math.cos(a) * rz * one.r;
-        person.root.x = x;
-        person.root.z = z;
-        const heading = Math.atan2(Math.cos(a) * rx, -Math.sin(a) * rz);
-        person.walk(dt, 0, heading);
-        const glide = Math.sin(time * 2.6 + i * 2);
-        if (one.spin > 0) {
-          person.root.ry = heading + (1.9 - one.spin) * 11;
-          for (const [k, arm] of person.arms.entries()) arm.turn(0, 0, k ? 2.9 : -2.9);
-          return;
-        }
-        // Long strokes, from one leg to the other.
-        person.body.rz = glide * 0.13;
-        person.body.rx = 0.16;
-        person.legs[0].turn(Math.max(0, glide) * 0.7, 0, -Math.max(0, glide) * 0.35);
-        person.legs[1].turn(Math.max(0, -glide) * 0.7, 0, Math.max(0, -glide) * 0.35);
-        if (i === 1) for (const arm of person.arms) arm.turn(-1.3, 0, 0);
-        else {
-          person.arms[0].turn(glide * 0.5, 0, -0.9);
-          person.arms[1].turn(-glide * 0.5, 0, 0.9);
-        }
-      });
-    },
-  };
-}
 
 /** Snowmen, each with a child that builds it. A tap makes them dance and lift their hat. */
 function createSnowmen(world: World): Actor {
