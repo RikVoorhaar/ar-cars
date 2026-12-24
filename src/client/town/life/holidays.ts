@@ -2,10 +2,18 @@ import * as THREE from 'three';
 import { Hop, newVector, TO_CAMERA, type Actor, type World } from './common.ts';
 import { gift } from './gifts.ts';
 import type { Look } from './person.ts';
-import { Person } from './person.ts';
+import { headShape, Person } from './person.ts';
 import { sculpt, type Sculpt } from './sculpt.ts';
-import { playGlitter, playHoho, playHoot, playSleigh, playTrot } from './seasonSounds.ts';
+import {
+  playGiggle,
+  playGlitter,
+  playHoho,
+  playHoot,
+  playSleigh,
+  playTrot,
+} from './seasonSounds.ts';
 import { halo } from './shine.ts';
+import type { Part } from './stage.ts';
 import { newSpot, Track } from './track.ts';
 import { insidePolygon } from '../plan.ts';
 import { SPOTS } from '../seasonSpots.ts';
@@ -630,7 +638,104 @@ function createSleigh(world: World): Actor {
   };
 }
 
-/** Ded Moroz in his long blue coat, with a snowy owl, near the church with the onion domes. */
+/** Snegurochka, the granddaughter of Ded Moroz: a pale blue coat, a crown and a long blond braid. */
+function createSnowMaiden(world: World, parent: Part) {
+  const { stage, glow, bits, random } = world;
+  const COAT = 0x9fdcff;
+  const HAIR = 0xf7d774;
+  const R = 0.215;
+  const look: Look = {
+    kid: false,
+    skin: 0xffe3cf,
+    hair: HAIR,
+    style: 'short',
+    hat: 'none',
+    hatColor: COAT,
+    top: COAT,
+    bottom: COAT,
+    dress: true,
+  };
+  const coat = sculpt()
+    .tube(0.11, 0.27, 0.5, COAT, 0, 0.33, 0, undefined, 11)
+    .tube(0.275, 0.285, 0.08, WHITE, 0, 0.09, 0, undefined, 11)
+    .box(0.065, 0.42, 0.04, WHITE, 0, 0.33, 0.185, [-0.3, 0, 0])
+    .tube(0.15, 0.17, 0.09, WHITE, 0, 0.56, 0, undefined, 10)
+    .tube(0.175, 0.185, 0.045, 0x4593ff, 0, 0.36, 0, undefined, 10);
+  for (const [dx, y] of [
+    [-0.12, 0.25],
+    [0.12, 0.25],
+    [-0.16, 0.16],
+    [0.16, 0.16],
+  ] as const)
+    coat.dot(0.03, WHITE, dx, y, 0.2, [1, 1, 0.5]);
+  // A kokoshnik: a tall round crown that stands around the face, with pearls and a blue stone.
+  const head = headShape(look, R)
+    .add(
+      new THREE.CylinderGeometry(R * 1.5, R * 1.5, 0.045, 18, 1, false, -1.75, 3.5).rotateX(
+        -Math.PI / 2,
+      ),
+      0x5cb8f5,
+      0,
+      R * 0.35,
+      -R * 0.02,
+      [-0.12, 0, Math.PI],
+    )
+    .tube(R * 1.1, R * 1.1, 0.06, WHITE, 0, R * 0.52, 0, [-0.35, 0, 0], 11)
+    .ball(0.035, 0x2f6fed, 0, R * 1.5, 0.035, [1, 1.3, 0.6], 6);
+  for (let i = 0; i < 9; i++) {
+    const a = -1.45 + (i / 8) * 2.9;
+    head.dot(0.027, WHITE, Math.sin(a) * R * 1.42, R * 0.35 + Math.cos(a) * R * 1.42, 0.02);
+  }
+  coat.attach(head, 0, 0.56 + R * 0.9, 0.01, [-0.36, 0, 0]);
+  // The braid hangs over her shoulder, with a bow at the end.
+  for (let i = 0; i < 5; i++)
+    coat.ball(
+      0.058 - i * 0.004,
+      HAIR,
+      0.15 + i * 0.006,
+      0.6 - i * 0.075,
+      0.13 + i * 0.018,
+      undefined,
+      6,
+    );
+  for (const side of [-1, 1])
+    coat.ball(0.04, 0x4593ff, 0.175 + side * 0.04, 0.23, 0.215, [1.1, 0.8, 0.6], 5);
+  const maiden = new Person(world, look, parent, 1.28, {
+    body: coat,
+    leg: () => sculpt().ball(0.075, WHITE, 0, -0.2, 0.04, [0.9, 0.75, 1.4], 6),
+    arm: () =>
+      sculpt()
+        .tube(0.048, 0.07, 0.21, COAT, 0, -0.1, 0, undefined, 6)
+        .tube(0.078, 0.078, 0.045, WHITE, 0, -0.195, 0, undefined, 7)
+        .ball(0.055, WHITE, 0, -0.24, 0, undefined, 6),
+  });
+  maiden.root.at(-0.78, 0, 0.72);
+  glow.part(halo(1.1, 0xbfe6ff, 0.4), { parent }).at(-0.78, 0.6, 0.72);
+  /** Seconds of dancing left: she turns around with snowflakes about her. */
+  let dance = 0;
+  const DANCE = 2.2;
+  return {
+    maiden,
+    dance: () => {
+      maiden.cheer();
+      if (dance <= 0) dance = DANCE;
+    },
+    update(dt: number, time: number) {
+      maiden.walk(dt, 0, TO_CAMERA + Math.sin(time * 0.5 + 2) * 0.35);
+      if (dance <= 0) return;
+      dance = Math.max(0, dance - dt);
+      const t = 1 - dance / DANCE;
+      maiden.root.ry += t * t * (3 - 2 * t) * Math.PI * 4;
+      if (random() < dt * 22) {
+        const a = time * 7;
+        maiden.root.locate(spot, Math.sin(a) * 0.55, 0.2 + t * 0.9, Math.cos(a) * 0.55);
+        bits.splash(spot.x, spot.y, spot.z, 2, 1, 0.8, WHITE);
+      }
+    },
+  };
+}
+
+/** Ded Moroz in his long blue coat, with his granddaughter and a snowy owl, near the church with the onion domes. */
 function createFrost(world: World): Actor {
   const { stage, glow, bits, random } = world;
   const BLUE = 0x3d7de0;
@@ -768,6 +873,14 @@ function createFrost(world: World): Actor {
     bits.splash(spot.x, spot.y, spot.z, 8, 2, 1, WHITE);
     fly();
   });
+  const snow = createSnowMaiden(world, root);
+  const twirl = () => {
+    snow.dance();
+    playGiggle('snegurochka');
+    playGlitter('snowflakes');
+  };
+  world.tappable(snow.maiden.root, 0.35, 0.36, twirl);
+  world.tappable(snow.maiden.root, 0.85, 0.34, twirl);
   let magic = 0;
   const greet = () => {
     frost.cheer();
@@ -782,6 +895,7 @@ function createFrost(world: World): Actor {
   return {
     update(dt, time) {
       frost.walk(dt, 0, TO_CAMERA + Math.sin(time * 0.4) * 0.4);
+      snow.update(dt, time);
       magic = Math.max(0, magic - dt);
       star.scale(1 + Math.sin(time * 3) * 0.12 + magic * 0.5);
       if (magic > 0 && random() < dt * 14) {

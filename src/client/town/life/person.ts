@@ -65,7 +65,7 @@ function bodyShape(look: Look) {
   return s.attach(headShape(look, r), 0, 0.555 + r * 0.92, 0, [-0.42, 0, 0]);
 }
 
-function headShape(look: Look, r: number) {
+export function headShape(look: Look, r: number) {
   const s = sculpt().ball(r, look.skin, 0, 0, 0, undefined, 9);
   for (const side of [-1, 1]) {
     s.dot(r * 0.17, 0x2b2430, side * r * 0.37, r * 0.02, r * 0.93, [1, 1.35, 0.6]);

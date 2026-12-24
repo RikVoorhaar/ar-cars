@@ -15,6 +15,7 @@ const MAX_META_CHARS = 64 * 1024;
 const MAX_JSON_BYTES = 1024;
 /** Room for multipart boundaries, headers and the small text fields. */
 const MULTIPART_OVERHEAD = 256 * 1024;
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const LIVE_TOPIC = 'live';
 const SHUTDOWN_GRACE_MS = 3000;
 
@@ -25,6 +26,8 @@ export interface ServerOptions {
   dataDir: string;
   distDir: string;
   debugScans?: boolean;
+  /** Prints a line for each request that changes something, to find out what a device did. */
+  log?: boolean;
   /** Live connections that do not answer pings for this long are dropped. */
   liveIdleSeconds?: number;
 }
@@ -50,19 +53,24 @@ export function createServer(options: ServerOptions): RunningServer {
   const config: AppConfig = { debugScans: debugScans !== undefined };
   const sockets = new Set<ServerWebSocket<undefined>>();
 
+  /** Cars that are being added at this moment. */
+  const adding = new Map<string, ReturnType<CarStore['add']>>();
+
   const broadcast = (message: LiveMessage) => server.publish(LIVE_TOPIC, JSON.stringify(message));
 
   async function addCar(request: Request): Promise<Response> {
     const form = await readForm(request, MAX_DRAWING_BYTES);
     const vehicleType = form.get('vehicleType');
     if (!isVehicleType(vehicleType)) throw new HttpError(400, 'Unknown vehicleType');
+    // Devices choose the id, so that sending a drawing again does not add a second car.
+    const id = form.get('id') ?? crypto.randomUUID();
+    if (typeof id !== 'string' || !UUID.test(id)) throw new HttpError(400, 'Invalid id');
     const { bytes, info } = await readDrawing(form);
-    const { car, parked } = await store.add(
-      vehicleType,
-      info.kind,
-      bytes,
-      form.get('drawn') === '1',
-    );
+    const known = (await adding.get(id))?.car ?? store.get(id);
+    if (known) return Response.json(known);
+    const job = store.add(vehicleType, info.kind, bytes, form.get('drawn') === '1', id);
+    adding.set(id, job);
+    const { car, parked } = await job.finally(() => adding.delete(id));
     broadcast({ type: 'car-added', car });
     for (const other of parked) broadcast({ type: 'car-updated', car: other });
     return Response.json(car, { status: 201 });
@@ -193,6 +201,11 @@ export function createServer(options: ServerOptions): RunningServer {
     maxRequestBodySize: MAX_PHOTO_BYTES + MULTIPART_OVERHEAD,
     async fetch(request) {
       let response: Response | undefined;
+      const start = Date.now();
+      const line = `${request.method} ${new URL(request.url).pathname}`;
+      const log = options.log && !/^(GET|HEAD) /.test(line);
+      // Also when it starts: an upload may never finish.
+      if (log) console.log(new Date(start).toISOString(), line);
       try {
         const { pathname } = new URL(request.url);
         response =
@@ -210,6 +223,8 @@ export function createServer(options: ServerOptions): RunningServer {
           response = Response.json({ error: 'Internal error' }, { status: 500 });
         }
       }
+      if (log)
+        console.log(new Date().toISOString(), line, response?.status, `${Date.now() - start} ms`);
       if (response) {
         response.headers.set('X-Content-Type-Options', 'nosniff');
         if (!response.headers.has('Cache-Control'))

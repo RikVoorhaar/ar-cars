@@ -38,7 +38,7 @@
     def: VehicleDef;
     draft: string;
     load?: () => Promise<ImageData>;
-    finish: (image: ImageData) => Promise<void>;
+    finish: (image: ImageData, cancel: AbortSignal) => Promise<void>;
   } | null>(null);
   /** `offset` is how far the server's clock is ahead of ours. */
   let clock = $state.raw<{ state: ClimateState; offset: number; known?: boolean }>({
@@ -151,8 +151,8 @@
     drawing = {
       def,
       draft: def.id,
-      async finish(image) {
-        const car = await uploadCar({ vehicle: def, drawing: image }, true);
+      async finish(image, cancel) {
+        const car = await uploadCar({ vehicle: def, drawing: image }, true, cancel);
         choosing = false;
         garage?.add(car);
       },
@@ -166,8 +166,8 @@
       def,
       draft: car.drawingUrl,
       load: () => loadPicture(car),
-      async finish(image) {
-        const changed = await redrawCar(car.id, image);
+      async finish(image, cancel) {
+        const changed = await redrawCar(car.id, image, cancel);
         garage?.handle({ type: 'car-updated', car: changed });
         menuOpen = false;
         town?.visit(car.id);

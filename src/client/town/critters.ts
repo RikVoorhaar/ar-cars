@@ -269,24 +269,137 @@ const SHAPES: Record<Family, (look: CritterLook) => Sculpt[]> = {
   frog(look) {
     const main = hex(look.main);
     const spot = hex(look.second);
+    const { build, mark = 'dots', limbs, feet, eyes, extra } = look.frog ?? {};
+    const arm = hex(limbs ?? look.main);
+    const foot = hex(feet ?? limbs ?? look.main);
+    // How wide, high and long, and how big the eyes are.
+    const [w, h, l, eye] = (
+      {
+        tree: [0.84, 0.66, 1.12, 1.25],
+        toad: [1.2, 0.74, 1.12, 0.9],
+        round: [1.16, 0.95, 1.05, 0.95],
+        plain: [1, 0.72, 1.1, 1],
+      } as const
+    )[build ?? 'plain'];
     const s = sculpt()
-      .ball(0.3, main, 0, 0.02, -0.02, [1, 0.72, 1.1], 9)
-      .ball(0.24, hex(look.third), 0, -0.05, 0.12, [1, 0.6, 0.95], 8);
+      .ball(0.3, main, 0, 0.02, -0.02, [w, h, l], 9)
+      .ball(0.24, hex(look.third), 0, -0.05, 0.12, [w, 0.6 * (h / 0.72), 0.95], 8);
+    /** How high the back is at a place. */
+    const back = (x: number, z: number) =>
+      0.02 +
+      0.3 * h * Math.sqrt(Math.max(0, 1 - (x / (0.3 * w)) ** 2 - ((z + 0.02) / (0.3 * l)) ** 2));
+    const blot = (x: number, z: number, r: number, wide = 1, long = 1, color = spot) =>
+      s.dot(r, color, x, back(x, z), z, [wide, 0.5, long]);
+    const top = back(0, 0.1) - 0.232;
     for (const side of [-1, 1]) {
-      s.ball(0.105, main, side * 0.15, 0.24, 0.12, undefined, 7);
-      s.ball(0.075, 0xffffff, side * 0.16, 0.26, 0.17, undefined, 7);
-      s.ball(0.042, 0x2b2430, side * 0.165, 0.265, 0.23, undefined, 5);
-      s.dot(0.05, spot, side * 0.14, 0.2, -0.14, [1, 0.5, 1]);
-      s.bar([side * 0.2, -0.05, 0.18], [side * 0.27, -0.17, 0.26], 0.04, main, 4);
-      s.ball(0.06, main, side * 0.28, -0.17, 0.29, [1.2, 0.4, 1.3], 5);
+      const x = side * 0.15 * w;
+      s.ball(0.105 * eye, main, x, 0.24 + top, 0.12, undefined, 7);
+      s.ball(
+        0.08 * eye,
+        hex(eyes),
+        x + side * 0.012,
+        0.255 + top,
+        0.12 + 0.052 * eye,
+        undefined,
+        9,
+      );
+      s.ball(
+        0.045 * eye,
+        0x2b2430,
+        x + side * 0.016,
+        0.262 + top,
+        0.12 + 0.104 * eye,
+        undefined,
+        7,
+      );
+      s.bar([side * 0.2 * w, -0.05, 0.18], [side * 0.27 * w, -0.17, 0.26], 0.04, arm, 4);
+      s.ball(0.06, foot, side * 0.28 * w, -0.17, 0.29, [1.2, 0.4, 1.3], 5);
+      if (extra === 'horns')
+        s.cone(0.05, 0.15, spot, x * 1.15, 0.39 + top, 0.1, [0, 0, -side * 0.35], 5);
+      if (mark === 'dots') blot(side * 0.14, -0.14, 0.05);
+      if (mark === 'stripes') blot(side * 0.11, -0.1, 0.045, 0.7, 4);
+      if (mark === 'patches') {
+        blot(side * 0.15 * w, -0.02, 0.075, 1, 1.2);
+        blot(side * 0.1 * w, -0.19, 0.07, 1.2, 1);
+      }
     }
-    s.dot(0.055, spot, 0, 0.235, -0.04, [1, 0.5, 1]).dot(0.05, spot, 0, 0.18, -0.22, [1, 0.6, 1]);
+    if (mark === 'dots') {
+      blot(0, -0.04, 0.055);
+      blot(0, -0.22, 0.05);
+      if (build === 'toad')
+        for (const side of [-1, 1]) {
+          blot(side * 0.24, -0.04, 0.045, 1, 1);
+          blot(side * 0.08, -0.12, 0.035, 1, 1);
+          blot(side * 0.2, -0.22, 0.035, 1, 1);
+        }
+    }
+    if (mark === 'stripes') blot(0, -0.1, 0.045, 0.7, 4);
+    if (mark === 'patches') blot(0, -0.07, 0.06);
+    if (mark === 'bands')
+      for (const z of [-0.04, -0.21])
+        for (const x of [-0.2, -0.1, 0, 0.1, 0.2]) blot(x * w, z, 0.055, 1.4, 0.9);
     // A wide smile.
-    s.ring(0.14, 0.013, 0x2b2430, 0, 0.09, 0.255, [0.5, 0, Math.PI], 8, Math.PI);
+    const smile = build === 'round' ? 1.35 : 1;
+    /** How far the front sticks out at a place: the body, or the belly over it. */
+    const front = (x: number, y: number) =>
+      Math.max(
+        0.3 * l * Math.sqrt(Math.max(0, 1 - (x / (0.3 * w)) ** 2 - ((y - 0.02) / (0.3 * h)) ** 2)) -
+          0.02,
+        0.228 * Math.sqrt(Math.max(0, 1 - (x / (0.24 * w)) ** 2 - ((y + 0.05) / (0.2 * h)) ** 2)) +
+          0.12,
+      );
+    const lip = (i: number): [number, number, number] => {
+      const a = (i / 6 - 0.5) * 2.5;
+      const [x, y] = [Math.sin(a) * 0.14 * smile, 0.115 - Math.cos(a) * 0.075 * smile];
+      return [x, y, front(x, y) + 0.004];
+    };
+    for (let i = 0; i < 6; i++) s.bar(lip(i), lip(i + 1), 0.013, 0x2b2430, 4);
+    if (extra === 'pouch') s.ball(0.17, hex(look.third), 0, -0.06, 0.27, [1.15, 0.8, 0.9], 8);
+    if (extra === 'heart') {
+      for (const side of [-1, 1]) s.dot(0.042, 0xff4d6d, side * 0.03, 0.0, 0.345, [1, 1, 0.5]);
+      s.cone(0.062, 0.09, 0xff4d6d, 0, -0.05, 0.34, [Math.PI, 0, 0], 6);
+    }
+    if (extra === 'crown') {
+      s.tube(0.1, 0.09, 0.07, 0xffc83d, 0, 0.29, -0.01, undefined, 8);
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2;
+        s.cone(
+          0.035,
+          0.1,
+          0xffc83d,
+          Math.sin(a) * 0.08,
+          0.36,
+          Math.cos(a) * 0.08 - 0.01,
+          undefined,
+          4,
+        );
+        s.dot(
+          0.02,
+          i % 2 ? 0x4593ff : 0xff5a64,
+          Math.sin(a) * 0.08,
+          0.42,
+          Math.cos(a) * 0.08 - 0.01,
+        );
+      }
+    }
+    if (extra === 'flower') {
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2;
+        s.dot(
+          0.045,
+          0xffffff,
+          0.2 + Math.sin(a) * 0.055,
+          0.35 + Math.cos(a) * 0.055,
+          0.06,
+          [1, 1, 0.5],
+        );
+      }
+      s.dot(0.035, 0xffd21f, 0.2, 0.35, 0.085);
+    }
     const leg = (side: 1 | -1) =>
       sculpt()
-        .ball(0.13, main, side * 0.27, -0.05, -0.12, [0.7, 0.85, 1.25], 6)
-        .ball(0.08, main, side * 0.33, -0.16, 0.0, [1, 0.45, 1.8], 5);
+        .ball(0.13, arm, side * 0.27 * w, -0.05, -0.12, [0.7, 0.85, 1.25], 6)
+        .ball(0.08, foot, side * 0.33 * w, -0.16, 0.0, [1, 0.45, 1.8], 5);
     return [s, leg(1), leg(-1)];
   },
   beetle(look) {

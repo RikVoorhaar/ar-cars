@@ -26,19 +26,38 @@
       <rect x="14.6" y="6" width="2.8" height="17" rx="1.4" fill={DARK} />
     </g>
   {:else if look.family === 'frog'}
+    {const { build, mark = 'dots', limbs, feet, eyes, extra } = $derived(look.frog ?? {})}
+    {const wide = $derived(build === 'tree' ? 11.5 : build ? 15 : 13.5)}
+    <g fill={feet ?? limbs ?? look.main}>
+      <ellipse cx="5" cy="27.5" rx="4.5" ry="2.2" />
+      <ellipse cx="27" cy="27.5" rx="4.5" ry="2.2" />
+    </g>
+    {#if extra === 'horns'}
+      <path d="M4 6L3 0l5 3zM28 6l1-6-5 3z" fill={look.second} />
+    {/if}
     <g fill={look.main}>
-      <ellipse cx="16" cy="19" rx="13.5" ry="9.5" />
+      <ellipse cx="16" cy="19" rx={wide} ry={build === 'round' ? 10.5 : 9.5} />
       <circle cx="8" cy="9" r="5.5" />
       <circle cx="24" cy="9" r="5.5" />
     </g>
-    <ellipse cx="16" cy="24" rx="8" ry="4" fill={look.third} />
+    <ellipse cx="16" cy="24.5" rx="8" ry={extra === 'pouch' ? 5.5 : 4} fill={look.third} />
     <g fill={look.second}>
-      <circle cx="16" cy="12.5" r="2" />
-      <circle cx="4.8" cy="18" r="1.8" />
-      <circle cx="27.2" cy="18" r="1.8" />
+      {#if mark === 'dots'}
+        <circle cx="16" cy="12.5" r="2" />
+        <circle cx="5.2" cy="18" r="1.8" />
+        <circle cx="26.8" cy="18" r="1.8" />
+      {:else if mark === 'patches'}
+        <circle cx="16" cy="12.5" r="2.8" />
+        <circle cx="5.6" cy="19" r="2.8" />
+        <circle cx="26.4" cy="19" r="2.8" />
+      {:else if mark === 'stripes'}
+        <path d="M15 9.6h2v6h-2zM3.4 16l2-1.5 1.2 8-2-1zM28.6 16l-2-1.5-1.2 8 2-1z" />
+      {:else if mark === 'bands'}
+        <path d="M12.5 10.5h7v4.5h-7zM3 16l4.5-1v4.5L2.6 20zM29 16l-4.5-1v4.5l4.9.5z" />
+      {/if}
     </g>
-    <circle cx="8" cy="8.6" r="3.6" fill="#fff" />
-    <circle cx="24" cy="8.6" r="3.6" fill="#fff" />
+    <circle cx="8" cy="8.6" r="3.6" fill={eyes ?? '#fff'} />
+    <circle cx="24" cy="8.6" r="3.6" fill={eyes ?? '#fff'} />
     <circle cx="8.5" cy="9" r="1.9" fill={DARK} />
     <circle cx="23.5" cy="9" r="1.9" fill={DARK} />
     <path
@@ -48,6 +67,20 @@
       stroke-width="1.7"
       stroke-linecap="round"
     />
+    {#if extra === 'crown'}
+      <path d="M11 8V0l3 3 2-3 2 3 3-3v8z" fill="#ffc83d" />
+    {:else if extra === 'heart'}
+      <path d="M16 29q-6-4-3-6 2-1 3 1 1-2 3-1 3 2-3 6z" fill="#ff4d6d" />
+    {:else if extra === 'flower'}
+      <g fill="#fff">
+        <circle cx="16" cy="2.6" r="2.4" />
+        <circle cx="13.2" cy="4.8" r="2.4" />
+        <circle cx="18.8" cy="4.8" r="2.4" />
+        <circle cx="14.4" cy="7.8" r="2.4" />
+        <circle cx="17.6" cy="7.8" r="2.4" />
+      </g>
+      <circle cx="16" cy="5.6" r="1.8" fill="#ffd21f" />
+    {/if}
   {:else if look.family === 'beetle'}
     <path
       d="M5 9l5 4M3 17h6M5 26l5-4M27 9l-5 4M29 17h-6M27 26l-5-4"

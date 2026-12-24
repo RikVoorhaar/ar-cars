@@ -133,6 +133,16 @@ export class Paper {
     return new ImageData(this.sheet.flatten(), TEXTURE.width, TEXTURE.height);
   }
 
+  /** Forgets fingers that are still down. */
+  rest(): void {
+    if (this.stroke) this.sheet.cancel();
+    this.stroke = null;
+    for (const id of this.fingers.keys())
+      if (this.canvas.hasPointerCapture(id)) this.canvas.releasePointerCapture(id);
+    this.fingers.clear();
+    this.show();
+  }
+
   dispose(): void {
     this.listeners.abort();
     this.observer.disconnect();

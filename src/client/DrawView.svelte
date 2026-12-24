@@ -15,7 +15,7 @@
     /** The drawing that this starts with, if it is not a new one. */
     load?: () => Promise<ImageData>;
     /** Takes the finished drawing. The drawing stays open when this fails. */
-    onfinish: (drawing: ImageData) => Promise<void>;
+    onfinish: (drawing: ImageData, cancel: AbortSignal) => Promise<void>;
     onclose: () => void;
   }
   let { def, draft, load, onfinish, onclose }: Props = $props();
@@ -45,7 +45,8 @@
   let ready = $state(false);
   /** Finished, and shown in 3D. */
   let result = $state.raw<ImageData | null>(null);
-  let sending = $state(false);
+  /** Set while the drawing is on its way. */
+  let sending = $state.raw<AbortController | null>(null);
   let failed = $state(false);
   let changed = false;
   let saving: ReturnType<typeof setTimeout> | undefined;
@@ -126,25 +127,34 @@
   function show() {
     keep();
     failed = false;
+    paper!.rest();
     result = paper!.image();
   }
   async function finish() {
     if (!result || sending) return;
-    sending = true;
+    const mine = (sending = new AbortController());
     failed = false;
     try {
-      await onfinish(result);
+      await onfinish(result, mine.signal);
       changed = false;
       clearTimeout(saving);
-      await dropDraft(draft);
+      void dropDraft(draft);
       playFanfare();
       onclose();
     } catch (e) {
+      if (mine.signal.aborted) return;
       console.error('Could not send the drawing', e);
       failed = true;
     } finally {
-      sending = false;
+      if (sending === mine) sending = null;
     }
+  }
+  /** Always possible, whatever happens to the drawing that is on its way. */
+  function back() {
+    sending?.abort();
+    sending = null;
+    failed = false;
+    result = null;
   }
 
   const tools = [
@@ -155,14 +165,10 @@
   ] as const;
 </script>
 
-<div class="draw" role="dialog" aria-label="Draw: {def.name}">
-  <canvas
-    bind:this={canvas}
-    class={['paper', { waiting: !ready }]}
-    inert={!ready || result !== null}
-  ></canvas>
+<div class={['draw', { shown: result }]} role="dialog" aria-label="Draw: {def.name}">
+  <canvas bind:this={canvas} class={['paper', { waiting: !ready }]} inert={!ready}></canvas>
 
-  <div class="draw-top" inert={result !== null}>
+  <div class="draw-top">
     <button class="round" onclick={onclose} aria-label="Close">✕</button>
     <button class="round" onclick={undo} disabled={!canUndo} aria-label="Undo">
       <svg viewBox="0 0 64 64" aria-hidden="true">
@@ -175,7 +181,7 @@
     </button>
   </div>
 
-  <div class="draw-tools" inert={result !== null}>
+  <div class="draw-tools">
     {#each tools as [id, name]}
       <button
         class={['tool', { on: kind === id }]}
@@ -203,7 +209,7 @@
     {/each}
   </div>
 
-  <div class={['draw-choices', { many: kind === 'sticker' }]} inert={result !== null}>
+  <div class={['draw-choices', { many: kind === 'sticker' }]}>
     {#if kind === 'sticker'}
       {#each STICKERS as s (s.id)}
         <button
@@ -251,12 +257,7 @@
           That didn't work. Check the connection and try again.
         </p>{/if}
       <div class="preview-buttons">
-        <button
-          class="again"
-          onclick={() => (result = null)}
-          disabled={sending}
-          aria-label="Back to the drawing"
-        >
+        <button class="again" onclick={back} aria-label="Back to the drawing">
           <svg viewBox="0 0 64 64" aria-hidden="true">
             <path d="M12 52l4-15L43 10l11 11-27 27zM36 17l11 11" />
           </svg>
@@ -264,7 +265,7 @@
         <button
           class={['launch', { busy: sending }]}
           onclick={finish}
-          disabled={sending}
+          disabled={sending !== null}
           aria-label="Go"
         >
           <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M12 32h38M34 14l18 18-18 18" /></svg>

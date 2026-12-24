@@ -241,6 +241,27 @@ describe('cars', () => {
   });
 });
 
+describe('sending a new car again', () => {
+  const send = (id: string) => {
+    const body = new FormData();
+    body.set('id', id);
+    body.set('vehicleType', 'steamengine');
+    body.set('drawing', new Blob([DRAWING as Uint8Array<ArrayBuffer>]));
+    return fetch(`${base}/api/cars`, { method: 'POST', body });
+  };
+  test('does not make a second one, also when both arrive at once', async () => {
+    const id = crypto.randomUUID();
+    const answers = await Promise.all([send(id), send(id)]);
+    answers.push(await send(id));
+    for (const answer of answers) expect(((await answer.json()) as CarRecord).id).toBe(id);
+    expect((await listCars()).length).toBe(1);
+    expect(readdirSync(join(root, 'data/drawings'))).toEqual([`${id}.png`]);
+  });
+  test('refuses strange ids', async () => {
+    expect((await send('../../evil')).status).toBe(400);
+  });
+});
+
 describe('new versions of a drawing', () => {
   const redraw = (id: string, image: Uint8Array) => {
     const body = new FormData();
@@ -274,6 +295,14 @@ describe('new versions of a drawing', () => {
     expect(await listCars()).toEqual([changed]);
     await fetch(`${base}/api/cars/${car.id}`, { method: 'DELETE' });
     expect(readdirSync(join(root, 'data/drawings'))).toEqual([]);
+  });
+
+  test('sending the same one again changes nothing', async () => {
+    const car = await addCar();
+    const [a, b] = [await redraw(car.id, jpeg(1024, 512)), await redraw(car.id, jpeg(1024, 512))];
+    const changed = (await a.json()) as CarRecord;
+    expect(changed.versions).toBe(2);
+    expect((await b.json()) as CarRecord).toEqual(changed);
   });
 
   test('refuses bad ones', async () => {

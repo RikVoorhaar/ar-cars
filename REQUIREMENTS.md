@@ -97,5 +97,5 @@ TypeScript, Three.js, Svelte 5 + Vite, js-aruco2, Bun + SQLite + WebSockets.
   One vehicle button replaces the camera and printer buttons. Tractor, tractor with trailer and combine
   harvester can be printed, scanned and drawn.
 - **Orthodox church:** in the modern quarter, with onion domes. It plays Kalinka the same way, and Ded
-  Moroz and his snowy owl stand there in winter.
+  Moroz stands there in winter with his granddaughter Snegurochka, who dances when tapped, and a snowy owl.
 - Page numbers of printed pages never change, so old printouts keep working.

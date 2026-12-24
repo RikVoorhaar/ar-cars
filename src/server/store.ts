@@ -88,14 +88,19 @@ export class CarStore {
     return this.db.query<Row, []>(`${CARS} ORDER BY cars.seq`).all().map(toRecord);
   }
 
+  get(id: string): CarRecord | undefined {
+    const row = this.row(id);
+    return row ? toRecord(row) : undefined;
+  }
+
   /** `parked` holds the older cars that had to make room. */
   async add(
     vehicleType: VehicleType,
     kind: ImageInfo['kind'],
     image: Uint8Array,
     drawn = false,
+    id: string = crypto.randomUUID(),
   ): Promise<{ car: CarRecord; parked: CarRecord[] }> {
-    const id = crypto.randomUUID();
     const path = this.drawingPath(id, 0, kind);
     try {
       await Bun.write(path, image);
@@ -158,6 +163,10 @@ export class CarStore {
   ): Promise<CarRecord | undefined> {
     const last = this.versions(id).at(-1);
     if (!last) return;
+    // The same one again: the device did not hear that it had arrived.
+    const newest = Bun.file(this.drawingPath(id, last.version, last.image_kind));
+    if (this.row(id)!.version === last.version && Buffer.from(image).equals(await newest.bytes()))
+      return toRecord(this.row(id)!);
     // Written under a name of its own first: another device may be saving as well.
     const temporary = join(this.drawings, `${crypto.randomUUID()}.new`);
     await Bun.write(temporary, image);

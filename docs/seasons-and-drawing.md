@@ -54,7 +54,7 @@ Lines marked with (assumed) were not asked about; they are choices that can stil
   stay open, so boats keep sailing.
 - The winter holidays are **mixed and there at the same time, every winter**: Sinterklaas with his white
   horse and a pakjesboot full of presents in the harbor (no helpers), Santa with a sleigh and reindeer
-  in the sky, Ded Moroz with a snowy owl near the Orthodox church, a lit tree on the square and lights along
+  in the sky, Ded Moroz with Snegurochka and a snowy owl near the Orthodox church, a lit tree on the square and lights along
   the streets.
 - A new **Orthodox church** with onion domes stands in town all year. Each tap rings the next note of
   Kalinka, a folk song, like the other church does with Frère Jacques.

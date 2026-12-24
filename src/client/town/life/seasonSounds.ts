@@ -104,6 +104,20 @@ export const playGlide = (key: string, tune = 1): void =>
     { at: 0.36, length: 0.5, frequency: 760 * tune, to: 380 * tune, gain: 0.22, attack: 0.04 },
     ...bell(0.9, 24, 0.14),
   ]);
+/** A girl who giggles: hihihi. */
+export const playGiggle = (key: string): void =>
+  sound(
+    key,
+    [0, 0.13, 0.26, 0.42, 0.55].map((at, i) => ({
+      at,
+      length: 0.1,
+      frequency: 690 - i * 22,
+      to: 860 - i * 30,
+      type: 'triangle' as const,
+      gain: 0.24,
+      attack: 0.02,
+    })),
+  );
 /** A few notes that ripple upwards, for lights and stars. */
 export const playGlitter = (key: string): void =>
   sound(

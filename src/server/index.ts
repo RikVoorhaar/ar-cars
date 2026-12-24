@@ -7,6 +7,7 @@ if (!Number.isInteger(port) || port < 0 || port > 65535)
   throw new Error(`Invalid PORT: ${process.env.PORT}`);
 
 const server = createServer({
+  log: true,
   port,
   // Local only by default; the container sets 0.0.0.0 and publishes the port on localhost.
   hostname: process.env.HOST || '127.0.0.1',
