@@ -49,6 +49,6 @@ export type LiveMessage =
   | { type: 'cars-updated'; cars: CarRecord[] }
   | { type: 'car-removed'; id: string };
 
-export const MAX_DRIVING = 25;
+export const MAX_DRIVING = 50;
 /** Wagons in one train. */
 export const MOST_WAGONS = 5;

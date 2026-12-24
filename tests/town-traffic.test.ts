@@ -86,6 +86,10 @@ describe('traffic', () => {
     [40, 1],
     [40, 2],
     [40, 3],
+    // All that may drive at once, and the town's own buses.
+    [52, 1],
+    [52, 2],
+    [52, 3],
   ])(
     'runs %i mixed cars for 30 minutes (seed %i)',
     (count, seed) => {
