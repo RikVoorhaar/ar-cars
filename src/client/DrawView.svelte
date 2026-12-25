@@ -38,7 +38,7 @@
 
   let canvas: HTMLCanvasElement;
   let paper: Paper | undefined;
-  let kind = $state<'pen' | 'fill' | 'sticker' | 'eraser'>('pen');
+  let kind = $state<'pen' | 'fill' | 'sticker' | 'eraser'>('fill');
   let color = $state(COLORS[0]!);
   // Raw, as a wrapped one is not equal to the one in the list.
   let sticker = $state.raw(STICKERS[0]!);
@@ -95,7 +95,7 @@
       if (tool === 'fill' || tool === 'sticker') playPop();
       onChange();
     });
-    p.tool = { kind: 'pen', color: rgb(color) };
+    p.tool = { kind: 'fill', color: rgb(color) };
     paper = p;
     let gone = false;
     void (async () => {

@@ -99,8 +99,8 @@ Something a child does together with a parent, drawing with a finger.
 - **Way in:** vehicle button, choose a vehicle, then draw, print or scan.
 - **Pen:** one thick size. It draws anywhere on the vehicle, across lines, but never outside it. The
   black lines stay visible on top.
-- **Fill:** gives the whole patch between the printed lines one color. It replaces pen strokes in that
-  patch and leaves stickers alone.
+- **Fill:** selected at the start. It gives the whole patch between the printed lines one color. It
+  replaces pen strokes in that patch and leaves stickers alone.
 - **Stickers:** stamped with one tap in a fixed size. Own drawings, no emoji: heart, star, smiley,
   rainbow, flower, sun, lightning, and cat, dog, dinosaur, butterfly, frog, giraffe. A tractor and a
   plane are in too, as in the first request.
