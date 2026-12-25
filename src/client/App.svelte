@@ -17,6 +17,7 @@
   import { keepAudio, playCelebration, playVehicleSound, unlockAudio } from './audio.ts';
   import { Garage, loadPicture } from './garage.ts';
   import { connectLive } from './live.ts';
+  import { getPlay, PlayTracker } from './play.ts';
   import ParentMenu from './ParentMenu.svelte';
   import ScanView from './ScanView.svelte';
   import type { ScanResult } from './scan/types.ts';
@@ -30,6 +31,7 @@
   let canvas: HTMLCanvasElement;
   let town: Town | undefined;
   let garage: Garage | undefined;
+  let play: PlayTracker | undefined;
 
   let cars = $state<CarRecord[]>([]);
   let found = $state<number[]>([]);
@@ -91,7 +93,9 @@
       () => {},
     );
     const stopAudio = keepAudio();
+    const tracker = (play = new PlayTracker(serverTime));
     return () => {
+      tracker.dispose();
       stopAudio();
       disconnect();
       t.dispose();
@@ -104,6 +108,7 @@
 
   /** Something covers the town. */
   const busy = $derived(scanning || menuOpen || choosing || fleetOpen || drawing !== null);
+  $effect(() => play?.pause(menuOpen && drawing === null));
   $effect(() => town?.setPaused(busy || coupling !== null));
   $effect(() => {
     const { state, offset, known } = clock;
@@ -294,6 +299,10 @@
   hidden={scanning || choosing || fleetOpen || coupling !== null || drawing !== null}
   onedit={edit}
   onclimate={changeTime}
+  onplaytime={async (from, to) => {
+    await play?.flush();
+    return getPlay(from, to);
+  }}
 />
 
 {#if drawing}

@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { PNG } from 'pngjs';
 import { MAX_DRIVING, MOST_WAGONS, type CarRecord, type LiveMessage } from '../shared/api.ts';
 import { timeOf } from '../shared/climate.ts';
+import type { PlayHistory, Span } from '../shared/play.ts';
 import { MAX_DEBUG_SCANS } from './debug-scans.ts';
 import { inspectImage } from './images.ts';
 import { createServer, type RunningServer, type ServerOptions } from './server.ts';
@@ -464,6 +465,52 @@ describe('climate', () => {
   test('refuses nonsense', async () => {
     for (const body of [null, { season: 'monsoon' }, { time: 1 }, { at: 5 }, { autoDay: 'yes' }])
       expect((await change(body)).status).toBe(400);
+  });
+});
+
+describe('playtime', () => {
+  const MINUTE = 60_000;
+  const report = (spans: unknown) =>
+    fetch(`${base}/api/play`, { method: 'POST', body: JSON.stringify({ spans }) });
+  const history = async (from: number, to: number) =>
+    (await (await fetch(`${base}/api/play?from=${from}&to=${to}`)).json()) as PlayHistory;
+
+  test('counts every moment once, and survives a restart', async () => {
+    const t = Date.now() - 600 * MINUTE;
+    const at = (from: number, to: number): Span => [t + from * MINUTE, t + to * MINUTE];
+    expect(await history(t, t + 600 * MINUTE)).toEqual({ first: null, spans: [] });
+    expect((await report([at(0, 5), at(20, 25)])).status).toBe(204);
+    // The same again, one that goes on where the first stopped, and another device.
+    await report([at(0, 5), at(5, 8)]);
+    await report([at(6, 10), at(40, 41)]);
+    const all = { first: t, spans: [at(0, 10), at(20, 25), at(40, 41)] };
+    expect(await history(t, t + 600 * MINUTE)).toEqual(all);
+    await report([at(9, 21)]);
+    await restart();
+    all.spans = [at(0, 25), at(40, 41)];
+    expect(await history(t, t + 600 * MINUTE)).toEqual(all);
+    expect(await history(t + 30 * MINUTE, t + 600 * MINUTE)).toEqual({
+      first: t,
+      spans: [at(40, 41)],
+    });
+  });
+
+  test('refuses nonsense, and ignores times that cannot be', async () => {
+    for (const spans of [null, 5, [[1]], [[5, 3]], [['a', 'b']], [[1, 2, 3]]])
+      expect((await report(spans)).status).toBe(400);
+    expect((await report(Array.from({ length: 201 }, () => [1, 2]))).status).toBe(400);
+    const now = Date.now();
+    expect(
+      (
+        await report([
+          [1000, 2000],
+          [now + 10 * MINUTE, now + 20 * MINUTE],
+        ])
+      ).status,
+    ).toBe(204);
+    expect(await history(0, 5000)).toEqual({ first: null, spans: [] });
+    for (const query of ['', '?from=1', '?from=5&to=1', '?from=0&to=99999999999'])
+      expect((await fetch(`${base}/api/play${query}`)).status).toBe(400);
   });
 });
 

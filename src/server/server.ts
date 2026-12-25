@@ -3,6 +3,7 @@ import { MOST_WAGONS, type AppConfig, type CarRecord, type LiveMessage } from '.
 import { TEXTURE } from '../shared/page.ts';
 import { VEHICLE_TYPES, type VehicleType } from '../shared/vehicles/types.ts';
 import { changeClimate, SEASONS, type ClimateChange } from '../shared/climate.ts';
+import { LATEST_REPORT, LONGEST_PERIOD, MOST_SPANS, type Span } from '../shared/play.ts';
 import { DebugScans } from './debug-scans.ts';
 import { inspectImage } from './images.ts';
 import { serveStatic } from './static.ts';
@@ -13,6 +14,7 @@ const MAX_DRAWING_BYTES = 4 * MB;
 const MAX_PHOTO_BYTES = 15 * MB;
 const MAX_META_CHARS = 64 * 1024;
 const MAX_JSON_BYTES = 1024;
+const MAX_PLAY_BYTES = 16 * 1024;
 /** Room for multipart boundaries, headers and the small text fields. */
 const MULTIPART_OVERHEAD = 256 * 1024;
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
@@ -137,6 +139,29 @@ export function createServer(options: ServerOptions): RunningServer {
     return Response.json(climate);
   }
 
+  async function addPlay(request: Request): Promise<Response> {
+    checkLength(request, MAX_PLAY_BYTES);
+    const body: unknown = await request.json().catch(() => undefined);
+    const spans = typeof body === 'object' && body !== null && 'spans' in body && body.spans;
+    const now = Date.now();
+    if (!Array.isArray(spans) || spans.length > MOST_SPANS || !spans.every(isSpan))
+      throw new HttpError(400, 'Expected {"spans": [from, to][]}');
+    // A device whose clock is wrong may not fill up the future, or years ago.
+    store.addPlay(
+      spans
+        .map(([from, to]): Span => [Math.round(from), Math.round(Math.min(to, now))])
+        .filter(([from, to]) => from < to && from > now - LATEST_REPORT),
+    );
+    return new Response(null, { status: 204 });
+  }
+
+  function getPlay(search: URLSearchParams): Response {
+    const span: unknown = [Number(search.get('from') ?? NaN), Number(search.get('to') ?? NaN)];
+    if (!isSpan(span) || span[1] - span[0] > LONGEST_PERIOD)
+      throw new HttpError(400, 'Expected from and to');
+    return Response.json(store.playBetween(...span));
+  }
+
   function getDrawing(id: string, version: string | null): Response {
     const drawing = store.drawing(id, version === null ? undefined : Number(version));
     if (!drawing) throw new HttpError(404, 'No such car');
@@ -204,6 +229,10 @@ export function createServer(options: ServerOptions): RunningServer {
       allow(method, 'PATCH');
       return setClimate(request);
     }
+    if (pathname === '/api/play') {
+      allow(method, 'GET', 'HEAD', 'POST');
+      return method === 'POST' ? addPlay(request) : getPlay(new URL(request.url).searchParams);
+    }
     if (pathname === '/api/debug/scans') {
       allow(method, 'POST');
       return addDebugScan(request);
@@ -227,7 +256,8 @@ export function createServer(options: ServerOptions): RunningServer {
       let response: Response | undefined;
       const start = Date.now();
       const line = `${request.method} ${new URL(request.url).pathname}`;
-      const log = options.log && !/^(GET|HEAD) /.test(line);
+      // Playtime comes in all the time.
+      const log = options.log && !/^(GET|HEAD) |\/api\/play$/.test(line);
       // Also when it starts: an upload may never finish.
       if (log) console.log(new Date(start).toISOString(), line);
       try {
@@ -366,6 +396,15 @@ function isClimateChange(value: unknown): value is ClimateChange {
     optional(season, SEASONS) &&
     optional(autoDay, [true, false]) &&
     optional(autoSeason, [true, false])
+  );
+}
+
+function isSpan(value: unknown): value is Span {
+  return (
+    Array.isArray(value) &&
+    value.length === 2 &&
+    value.every((v) => Number.isFinite(v) && v >= 0) &&
+    value[0] < value[1]
   );
 }
 

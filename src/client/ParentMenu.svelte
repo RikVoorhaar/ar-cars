@@ -3,6 +3,9 @@
   import { vehicleById } from '../shared/vehicles/index.ts';
   import type { ClimateChange, ClimateState } from '../shared/climate.ts';
   import { deleteCar, restoreCar, setParked } from './api.ts';
+  import PlayTime from './PlayTime.svelte';
+  import type { PlayHistory } from '../shared/play.ts';
+  import { isOutdated } from './update.ts';
   import { isMuted, setMuted } from './audio.ts';
 
   interface Props {
@@ -12,8 +15,17 @@
     climate: ClimateState;
     onedit: (car: CarRecord) => void;
     onclimate: (change: ClimateChange) => Promise<void>;
+    onplaytime: (from: number, to: number) => Promise<PlayHistory>;
   }
-  let { cars, open = $bindable(), hidden, climate, onedit, onclimate }: Props = $props();
+  let {
+    cars,
+    open = $bindable(),
+    hidden,
+    climate,
+    onedit,
+    onclimate,
+    onplaytime,
+  }: Props = $props();
 
   const HOLD_MS = 900;
   const HINT_MS = 2500;
@@ -25,6 +37,16 @@
   let muted = $state(isMuted());
   let confirming = $state<string | null>(null);
   let failed = $state(false);
+  /** Whether there is a newer version of the app; null as long as that is not known. */
+  let outdated = $state<boolean | null>(null);
+  $effect(() => {
+    if (!open) return;
+    outdated = null;
+    isOutdated().then(
+      (answer) => (outdated = answer),
+      (e: unknown) => console.error('Could not look for a new version', e),
+    );
+  });
 
   function press(event: PointerEvent & { currentTarget: HTMLElement }) {
     // A finger that slides a little still counts as holding.
@@ -78,6 +100,16 @@
     </header>
     <section class="actions">
       <button onclick={toggleMute}>{muted ? '🔇 Sound is off' : '🔊 Sound is on'}</button>
+      <div class={['update', { ready: outdated }]}>
+        <button onclick={() => location.reload()}>Update now</button>
+        <span role="status">
+          {outdated === null
+            ? 'Starts the app again'
+            : outdated
+              ? 'A new version is ready'
+              : 'This is the newest version'}
+        </span>
+      </div>
       <label>
         <input
           type="checkbox"
@@ -96,6 +128,7 @@
       </label>
     </section>
     {#if failed}<p class="failed">That didn't work. Check the connection and try again.</p>{/if}
+    <PlayTime load={onplaytime} />
     <h2>Cars ({cars.length})</h2>
     <ul class="cars">
       {#each [...cars].reverse() as car (car.id)}

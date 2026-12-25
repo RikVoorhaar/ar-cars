@@ -6,6 +6,7 @@ import { MAX_DRIVING, MOST_WAGONS, type CarRecord } from '../shared/api.ts';
 import { VEHICLES } from '../shared/vehicles/index.ts';
 import type { RailRole, VehicleType } from '../shared/vehicles/types.ts';
 import { firstClimate, type ClimateState } from '../shared/climate.ts';
+import { TOUCHING, type PlayHistory, type Span } from '../shared/play.ts';
 import type { ImageInfo } from './images.ts';
 
 interface Row {
@@ -94,6 +95,10 @@ export class CarStore {
         SELECT id, 0, image_kind FROM cars WHERE id NOT IN (SELECT car_id FROM versions)`);
       this.db.exec(
         'CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)',
+      );
+      // When somebody played. They never overlap, so that two devices at once do not count twice.
+      this.db.exec(
+        'CREATE TABLE IF NOT EXISTS play (started INTEGER PRIMARY KEY, ended INTEGER NOT NULL)',
       );
       // Before this, every device put the trains together by itself.
       if (!columns.some((c) => c.name === 'train')) {
@@ -287,6 +292,38 @@ export class CarStore {
       path: this.drawingPath(id, row.version, row.image_kind),
       contentType: `image/${row.image_kind}`,
     };
+  }
+
+  /** Joins it with whatever it overlaps or touches. */
+  addPlay(spans: readonly Span[]): void {
+    this.db.transaction(() => {
+      for (const [from, to] of spans) {
+        const around = { from: from - TOUCHING, to: to + TOUCHING };
+        const { started, ended } = this.db
+          .query<{ started: number | null; ended: number | null }, [typeof around]>(
+            `SELECT min(started) AS started, max(ended) AS ended FROM play
+             WHERE started <= $to AND ended >= $from`,
+          )
+          .get(around)!;
+        this.db.query('DELETE FROM play WHERE started <= $to AND ended >= $from').run(around);
+        this.db
+          .query('INSERT INTO play (started, ended) VALUES (?, ?)')
+          .run(Math.min(from, started ?? from), Math.max(to, ended ?? to));
+      }
+    })();
+  }
+
+  playBetween(from: number, to: number): PlayHistory {
+    const { first } = this.db
+      .query<{ first: number | null }, []>('SELECT min(started) AS first FROM play')
+      .get()!;
+    const spans = this.db
+      .query<{ started: number; ended: number }, [number, number]>(
+        'SELECT started, ended FROM play WHERE started < ? AND ended > ? ORDER BY started',
+      )
+      .all(to, from)
+      .map((row): Span => [row.started, row.ended]);
+    return { first, spans };
   }
 
   close(): void {

@@ -929,3 +929,145 @@ button.train .slot {
     transform: none;
   }
 }
+
+.menu .update {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 16px 4px 4px;
+}
+.menu .update button {
+  min-height: 40px;
+  padding: 6px 16px;
+  border: 0;
+  border-radius: 10px;
+  background: #fff;
+  white-space: nowrap;
+}
+.menu .update.ready button {
+  background: #2a78d6;
+  color: #fff;
+  font-weight: 700;
+}
+
+.play dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 32px;
+  margin: 0 0 12px;
+}
+.play dt,
+.play .note,
+.play .readout {
+  color: #5a5f70;
+  font-size: 14px;
+}
+.play dd {
+  margin: 0;
+  font-size: 26px;
+  font-weight: 700;
+}
+.play-charts {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
+}
+.play figure {
+  min-width: 0;
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 16px;
+  background: #fff;
+}
+.play figcaption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  font-weight: 700;
+}
+.play figcaption button {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 12px;
+  background: #e2e8f2;
+  font-size: 16px;
+}
+.play figcaption button:disabled {
+  opacity: 0.35;
+}
+.bars {
+  position: relative;
+  display: flex;
+  height: 190px;
+  margin-top: 8px;
+}
+.bars button {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+}
+.bars .room {
+  display: flex;
+  flex: 1;
+  align-items: flex-end;
+  justify-content: center;
+  width: 100%;
+  border-bottom: 1px solid #c3c8d4;
+}
+.bars i {
+  width: calc(100% - 2px);
+  max-width: 24px;
+  border-radius: 4px 4px 0 0;
+  background: #2a78d6;
+}
+/* What is chosen keeps its color, and the rest steps back. */
+.bars:has(.on) button:not(.on) i {
+  background: #9ec5f4;
+}
+.bars .name,
+.bars .value {
+  height: 20px;
+  color: #5a5f70;
+  font-size: 12px;
+  line-height: 20px;
+  white-space: nowrap;
+}
+.bars .on .name,
+.bars .on .value {
+  color: #2b2b3a;
+  font-weight: 700;
+}
+.days .value {
+  font-size: 11px;
+}
+.hours {
+  padding-top: 18px;
+}
+.hours .name {
+  align-self: flex-start;
+  width: 0;
+  overflow: visible;
+  text-align: left;
+}
+.hours .room {
+  background: linear-gradient(#e6e9f0, #e6e9f0) 0 0 / 100% 1px no-repeat;
+}
+.hours .most {
+  position: absolute;
+  top: 0;
+  left: 0;
+  color: #5a5f70;
+  font-size: 12px;
+}
+.play .readout {
+  margin: 4px 0;
+}

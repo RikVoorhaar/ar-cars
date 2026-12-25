@@ -36,8 +36,9 @@ along takes a rest in its place.
 
 Every scan adds a new car. When the town gets busy, the oldest cars park in the garage.
 
-The parent menu (hold its button) can delete cars, edit a drawing or put back the version before it, and stop
-the clock or the seasons.
+The parent menu (hold its button) can delete cars, edit a drawing or put back the version before it, stop
+the clock or the seasons, and load a new version of the app. It also shows the playtime by day and by hour,
+which is only kept on your own server.
 
 ## Run it with Docker
 

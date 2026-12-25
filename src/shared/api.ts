@@ -13,6 +13,8 @@ import type { VehicleType } from './vehicles/types.ts';
  * PUT    /api/cars/:id/drawing     multipart: drawing -> CarRecord; the versions before it are kept
  * POST   /api/cars/:id/restore     -> CarRecord with the version before; from the first one to the last
  * PATCH  /api/climate              JSON ClimateChange -> ClimateState
+ * GET    /api/play?from=&to=     -> PlayHistory; milliseconds since 1970
+ * POST   /api/play                JSON {spans: Span[]} -> 204. Every moment counts once, whoever reports it
  * POST   /api/debug/scans          multipart: photo, meta(JSON string) -> 204; 404 unless DEBUG_SCANS=1
  * GET    /api/config               -> AppConfig
  * GET    /api/health               -> {ok: true}

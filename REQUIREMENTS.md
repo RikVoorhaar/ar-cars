@@ -30,6 +30,10 @@ scan it, and it drives into town. Made for a 3-year-old on an iPad or iPhone.
 
 ## Parents
 - Hold-to-open menu: delete cars, garage, mute.
+- **Update now:** loads the newest version of the app, and tells whether there is one.
+- **Playtime:** per day and by hour of the day, for this week and the ones before. It counts from a touch
+  until a minute after the last one, or until the app closes. All devices count together and no moment
+  counts twice. Time in the parent menu does not count. Without a connection it is sent later.
 - A visible printer button opens the coloring pages; tapping one opens the share sheet to print.
 
 ## Sync and hosting
