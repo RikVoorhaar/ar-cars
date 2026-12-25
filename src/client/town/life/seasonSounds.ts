@@ -237,3 +237,73 @@ export const playJump = (key: string, turns: number, air: number): void => {
     ),
   ]);
 };
+/** Snow on snow, and the next note of a scale: a whole snowman is a whole octave. */
+export const playStack = (i: number, count: number): void => {
+  const n = [0, 2, 4, 5, 7, 9, 11, 12][i % 8]!;
+  sound('stack', [
+    thud(0, 230, 0.35),
+    ...bell(0.12, 12 + n, 0.3, 0.6),
+    ...(i === count - 1
+      ? [7, 12, 16, 19, 24].flatMap((k, j) => bell(0.5 + j * 0.1, 12 + k, 0.22, 0.6))
+      : []),
+  ]);
+};
+
+const brass = (at: number, n: number, length: number, gain = 0.3): Note[] =>
+  [1, 2, 3].map((times) => ({
+    at,
+    length,
+    frequency: pitch(n) * times,
+    type: 'triangle',
+    gain: gain / times ** 1.4,
+    attack: 0.02,
+  }));
+const wood = (at: number, n: number): Note => ({ ...thudAt(at, pitch(n)), length: 0.22 });
+/** What a present sounds like when it opens. */
+const SURPRISES: readonly (readonly Note[])[] = [
+  // Ta-ta-ta-taa, ta-taaa!
+  [
+    ...[0, 0.13, 0.26].flatMap((at) => brass(at, 7, 0.11)),
+    ...brass(0.4, 12, 0.3),
+    ...brass(0.74, 7, 0.13),
+    ...[12, 16, 19].flatMap((n) => brass(0.9, n, 0.7, 0.17)),
+  ],
+  // A music box that runs up and down.
+  [0, 4, 7, 12, 16, 19, 24, 19, 16, 19, 24, 28].flatMap((n, i) => bell(i * 0.09, 12 + n, 0.2, 0.5)),
+  // A little dance on wooden bars.
+  [
+    ...[0, 4, 7, 4, 9, 7, 4, 7, 12].map((n, i) => wood(i * 0.13, 7 + n)),
+    ...[0, 0.26, 0.52, 0.78, 1.04].map((at, i) => thud(at, i % 2 ? 150 : 110, 0.25)),
+  ],
+  // Jingle bells, jingle bells.
+  [
+    [0, 16],
+    [0.19, 16],
+    [0.38, 16],
+    [0.76, 16],
+    [0.95, 16],
+    [1.14, 16],
+    [1.52, 16],
+    [1.71, 19],
+    [1.9, 12],
+    [2.09, 14],
+    [2.28, 16],
+  ].flatMap(([at, n]) => [...bell(at!, n!, 0.28, 0.4), ...bell(at!, 36, 0.06, 0.1)]),
+  // Whee, up a slide whistle, pop, and a giggle.
+  [
+    { at: 0, length: 0.5, frequency: 380, to: 1500, gain: 0.26, attack: 0.03 },
+    thud(0.52, 520, 0.45, 0.12),
+    ...[0.7, 0.82, 0.94, 1.08, 1.2].map((at, i): Note => ({
+      at,
+      length: 0.1,
+      frequency: 660 + (i % 2) * 90,
+      to: 880 + (i % 2) * 90,
+      type: 'triangle',
+      gain: 0.26,
+      attack: 0.02,
+    })),
+    ...[12, 19, 24].flatMap((n, i) => bell(1.36 + i * 0.09, 12 + n, 0.18)),
+  ],
+];
+export const CHEERS = SURPRISES.length;
+export const playCheer = (i: number): void => sound('present', SURPRISES[i % CHEERS]!);

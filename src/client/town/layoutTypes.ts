@@ -217,6 +217,11 @@ export interface Life {
   targets: readonly TapTarget[];
   trains: GuestTrains;
   boats: Boats;
+  /**
+   * A tap on the ground in winter: builds a snowman piece by piece, and plays its sound. A new one
+   * is only started with `start`. False if there is no room, or no winter.
+   */
+  snow(x: number, z: number, start: boolean): boolean;
   /** Trains and boats go twice as fast for this many seconds. */
   rush(seconds: number): void;
   dispose(): void;

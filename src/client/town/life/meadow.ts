@@ -10,7 +10,11 @@ export interface WildSpot {
   z: number;
 }
 /** Where nothing else stands in a season, and nothing hides what grows there. */
-export type WildSpots = Readonly<Partial<Record<Season, readonly WildSpot[]>>>;
+export type WildSpots = Readonly<Partial<Record<Season, readonly WildSpot[]>>> & {
+  readonly clearing?: Clearing;
+};
+/** The nearest place in winter with this much room around it, at most `reach` away. */
+export type Clearing = (x: number, z: number, room: number, reach: number) => WildSpot | null;
 
 /** Something to look for in the grass. It is about 1 high, and gets smaller in the town. */
 export interface Plant {

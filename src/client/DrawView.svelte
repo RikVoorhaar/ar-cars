@@ -238,7 +238,7 @@
           style:background={c}
           onclick={() => {
             color = c;
-            if (kind === 'eraser') kind = 'pen';
+            if (kind === 'eraser') kind = 'fill';
           }}
           aria-label="Color {c}"
           aria-pressed={c === color}

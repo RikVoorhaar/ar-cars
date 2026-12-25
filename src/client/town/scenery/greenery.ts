@@ -64,11 +64,13 @@ class Garden {
     return other;
   }
 
+  /** Whether there is room for a round spot. */
+  has(x: number, z: number, r: number): boolean {
+    return isFree(x, z, r) && !this.taken.some((t) => Math.hypot(t.x - x, t.z - z) < t.r + r);
+  }
   /** Reserves a round spot if there is room. */
   claim(x: number, z: number, r: number): boolean {
-    if (!isFree(x, z, r) || this.taken.some((t) => Math.hypot(t.x - x, t.z - z) < t.r + r)) {
-      return false;
-    }
+    if (!this.has(x, z, r)) return false;
     this.take(x, z, r);
     return true;
   }
@@ -403,21 +405,40 @@ export function addGreenery(b: Builder, random: Random, seasons?: SeasonBuilders
   if (!seasons) return {};
   for (const { x, z, r } of Object.values(SPOTS)) garden.take(x, z, r);
   let season = garden.copy();
-  return addSeasons(
+  const height = (x: number, z: number) => (insideBlock(x, z) ? IN : OUT);
+  const elsewhere = (x: number, z: number) =>
+    isInSpooky(x, z, 0.8) ||
+    isInZooWest(x, z, 0.8) ||
+    isInRace(x, z, 0.8) ||
+    isInSite(x, z, 2.5) ||
+    isInFarm(x, z, 0.8);
+  const spots = addSeasons(
     seasons,
     {
       claim: (x, z, r) => season.claim(x, z, r),
       clear: () => (season = garden.copy()),
-      height: (x, z) => (insideBlock(x, z) ? IN : OUT),
+      height,
       hides: hidesStreet,
-      elsewhere: (x, z) =>
-        isInSpooky(x, z, 0.8) ||
-        isInZooWest(x, z, 0.8) ||
-        isInRace(x, z, 0.8) ||
-        isInSite(x, z, 2.5) ||
-        isInFarm(x, z, 0.8),
+      elsewhere,
     },
     lamps,
     createRandom(44),
   );
+  // Winter came last, so this is what is still free then.
+  const winter = season;
+  return {
+    ...spots,
+    clearing(x, z, room, reach) {
+      for (let r = 0; r <= reach; r += 0.3) {
+        const n = Math.max(1, Math.round(r * 12));
+        for (let i = 0; i < n; i++) {
+          const u = x + Math.cos((i / n) * Math.PI * 2) * r;
+          const v = z + Math.sin((i / n) * Math.PI * 2) * r;
+          if (hillHeight(u, v) === 0 && !elsewhere(u, v) && winter.has(u, v, room))
+            return { x: u, y: height(u, v), z: v };
+        }
+      }
+      return null;
+    },
+  };
 }

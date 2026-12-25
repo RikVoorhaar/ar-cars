@@ -1,8 +1,10 @@
 import * as THREE from 'three';
-import { Hop, newVector, TO_CAMERA, type Actor, type World } from './common.ts';
+import { Hop, isHidden, newVector, TO_CAMERA, type Actor, type World } from './common.ts';
 import { gift } from './gifts.ts';
+import type { Clearing } from './meadow.ts';
 import type { Look } from './person.ts';
 import { headShape, Person } from './person.ts';
+import { Presents } from './presents.ts';
 import { sculpt, type Sculpt } from './sculpt.ts';
 import {
   playGiggle,
@@ -28,12 +30,16 @@ const spot = newVector();
 const place = newSpot();
 
 /** They all come at the same time, every winter. */
-export function createHolidays(world: World): Actor {
+export function createHolidays(world: World, clearing?: Clearing): Actor {
   if (!world.during) return { update() {} };
   const winter = world.during('winter');
-  const actors = [createTree, createSaint, createSteamer, createSleigh, createFrost].map((create) =>
-    create(winter),
-  );
+  const actors = [
+    createTree,
+    createSaint,
+    createSteamer,
+    (w: World) => createSleigh(w, clearing),
+    createFrost,
+  ].map((create) => create(winter));
   return {
     update(dt, time) {
       if (world.mood.share.winter > 0) for (const actor of actors) actor.update(dt, time);
@@ -242,6 +248,15 @@ function createSaint(world: World): Actor {
     .at(0.18, 0.42, 0)
     .turn(-1, 0, 0.3);
 
+  // He drops his presents on the sidewalk behind him, where they can be seen.
+  const presents = new Presents(world, 6);
+  const behind = (out: THREE.Vector3) => {
+    for (let k = 0; k < 14; k++) {
+      track.sample((way - 1.4 - k * 0.7 + track.length) % track.length, place);
+      out.set(place.x, walk.y, place.z);
+      if (!isHidden(layout, out.x, out.z) && !presents.near(out.x, out.z, 0.65)) return;
+    }
+  };
   let way = track.length * 0.6;
   let rear = 0;
   let stride = 0;
@@ -254,11 +269,13 @@ function createSaint(world: World): Actor {
     // A handful of little spiced biscuits.
     bits.splash(spot.x, spot.y, spot.z, 14, 3.2, 1.8, 0xb9713a);
     bits.heart(spot.x, spot.y + 0.6, spot.z, 2);
+    for (let k = 0; k < 2; k++) presents.give(spot, behind);
   };
   world.tappable(root, 0.6, 0.6, tap);
   world.tappable(root, 1.4, 0.5, tap);
   return {
     update(dt, time) {
+      presents.update(dt);
       const speed = rear > 0 ? 0 : 0.55;
       way = (way + speed * dt) % track.length;
       stride += speed * dt * 7;
@@ -456,8 +473,8 @@ function reindeer(red: boolean): Sculpt {
 }
 
 /** Santa in his sleigh, pulled through the sky by four reindeer. */
-function createSleigh(world: World): Actor {
-  const { stage, glow, bits, random } = world;
+function createSleigh(world: World, clearing?: Clearing): Actor {
+  const { stage, glow, bits, random, layout } = world;
   // The sleigh itself, then two pairs; each follows the curve at its own place.
   const sleigh = stage.part(null);
   const body = sculpt()
@@ -529,13 +546,24 @@ function createSleigh(world: World): Actor {
   // Reins from the sleigh to the front.
   const reins = [-1, 1].map(() => stage.part(sculpt().box(0.02, 0.02, 1, 0x7a3b2e, 0, 0, 0.5)));
   glow.part(halo(1.1, 0xffc86a, 0.55), { parent: sleigh }).at(0, 0.8, 0);
-  const falling = Array.from({ length: 8 }, (_, i) => {
-    const s = sculpt();
-    gift(s, i, 0.34, 0, -0.17, 0);
-    const part = stage.part(s, { shadow: true });
-    part.visible = false;
-    return { part, speed: 0, wait: 0 };
-  });
+  const presents = new Presents(world, 9, 0.52);
+  /** On a free spot somewhere below, or else straight down. */
+  const below = (out: THREE.Vector3) => {
+    const { x, z } = sleigh;
+    out.set(x, 0.1, z);
+    for (let k = 0; k < 12; k++) {
+      const reach = 1.5 + k * 0.4;
+      const at = clearing?.(
+        x + (random() - 0.5) * 2 * reach,
+        z + (random() - 0.5) * 2 * reach,
+        0.35,
+        1.5,
+      );
+      if (!at || isHidden(layout, at.x, at.z) || presents.near(at.x, at.z, 1)) continue;
+      out.set(at.x, at.y, at.z);
+      return;
+    }
+  };
 
   const CENTER = { x: -3, z: -7 };
   const HIGH = 9.2;
@@ -555,7 +583,6 @@ function createSleigh(world: World): Actor {
   let trail = 0;
   let cheer = 0;
   const hop = new Hop(1.8);
-  let nextGift = 0;
   const tap = () => {
     hop.bounce();
     fast = 3;
@@ -564,12 +591,7 @@ function createSleigh(world: World): Actor {
     playHoho('santa');
     playSleigh('sleigh');
     for (let i = 0; i < 3; i++) {
-      const one = falling[nextGift++ % falling.length]!;
-      sleigh.locate(spot, (i - 1) * 0.5, 0.6, -0.9);
-      one.part.at(spot.x, spot.y, spot.z).scale(1);
-      one.speed = -1.5 - random();
-      one.wait = 0;
-      one.part.visible = true;
+      presents.give(sleigh.locate(spot, (i - 1) * 0.5, 0.6, -0.9), below, 1, 1.7 + i * 0.15);
     }
   };
   world.tappable(sleigh, 0.7, 1, tap);
@@ -617,23 +639,7 @@ function createSleigh(world: World): Actor {
         sleigh.locate(spot, (random() - 0.5) * 0.7, 0.1, -1);
         bits.splash(spot.x, spot.y, spot.z, 1, 0.5, 0.5, 0xffe27a);
       }
-      for (const one of falling) {
-        if (!one.part.visible) continue;
-        if (one.wait > 0) {
-          one.wait -= dt;
-          one.part.scale(Math.max(0.001, Math.min(1, one.wait * 2)));
-          if (one.wait <= 0) one.part.visible = false;
-          continue;
-        }
-        one.speed = Math.min(3.2, one.speed + 7 * dt);
-        one.part.y -= one.speed * dt;
-        one.part.ry += dt * 3;
-        if (one.part.y < 0.3) {
-          one.part.y = 0.3;
-          one.wait = 2.5;
-          bits.splash(one.part.x, 0.3, one.part.z, 6, 2, 1, WHITE);
-        }
-      }
+      presents.update(dt);
     },
   };
 }
@@ -735,6 +741,14 @@ function createSnowMaiden(world: World, parent: Part) {
   };
 }
 
+/** Where presents land, seen from him. */
+const PLACES = [
+  [0.5, 1.6],
+  [1.6, 0.5],
+  [1.35, 1.35],
+  [-0.15, 1.6],
+  [2.1, -0.2],
+] as const;
 /** Ded Moroz in his long blue coat, with his granddaughter and a snowy owl, near the church with the onion domes. */
 function createFrost(world: World): Actor {
   const { stage, glow, bits, random } = world;
@@ -874,8 +888,16 @@ function createFrost(world: World): Actor {
     fly();
   });
   const snow = createSnowMaiden(world, root);
+  // Presents jump out of the sack, to a place of their own in front of the two.
+  const presents = new Presents(world, PLACES.length);
+  const inFront = (out: THREE.Vector3, i: number) => {
+    const [dx, dz] = PLACES[i]!;
+    out.set(x + dx, root.y, z + dz);
+  };
   const twirl = () => {
     snow.dance();
+    snow.maiden.root.locate(spot, 0, 0.7, 0.2);
+    presents.give(spot, inFront);
     playGiggle('snegurochka');
     playGlitter('snowflakes');
   };
@@ -889,11 +911,14 @@ function createFrost(world: World): Actor {
     magic = 2.4;
     root.locate(spot, 0.5, 1.8, 0.05);
     bits.splash(spot.x, spot.y, spot.z, 22, 3, 2, ICE);
+    for (let k = 0; k < 2; k++)
+      presents.give(root.locate(spot, -0.95, 0.9, -0.55), inFront, 1.8, 1);
   };
   world.tappable(root, 0.6, 0.55, greet);
   world.tappable(root, 1.3, 0.5, greet);
   return {
     update(dt, time) {
+      presents.update(dt);
       frost.walk(dt, 0, TO_CAMERA + Math.sin(time * 0.4) * 0.4);
       snow.update(dt, time);
       magic = Math.max(0, magic - dt);

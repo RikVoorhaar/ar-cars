@@ -33,6 +33,7 @@ import { createSky } from './sky.ts';
 import { SharedCrossing } from './overpass.ts';
 import { rushPace } from '../traffic.ts';
 import { createSpooky } from './spooky.ts';
+import { createSnowmanBuilder } from './snowmen.ts';
 import { createSquare } from './square.ts';
 import { Stage, type Part } from './stage.ts';
 import { createWalkers } from './walkers.ts';
@@ -107,6 +108,7 @@ export function createLife(
       },
     });
 
+  const snowmen = createSnowmanBuilder(world.during!('winter'), wild.clearing);
   const rails = createRails(world);
   const yard = createRailYard(world);
   const actors: Actor[] = [
@@ -127,7 +129,8 @@ export function createLife(
     createDolphin,
     createNight,
     (w: World) => createSeasons(w, wild),
-    createHolidays,
+    (w: World) => createHolidays(w, wild.clearing),
+    () => snowmen,
   ].map((create) => create(world));
   // The other half of the zoo, the racing area, the construction site, the farm and the Halloween
   // neighborhood  // each have a stage of their own, as they are out of view most of the time.
@@ -220,6 +223,7 @@ export function createLife(
     targets,
     trains: guests,
     boats,
+    snow: (x, z, start) => mood.share.winter > 0.5 && snowmen.build(x, z, start),
     rush(seconds) {
       rushing = seconds;
     },

@@ -15,6 +15,7 @@ import { createNetwork } from './network.ts';
 import { Quality } from './quality.ts';
 import { createScenery, isPaved } from './scenery.ts';
 import { roadHeight } from './race.ts';
+import { isInSpooky } from './spooky.ts';
 import { Traffic } from './traffic.ts';
 import type { Town, TownCallbacks } from './types.ts';
 import { nightfall } from '../vehicle/nightLights.ts';
@@ -236,7 +237,11 @@ export function createTown(canvas: HTMLCanvasElement, callbacks: TownCallbacks):
     }
     const ground = view.groundAt(x, y);
     const spot = new THREE.Vector3(ground.x, 0.2, ground.z);
-    if (isPaved(ground.x, ground.z)) effects.puff(spot);
+    const paved = isPaved(ground.x, ground.z);
+    // It never snows in the Halloween neighborhood.
+    const snowy = mood.season === 'winter' && !isInSpooky(ground.x, ground.z);
+    if (snowy && life.snow(ground.x, ground.z, !paved)) return;
+    if (paved || snowy) effects.puff(spot);
     else effects.flower(spot.setY(0.12));
     playPop();
   }

@@ -114,3 +114,8 @@ TypeScript, Three.js, Svelte 5 + Vite, js-aruco2, Bun + SQLite + WebSockets.
   somewhere else after a tap. The golden mushroom and the rainbow ones are rare.
 - **Figure skating:** the people on the frozen pond wear skates. Every tap shows another jump or spin,
   a triple axel first; now and then they do one by themselves.
+- **Snowmen:** in winter, tapping the snow builds a snowman instead of growing flowers: eight taps, from
+  the first ball to the hat, that sound like a scale. Then it dances. At most eight stand in the town.
+- **Presents:** Santa drops them from his sleigh, Sinterklaas leaves them behind his horse, and with Ded
+  Moroz and Snegurochka they jump out of the sack. Tapped, they open with confetti and one of five
+  happy sounds, in turn.
